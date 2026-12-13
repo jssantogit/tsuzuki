@@ -35,6 +35,9 @@ class TrackSearch : Track {
     override lateinit var tracking_url: String
 
     // Optional enrichment shared by tracker-backed catalog integrations.
+    // Explicit MAL mapping returned by an exact Shikimori manga response; never infer from remote_id.
+    var catalog_mal_id: String? = null
+
     var authors: List<String> = emptyList()
 
     var artists: List<String> = emptyList()

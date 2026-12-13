@@ -10,6 +10,22 @@ import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemStatus
 class TrackerCatalogMappingTest {
 
     @Test
+    fun `only explicitly supplied Shikimori MAL mappings reach the catalog`() {
+        val track = TrackSearch.create(7L).apply {
+            remote_id = 42L
+            title = "Work"
+        }
+        track.toIntegrationCatalogItem("shikimori").externalIds shouldBe emptyMap()
+        track.catalog_mal_id = "123"
+        val item = track.toIntegrationCatalogItem("shikimori")
+        item.providerId shouldBe "42"
+        item.externalIds shouldBe mapOf("mal" to "123")
+        track.toIntegrationCatalogItem("bangumi").externalIds shouldBe emptyMap()
+        track.catalog_mal_id = "0"
+        track.toIntegrationCatalogItem("shikimori").externalIds shouldBe emptyMap()
+    }
+
+    @Test
     fun `tracker metadata mapping preserves creators and normalizes format`() {
         val track = TrackSearch.create(7L).apply {
             remote_id = 42L

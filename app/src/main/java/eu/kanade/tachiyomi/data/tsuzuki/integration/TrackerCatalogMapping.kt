@@ -9,6 +9,12 @@ import tachiyomi.domain.tsuzuki.catalog.model.CatalogScore
 internal fun TrackSearch.toIntegrationCatalogItem(providerId: String): CatalogItem = CatalogItem(
     provider = providerId,
     providerId = remote_id.toString(),
+    externalIds = if (providerId == "shikimori") {
+        catalog_mal_id?.takeIf { value -> value.toIntOrNull()?.let { it > 0 && it.toString() == value } == true }
+            ?.let { mapOf("mal" to it) }.orEmpty()
+    } else {
+        emptyMap()
+    },
     title = title,
     titles = alternate_titles
         .filter(String::isNotBlank)

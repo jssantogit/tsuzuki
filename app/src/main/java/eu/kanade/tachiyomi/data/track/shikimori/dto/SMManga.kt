@@ -3,7 +3,9 @@ package eu.kanade.tachiyomi.data.track.shikimori.dto
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import tachiyomi.domain.tsuzuki.integration.CatalogCreatorAliasEvidence
 import tachiyomi.domain.tsuzuki.integration.CreatorCreditRole
 
@@ -47,10 +49,13 @@ data class SMManga(
     val english: String? = null,
     val japanese: String? = null,
     val synonyms: List<String>? = null,
+    val malId: JsonElement? = null,
 ) {
     fun toTrack(trackerId: Long): TrackSearch {
         return TrackSearch.create(trackerId).apply {
             remote_id = this@SMManga.id
+            catalog_mal_id = (malId as? JsonPrimitive)?.content
+                ?.takeIf { value -> value.toIntOrNull()?.let { it > 0 && it.toString() == value } == true }
             title = name
             alternate_titles = (listOfNotNull(english, japanese) + synonyms.orEmpty())
                 .map(String::trim)

@@ -288,6 +288,7 @@ class ShikimoriApi(
             |query($query: String) {
                 |mangas(ids: $query, limit: 1, kind:"!light_novel,!novel") {
                     |id
+                    |malId
                     |name
                     |english
                     |japanese

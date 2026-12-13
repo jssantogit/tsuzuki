@@ -56,6 +56,22 @@ class ShikimoriApiTest {
     }
 
     @Test
+    fun `explicit MAL identifier is independent of the Shikimori record id`() {
+        val row = SMManga(42, "Work", 0, null, "", null, null, null, null, "manga", null)
+        row.toTrack(1).catalog_mal_id shouldBe null
+
+        val mapped = row.copy(malId = kotlinx.serialization.json.JsonPrimitive("123"))
+        mapped.toTrack(1).remote_id shouldBe 42L
+        mapped.toTrack(1).catalog_mal_id shouldBe "123"
+        mapped.copy(malId = kotlinx.serialization.json.JsonPrimitive(123)).toTrack(1).catalog_mal_id shouldBe "123"
+        listOf("0", "-1", "00123", "abc", "2147483648", " 123").forEach { value ->
+            row.copy(malId = kotlinx.serialization.json.JsonPrimitive(value)).toTrack(1).catalog_mal_id shouldBe null
+        }
+        row.copy(malId = kotlinx.serialization.json.buildJsonObject {}).toTrack(1).catalog_mal_id shouldBe null
+        row.copy(malId = kotlinx.serialization.json.JsonNull).toTrack(1).catalog_mal_id shouldBe null
+    }
+
+    @Test
     fun `omitted alternate fields never fabricate aliases`() {
         val manga = SMManga(42, "Primary", 0, null, "", null, null, null, null, "manhwa", null)
         manga.toTrack(1).alternate_titles shouldBe emptyList()
