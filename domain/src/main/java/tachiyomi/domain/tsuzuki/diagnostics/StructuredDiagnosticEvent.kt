@@ -1289,6 +1289,7 @@ object StructuredDiagnosticSanitizer {
             ?.takeIf { it.value in setOf(
                     "disabled", "failed", "empty", "owner_mismatch", "crosswalk_conflict",
                     "reading_staff_disabled", "reading_staff_missing", "reading_staff_timeout",
+                    "reading_legacy_crosswalk_unconfirmed",
                 ) }
         DiagnosticAttribute.CONFIDENCE_SCORE -> (value as? DiagnosticAttributeValue.Number)
             ?.takeIf { it.value in 0..100 }
