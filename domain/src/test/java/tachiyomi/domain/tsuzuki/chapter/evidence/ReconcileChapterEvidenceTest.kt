@@ -492,10 +492,9 @@ class ReconcileChapterEvidenceTest {
             evidence = listOf(evidence),
         )
 
-        // One snapshot validates the generation; one fresh snapshot follows the
-        // reconciliation writes for safe detachment. The reconciliation itself
-        // must reuse the first snapshot rather than querying the same rows again.
-        fixture.evidenceRepository.titleSnapshotCount shouldBe 2
+        // The generation-validation snapshot is reused through reconciliation
+        // and detachment. No second full-title evidence query is necessary.
+        fixture.evidenceRepository.titleSnapshotCount shouldBe 1
         fixture.evidenceRepository.externalKeyLookupCount shouldBe 0
     }
 

@@ -33,6 +33,11 @@ internal data class ProviderInventoryReconciliation(
     val detached: List<PersistedChapterEvidence>,
 )
 
+private data class ChapterEvidenceReconciliationResult(
+    val writes: List<PersistedChapterEvidence>,
+    val snapshot: List<PersistedChapterEvidence>,
+)
+
 class ReconcileChapterEvidence internal constructor(
     private val parser: ParseCanonicalChapterLabel,
     private val canonicalChapterRepository: CanonicalChapterRepository,
@@ -224,18 +229,22 @@ class ReconcileChapterEvidence internal constructor(
                     }
                     prefix
                 }
-                val writes = if (evidence.isNotEmpty()) {
+                val reconciliation = if (evidence.isNotEmpty()) {
                     reconcileUncontended(
                         canonicalTitleId = canonicalTitleId,
                         evidence = evidence,
                         initialEvidenceSnapshot = evidenceSnapshot,
                     )
                 } else {
-                    emptyList()
+                    null
                 }
+                val writes = reconciliation?.writes.orEmpty()
+                // The reconciler returns its post-write snapshot, including any
+                // safe legacy consolidation and the newly persisted evidence.
+                // Reuse it for detachment instead of issuing another full-title query.
+                val persistedSnapshot = reconciliation?.snapshot ?: evidenceSnapshot
 
-                val detached = evidenceRepository.getByCanonicalTitleId(canonicalTitleId)
-                    .asSequence()
+                val detached = persistedSnapshot.asSequence()
                     .filter { persisted ->
                         val observation = persisted.evidence
                         observation.producerKind == ProducerKind.PROVIDER &&
@@ -295,7 +304,8 @@ class ReconcileChapterEvidence internal constructor(
         return mutationGate.withLock {
             evidenceRepository.withTransaction {
                 requireProviderCollectionIdentityCurrent(canonicalTitleId)
-                val projected = project(reconcileUncontended(canonicalTitleId, evidence))
+                val reconciliation = reconcileUncontended(canonicalTitleId, evidence)
+                val projected = project(reconciliation.writes)
                 requireProviderCollectionIdentityCurrent(canonicalTitleId)
                 projected
             }
@@ -359,7 +369,7 @@ class ReconcileChapterEvidence internal constructor(
         canonicalTitleId: String,
         evidence: List<ChapterEvidence>,
         initialEvidenceSnapshot: List<PersistedChapterEvidence>? = null,
-    ): List<PersistedChapterEvidence> {
+    ): ChapterEvidenceReconciliationResult {
         var chapterSnapshot = canonicalChapterRepository.getByCanonicalTitleId(canonicalTitleId)
         var evidenceSnapshot = initialEvidenceSnapshot ?: evidenceRepository.getByCanonicalTitleId(canonicalTitleId)
         if (
@@ -822,7 +832,10 @@ class ReconcileChapterEvidence internal constructor(
                 },
             ),
         )
-        return persistedWrites
+        return ChapterEvidenceReconciliationResult(
+            writes = persistedWrites,
+            snapshot = persistedEvidence.values.toList(),
+        )
     }
 
     private fun MutableMap<ChapterInventoryDiagnosticReason, Int>.increment(
