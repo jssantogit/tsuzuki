@@ -256,6 +256,31 @@ class CatalogSearchResultPresentationTest {
     }
 
     @Test
+    fun `quarantined native detail cannot supply duplicate corroboration`() {
+        val kitsu = naruto.copy(
+            provider = "kitsu",
+            providerId = "35",
+            startDate = "1999-09-21",
+            authors = listOf("Masashi Kishimoto"),
+        )
+        val updates = naruto.copy(
+            provider = "mangaupdates",
+            providerId = "17360452316",
+            startDate = "1999",
+            authors = emptyList(),
+        )
+        val native = updates.copy(authors = listOf("Kishimoto Masashi"))
+        val rows = listOf(kitsu, updates)
+        val key = updates.provider to updates.providerId
+        applySearchDuplicateEvidence(rows, mapOf(key to native), collapse = true).size shouldBe 1
+        applySearchDuplicateEvidence(
+            rows,
+            mapOf(key to native.copy(hasIdentityConflict = true)),
+            collapse = true,
+        ) shouldBe rows
+    }
+
+    @Test
     fun `native detail backed search suppression exposes its representative and hidden rows`() {
         val kitsu = naruto.copy(
             provider = "kitsu",
