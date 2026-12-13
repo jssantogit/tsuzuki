@@ -38,7 +38,19 @@ WHERE EXISTS (
       AND provider_id = 'app.tsuzuki.mangaall'
       AND facet_id = :language
       AND external_work_id = :externalWorkId
-      AND catalog_identity_fingerprint IS NULL
+      AND (
+          catalog_identity_fingerprint = :currentCatalogFingerprint
+          OR (
+              catalog_identity_fingerprint IS NULL
+              AND NOT EXISTS (
+                  SELECT 1 FROM tsuzuki_external_identities AS anchor
+                  WHERE anchor.canonical_title_id = :canonicalTitleId
+                    AND anchor.verified = 1
+                    AND anchor.provider NOT LIKE 'app.tsuzuki.mangaall%'
+                    AND anchor.created_at > tsuzuki_provider_work_sources.observed_at
+              )
+          )
+      )
       AND work_verification IN (
           'AUTHOR_CORROBORATED', 'CANONICAL_METADATA_UNVERIFIED',
           'SOURCE_DETAIL_UNVERIFIED', 'MISSING_AUTHOR_EVIDENCE'
