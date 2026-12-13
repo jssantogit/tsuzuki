@@ -108,6 +108,43 @@ class SearchIntegrationsTest {
     }
 
     @Test
+    fun `rating metadata merges only verified native creator facts without crosswalks`() {
+        val item = CatalogItem(
+            provider = "kitsu",
+            providerId = "fixture-k",
+            title = "Cheolsu",
+            format = CatalogItemFormat.MANGA,
+        )
+        val detail = item.copy(
+            authors = listOf("Fixture Author"),
+            artists = listOf("Fixture Artist"),
+            startDate = "2024-04-01",
+            externalIds = mapOf("mal" to "fixture-mal"),
+        )
+        val search = SearchIntegrations(registry())
+        val enriched = search.enrichSearchRatingMetadata(
+            listOf(item),
+            mapOf((item.provider to item.providerId) to detail),
+        ).single()
+        enriched.authors shouldBe listOf("Fixture Author")
+        enriched.artists shouldBe listOf("Fixture Artist")
+        enriched.startDate shouldBe "2024-04-01"
+        enriched.externalIds shouldBe emptyMap()
+
+        val foreign = detail.copy(providerId = "other")
+        search.enrichSearchRatingMetadata(
+            listOf(item),
+            mapOf((item.provider to item.providerId) to foreign),
+        ).single() shouldBe item
+
+        val unrelated = detail.copy(title = "Different work")
+        search.enrichSearchRatingMetadata(
+            listOf(item),
+            mapOf((item.provider to item.providerId) to unrelated),
+        ).single() shouldBe item
+    }
+
+    @Test
     fun `equal titles from unrelated providers remain distinct candidates`() = runTest {
         val search = SearchIntegrations(
             registry(

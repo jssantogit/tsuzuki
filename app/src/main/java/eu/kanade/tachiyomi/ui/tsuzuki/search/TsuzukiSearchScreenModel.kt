@@ -836,7 +836,7 @@ internal suspend fun executeCatalogSearchPresentation(
         // mapping that a sparse search row lacked. Re-run ratings only for rows whose
         // verified detail actually improved those matching inputs.
         if (details.details.isNotEmpty()) {
-            val detailEnriched = searchIntegrations.enrichSearchDuplicateEvidence(candidates)
+            val detailEnriched = searchIntegrations.enrichSearchRatingMetadata(candidates, details.details)
             val refreshRows = detailEnriched.mapIndexedNotNull { index, item ->
                 item.takeIf {
                     !it.hasIdentityConflict && it.hasAdditionalRatingEvidenceComparedTo(candidates[index])

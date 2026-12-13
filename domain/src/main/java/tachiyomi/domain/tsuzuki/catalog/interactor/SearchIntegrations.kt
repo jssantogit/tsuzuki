@@ -26,6 +26,7 @@ import tachiyomi.domain.tsuzuki.catalog.model.applySearchDuplicateEvidence
 import tachiyomi.domain.tsuzuki.catalog.model.applySearchDuplicateEvidenceWithGroups
 import tachiyomi.domain.tsuzuki.catalog.model.collapseCorroboratedSearchDuplicates
 import tachiyomi.domain.tsuzuki.catalog.model.mergeSearchCatalogItemsByVerifiedIdentity
+import tachiyomi.domain.tsuzuki.catalog.model.mergeVerifiedNativeRatingMetadata
 import tachiyomi.domain.tsuzuki.catalog.model.prioritizeCatalogSearchResults
 import tachiyomi.domain.tsuzuki.catalog.model.reconcileNativeCatalogDetailIdentities
 import tachiyomi.domain.tsuzuki.catalog.model.searchDuplicateCandidateGroups
@@ -151,6 +152,18 @@ class SearchIntegrations(
      */
     suspend fun enrichSearchDuplicateEvidence(items: List<CatalogItem>): List<CatalogItem> =
         applySearchDuplicateEvidence(items, fetchSearchDuplicateEvidence(items).details, collapse = false)
+
+    /**
+     * Native detail facts may improve rating matching even when a row has no duplicate peer.
+     * This path deliberately never copies external IDs or suppresses native candidates.
+     */
+    fun enrichSearchRatingMetadata(
+        items: List<CatalogItem>,
+        details: Map<Pair<String, String>, CatalogItem>,
+    ): List<CatalogItem> = items.map { item ->
+        val response = details[item.provider to item.providerId] ?: return@map item
+        mergeVerifiedNativeRatingMetadata(item, response) ?: item
+    }
 
     suspend fun fetchSearchDuplicateEvidence(
         items: List<CatalogItem>,

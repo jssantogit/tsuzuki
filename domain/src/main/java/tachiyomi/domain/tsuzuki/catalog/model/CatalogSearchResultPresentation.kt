@@ -488,6 +488,23 @@ private fun searchCandidatesWithVerifiedCreatorAliases(
     }
 }
 
+/**
+ * Merge only native creator/date facts for rating matching. Exact source identity,
+ * title, format and contradictions are checked by the same gate used for duplicate
+ * evidence; provider-published crosswalks remain comparison-only and are not copied.
+ */
+internal fun mergeVerifiedNativeRatingMetadata(
+    item: CatalogItem,
+    response: CatalogItem,
+): CatalogItem? {
+    if (!acceptsNativeSearchEvidence(item, response, emptyList())) return null
+    return item.copy(
+        authors = item.authors.ifEmpty { response.authors },
+        artists = item.artists.ifEmpty { response.artists },
+        startDate = item.startDate?.takeIf { it.length > 4 } ?: response.startDate ?: item.startDate,
+    )
+}
+
 private fun acceptsNativeSearchEvidence(
     item: CatalogItem,
     response: CatalogItem,
