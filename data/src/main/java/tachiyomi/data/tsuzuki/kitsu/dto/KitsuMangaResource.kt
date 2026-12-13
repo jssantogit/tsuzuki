@@ -13,6 +13,7 @@ data class KitsuMangaResource(
 @Serializable
 data class KitsuMangaRelationships(
     val mappings: KitsuResourceIdentifierCollection = KitsuResourceIdentifierCollection(),
+    val mangaStaff: KitsuResourceIdentifierCollection = KitsuResourceIdentifierCollection(),
 )
 
 @Serializable
