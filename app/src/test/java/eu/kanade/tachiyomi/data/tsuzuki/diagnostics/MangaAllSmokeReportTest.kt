@@ -372,4 +372,45 @@ class MangaAllSmokeReportTest {
         exactSmokeMatches("the boxer 2", listOf(unrelated, original, translation)) shouldBe listOf(unrelated)
         exactSmokeMatches("boxer", listOf(original)) shouldBe emptyList()
     }
+
+    @Test
+    fun `page list evidence survives partial inventory and is not full smoke success`() {
+        val work = SmokeWorkReport(
+            query = "Work",
+            stages = listOf(
+                SmokeStageResult("chapters", SmokeOutcome.PARTIAL, 0, counts = mapOf("observed" to 12)),
+                SmokeStageResult("technical_inventory", SmokeOutcome.PARTIAL, 0),
+                SmokeStageResult("reader", SmokeOutcome.PARTIAL, 0, counts = mapOf("with_options" to 1)),
+            ),
+            chapterDiagnostics = SmokeChapterDiagnostics("PARTIAL"),
+            pageProbes = listOf(
+                SmokePageProbe("1", null, "MANGABALL", "en", "p1", SmokeOutcome.PASSED, 10, 12, terminal = true),
+                SmokePageProbe("1", null, "MANGADOT", "pt-br", "p2", SmokeOutcome.PARTIAL, 0, terminal = false),
+            ),
+        )
+        val assessment = smokeWorkAssessment(work, checkPageLists = true)
+        assessment.chapterAcquisition shouldBe SmokeOutcome.PARTIAL
+        assessment.observedChapters shouldBe 12
+        assessment.technicalInventory shouldBe SmokeOutcome.PARTIAL
+        assessment.editorialCompletenessConfirmed shouldBe false
+        assessment.readerEligibility shouldBe SmokeOutcome.PARTIAL
+        assessment.eligibleReaderSamples shouldBe 1
+        assessment.pageListOutcome shouldBe null
+        assessment.successfulPageLists shouldBe 1
+        work.passed shouldBe false
+    }
+
+    @Test
+    fun `missing checkpoints and unrequested page checks remain unknown`() {
+        val work = SmokeWorkReport("Work", emptyList())
+        val assessment = smokeWorkAssessment(work, checkPageLists = false)
+        assessment.chapterAcquisition shouldBe null
+        assessment.observedChapters shouldBe null
+        assessment.technicalInventory shouldBe null
+        assessment.readerEligibility shouldBe null
+        assessment.eligibleReaderSamples shouldBe null
+        assessment.pageListsRequested shouldBe false
+        assessment.pageListOutcome shouldBe null
+        assessment.successfulPageLists shouldBe null
+    }
 }
