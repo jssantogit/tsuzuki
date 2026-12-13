@@ -64,6 +64,55 @@ class CatalogSearchIdentityReplayTest {
     }
 
     @Test
+    fun `adjacent Kitsu dates require an explicit MAL mapping and corroborated chapter extent`() {
+        val mal = CatalogItem(
+            "mal",
+            "134678",
+            "A Business Proposal",
+            format = CatalogItemFormat.MANHWA,
+            startDate = "2018-09-19",
+            chapterCount = 124,
+            volumeCount = 10,
+            authors = listOf("Haehwa"),
+        )
+        val shikimori = mal.copy(
+            provider = "shikimori",
+            volumeCount = null,
+            externalIds = mapOf("mal" to mal.providerId),
+        )
+        val kitsu = mal.copy(
+            provider = "kitsu",
+            providerId = "54768",
+            startDate = "2018-09-18",
+            externalIds = mapOf("mal" to mal.providerId),
+            authors = emptyList(),
+        )
+        conflictsSearchPublicationDate(mal, kitsu) shouldBe true
+        conflictsVerifiedPublicationDate(mal, kitsu) shouldBe false
+        conflictsVerifiedPublicationDate(kitsu, shikimori) shouldBe false
+        mergeSearchCatalogItemsByVerifiedIdentity(listOf(mal, shikimori, kitsu)).single().let { merged ->
+            merged.hasIdentityConflict shouldBe false
+            merged.startDate shouldBe mal.startDate
+            merged.externalIds["kitsu"] shouldBe "54768"
+        }
+        listOf(
+            kitsu.copy(externalIds = emptyMap()),
+            kitsu.copy(externalIds = mapOf("mal" to "wrong")),
+            kitsu.copy(chapterCount = null),
+            kitsu.copy(chapterCount = 16),
+            kitsu.copy(volumeCount = 2),
+            kitsu.copy(startDate = "2018-08-19"),
+            kitsu.copy(startDate = "2018-09-00"),
+            kitsu.copy(title = "A Business Proposal Omakes"),
+            kitsu.copy(format = CatalogItemFormat.NOVEL),
+            kitsu.copy(authors = listOf("Unrelated author")),
+            kitsu.copy(hasIdentityConflict = true),
+        ).forEach { candidate ->
+            conflictsVerifiedPublicationDate(mal, candidate) shouldBe true
+        }
+    }
+
+    @Test
     fun `native details corroborate the principal edition without absorbing a same title extras record`() {
         val main = CatalogItem(
             "mal",

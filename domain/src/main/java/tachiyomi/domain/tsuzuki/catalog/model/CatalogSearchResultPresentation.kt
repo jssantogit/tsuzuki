@@ -2,6 +2,8 @@ package tachiyomi.domain.tsuzuki.catalog.model
 
 import tachiyomi.domain.tsuzuki.integration.model.RatingIdentityEvidence
 import java.text.Normalizer
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit
 import java.util.Locale
 
 private val SEARCH_TITLE_SEPARATORS = Regex("[^\\p{L}\\p{N}]+")
@@ -164,7 +166,7 @@ private fun corroboratedSearchDuplicateClusters(
 }
 
 private fun distinctSearchEditionEvidence(left: CatalogItem, right: CatalogItem): Boolean =
-    conflictsSearchPublicationDate(left, right) || hasDistinctPrimaryEdition(left, right)
+    conflictsVerifiedPublicationDate(left, right) || hasDistinctPrimaryEdition(left, right)
 
 private fun CatalogItem.searchYear(): Int? =
     startDate?.take(4)?.toIntOrNull()?.takeIf { it in 1800..2200 }
@@ -360,7 +362,7 @@ private fun contradictsSearchDuplicate(left: CatalogItem, right: CatalogItem): B
     if (left.hasIdentityConflict || right.hasIdentityConflict) return true
     if (left.provider == right.provider || left.format != right.format) return true
     if (hasDistinctPrimaryEdition(left, right)) return true
-    if (conflictsSearchPublicationDate(left, right)) return true
+    if (conflictsVerifiedPublicationDate(left, right)) return true
     val leftIds = left.externalIds + (left.provider to left.providerId)
     val rightIds = right.externalIds + (right.provider to right.providerId)
     if (leftIds.any { (provider, id) -> rightIds[provider]?.let { it != id } == true }) return true
@@ -382,6 +384,51 @@ internal fun conflictsSearchPublicationDate(left: CatalogItem, right: CatalogIte
     val leftDate = left.startDate?.takeIf { FULL_SEARCH_DATE.matches(it) }
     val rightDate = right.startDate?.takeIf { FULL_SEARCH_DATE.matches(it) }
     return leftDate != null && rightDate != null && leftDate != rightDate
+}
+
+/**
+ * Kitsu and MAL can report adjacent calendar dates for an otherwise corroborated
+ * publication. This is not a date rewrite or a generic proximity match.
+ * Only a published MAL mapping with independent, matching extent and title
+ * evidence may classify the adjacent date as non-blocking for Search.
+ */
+internal fun conflictsVerifiedPublicationDate(left: CatalogItem, right: CatalogItem): Boolean {
+    if (!conflictsSearchPublicationDate(left, right)) return false
+    if (left.provider == right.provider || left.hasIdentityConflict || right.hasIdentityConflict) return true
+    val kitsu = when {
+        left.provider == "kitsu" -> left
+        right.provider == "kitsu" -> right
+        else -> return true
+    }
+    val peer = if (kitsu === left) right else left
+    val malId = kitsu.externalIds["mal"]?.takeIf(String::isNotBlank) ?: return true
+    val peerMalId = if (peer.provider == "mal") peer.providerId else peer.externalIds["mal"]
+    if (malId != peerMalId || kitsu.format == CatalogItemFormat.UNKNOWN || kitsu.format != peer.format) return true
+    val kitsuIds = kitsu.externalIds + (kitsu.provider to kitsu.providerId)
+    val peerIds = peer.externalIds + (peer.provider to peer.providerId)
+    if (kitsu.externalIds[kitsu.provider]?.let { it != kitsu.providerId } == true ||
+        peer.externalIds[peer.provider]?.let { it != peer.providerId } == true ||
+        kitsuIds.any { (provider, id) -> peerIds[provider]?.let { it != id } == true }
+    ) {
+        return true
+    }
+    if (!sharesCorroboratableSearchName(kitsu, peer)) return true
+    val kitsuCreators = kitsu.searchCreators()
+    val peerCreators = peer.searchCreators()
+    if (kitsuCreators.isNotEmpty() && peerCreators.isNotEmpty() &&
+        kitsuCreators.intersect(peerCreators).isEmpty()
+    ) {
+        return true
+    }
+    val sameChapters = kitsu.chapterCount?.let { it > 0 && it == peer.chapterCount } == true
+    val conflictingVolumes = kitsu.volumeCount?.let { count ->
+        count > 0 && peer.volumeCount?.let { it > 0 && it != count } == true
+    } == true
+    if (!sameChapters || conflictingVolumes) return true
+    val kitsuDate = runCatching { LocalDate.parse(kitsu.startDate.orEmpty()) }.getOrNull() ?: return true
+    val peerDate = runCatching { LocalDate.parse(peer.startDate.orEmpty()) }.getOrNull() ?: return true
+    // Do not treat a different publication year as a confirmed adjacent-date variant.
+    return kitsuDate.year != peerDate.year || kotlin.math.abs(ChronoUnit.DAYS.between(kitsuDate, peerDate)) != 1L
 }
 
 /**
@@ -806,7 +853,7 @@ internal fun mergeSearchCatalogItemsByVerifiedIdentity(items: List<CatalogItem>)
                 nativeRows[provider to id].orEmpty().any { target ->
                     val formatConflict = item.format != CatalogItemFormat.UNKNOWN &&
                         target.format != CatalogItemFormat.UNKNOWN && item.format != target.format
-                    formatConflict || conflictsSearchPublicationDate(item, target) ||
+                    formatConflict || conflictsVerifiedPublicationDate(item, target) ||
                         hasDistinctPrimaryEdition(item, target)
                 }
         }.keys
