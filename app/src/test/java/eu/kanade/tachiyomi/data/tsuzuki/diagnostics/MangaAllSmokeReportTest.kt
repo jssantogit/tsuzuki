@@ -324,9 +324,9 @@ class MangaAllSmokeReportTest {
         """.trimIndent()
 
         val decoded = Json.decodeFromString(SmokeBibliographyDetailEvidence.serializer(), legacy)
-        decoded.verificationScope shouldBe "PROVIDER_AND_ITEM_ID"
+        decoded.verificationScope shouldBe null
         decoded.sourceTitles shouldBe emptyMap()
-        decoded.identityConflict shouldBe false
+        decoded.identityConflict shouldBe null
         decoded.publishers shouldBe emptyList()
     }
 
