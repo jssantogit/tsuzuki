@@ -129,7 +129,7 @@ class KitsuIntegrationProvider private constructor(
             .filter { it.isNotBlank() && it.length <= 128 }
             .distinct()
         item.copy(
-            authors = names("story", "story & art").ifEmpty { item.authors },
+            authors = names("story", "story & art", "author").ifEmpty { item.authors },
             artists = item.artists.ifEmpty { names("art", "story & art") },
         )
     }
