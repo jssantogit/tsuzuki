@@ -9,6 +9,9 @@ import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
+import tachiyomi.domain.tsuzuki.model.ExternalIdentity
+import java.security.MessageDigest
 import tachiyomi.data.Database
 import tachiyomi.domain.tsuzuki.provider.ProviderId
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderBindingRef
@@ -27,7 +30,8 @@ class ProviderWorkSourceAssociationRepositoryImpl(
 
     override suspend fun observe(association: ProviderWorkSourceAssociation): Boolean = database.transactionWithResult {
         requireProviderCollectionIdentityCurrent(association.canonicalTitleId)
-        database.tsuzuki_provider_work_sourcesQueries.observeTsuzukiProviderWorkSource(
+        val anchors = independentAnchors(association.canonicalTitleId)
+        database.tsuzuki_provider_work_sourcesQueries.observeTsuzukiProviderWorkSourceWithFingerprint(
             canonicalTitleId = association.canonicalTitleId,
             providerId = association.ref.providerId.value,
             facetId = association.ref.facetId.orEmpty(),
@@ -35,6 +39,7 @@ class ProviderWorkSourceAssociationRepositoryImpl(
             workVerification = association.workVerification.name,
             editionQualification = association.editionQualification.name,
             observedAt = association.observedAt,
+            catalogIdentityFingerprint = fingerprint(anchors),
         )
         // SQLite's source identity key guarantees that a rival title can never
         // silently steal this HID, even if two collectors race concurrently.
@@ -43,24 +48,69 @@ class ProviderWorkSourceAssociationRepositoryImpl(
         accepted
     }
 
-    override suspend fun get(ref: ProviderBindingRef): ProviderWorkSourceAssociation? =
-        database.tsuzuki_provider_work_sourcesQueries.getTsuzukiProviderWorkSource(
+    override suspend fun get(ref: ProviderBindingRef): ProviderWorkSourceAssociation? {
+        val row = database.tsuzuki_provider_work_sourcesQueries.getTsuzukiProviderWorkSource(
             providerId = ref.providerId.value,
             facetId = ref.facetId.orEmpty(),
             externalWorkId = ref.externalWorkId,
             mapper = ::mapAssociation,
-        ).awaitAsOneOrNull()
+        ).awaitAsOneOrNull() ?: return null
+        return row.project(independentAnchors(row.association.canonicalTitleId))
+    }
 
-    override suspend fun getByTitle(canonicalTitleId: String): List<ProviderWorkSourceAssociation> =
-        database.tsuzuki_provider_work_sourcesQueries.getTsuzukiProviderWorkSourcesByTitle(
+    override suspend fun getByTitle(canonicalTitleId: String): List<ProviderWorkSourceAssociation> {
+        val rows = database.tsuzuki_provider_work_sourcesQueries.getTsuzukiProviderWorkSourcesByTitle(
             canonicalTitleId = canonicalTitleId,
             mapper = ::mapAssociation,
         ).awaitAsList()
+        if (rows.isEmpty()) return emptyList()
+        val anchors = independentAnchors(canonicalTitleId)
+        return rows.map { it.project(anchors) }
+    }
 
-    override fun observeChanges(canonicalTitleId: String): Flow<Unit> =
+    override fun observeChanges(canonicalTitleId: String): Flow<Unit> = merge(
         database.tsuzuki_provider_work_sourcesQueries
             .getTsuzukiProviderWorkSourcesByTitle(canonicalTitleId, ::mapAssociation)
-            .asFlow().map { Unit }
+            .asFlow().map { Unit },
+        database.tsuzuki_external_identitiesQueries
+            .getTsuzukiExternalIdentitiesByTitle(canonicalTitleId, ::ExternalIdentity)
+            .asFlow().map { Unit },
+    )
+
+    private suspend fun independentAnchors(canonicalTitleId: String): List<ExternalIdentity> =
+        database.tsuzuki_external_identitiesQueries
+            .getTsuzukiExternalIdentitiesByTitle(canonicalTitleId, ::ExternalIdentity)
+            .awaitAsList()
+            .filter { it.verified && !it.provider.startsWith("app.tsuzuki.mangaall") }
+
+    private fun fingerprint(anchors: List<ExternalIdentity>): String {
+        val payload = anchors.sortedWith(compareBy<ExternalIdentity> { it.provider }.thenBy { it.externalId })
+            .joinToString("") { "${it.provider.length}:${it.provider}${it.externalId.length}:${it.externalId}" }
+        return FINGERPRINT_PREFIX + MessageDigest.getInstance("SHA-256")
+            .digest(payload.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
+    }
+
+    private data class AssociationRow(
+        val association: ProviderWorkSourceAssociation,
+        val fingerprint: String?,
+    )
+
+    private fun AssociationRow.project(anchors: List<ExternalIdentity>): ProviderWorkSourceAssociation {
+        // Old research-only fingerprints must never be promoted as production attestations.
+        if (fingerprint != null && !fingerprint.startsWith(FINGERPRINT_PREFIX)) {
+            return association.copy(workVerification = ProviderWorkVerification.TITLE_UNVERIFIED)
+        }
+        val stale = if (fingerprint == null) {
+            anchors.any { it.createdAt > association.observedAt }
+        } else {
+            fingerprint != this@ProviderWorkSourceAssociationRepositoryImpl.fingerprint(anchors)
+        }
+        if (!stale || association.workVerification != ProviderWorkVerification.AUTHOR_CORROBORATED) return association
+        return association.copy(
+            workVerification = ProviderWorkVerification.TITLE_UNVERIFIED,
+            requiresBibliographicRevalidation = true,
+        )
+    }
 
     private fun mapAssociation(
         canonicalTitleId: String,
@@ -71,22 +121,23 @@ class ProviderWorkSourceAssociationRepositoryImpl(
         editionQualification: String,
         observedAt: Long,
         catalogIdentityFingerprint: String?,
-    ): ProviderWorkSourceAssociation = ProviderWorkSourceAssociation(
+    ): AssociationRow = AssociationRow(
+        association = ProviderWorkSourceAssociation(
         canonicalTitleId = canonicalTitleId,
         ref = ProviderBindingRef(
             providerId = ProviderId(providerId),
             facetId = facetId.ifBlank { null },
             externalWorkId = externalWorkId,
         ),
-        // Historical research-only or unknown statuses never grant Reader authority.
-        // A newer production observation can replace them without losing the HID.
-        workVerification = if (catalogIdentityFingerprint != null) {
-            ProviderWorkVerification.TITLE_UNVERIFIED
-        } else {
-            ProviderWorkVerification.entries.firstOrNull { it.name == workVerification }
-                ?: ProviderWorkVerification.TITLE_UNVERIFIED
-        },
+        workVerification = ProviderWorkVerification.entries.firstOrNull { it.name == workVerification }
+            ?: ProviderWorkVerification.TITLE_UNVERIFIED,
         editionQualification = ProviderSourceEditionQualification.valueOf(editionQualification),
         observedAt = observedAt,
+        ),
+        fingerprint = catalogIdentityFingerprint,
     )
+
+    private companion object {
+        const val FINGERPRINT_PREFIX = "catalog-v1:"
+    }
 }
