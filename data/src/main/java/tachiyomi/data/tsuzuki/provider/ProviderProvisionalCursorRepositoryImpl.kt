@@ -27,14 +27,15 @@ class ProviderProvisionalCursorRepositoryImpl(
         ref: ProviderBindingRef,
         providerVersionCode: Long,
         configurationFingerprint: String,
-    ): ProviderProvisionalCursorCheckpoint? =
+    ): ProviderProvisionalCursorCheckpoint? = database.transactionWithResult {
+        val storageFingerprint = storageFingerprint(canonicalTitleId, configurationFingerprint)
         database.tsuzuki_provider_provisional_cursorsQueries.getTsuzukiProviderProvisionalCursor(
             canonicalTitleId = canonicalTitleId,
             providerId = ref.providerId.value,
             facetId = ref.facetId.orEmpty(),
             externalWorkId = ref.externalWorkId,
             providerVersionCode = providerVersionCode,
-            configurationFingerprint = configurationFingerprint,
+            configurationFingerprint = storageFingerprint,
             mapper = { cursor, pages, prefix ->
                 ProviderProvisionalCursorCheckpoint(
                     canonicalTitleId = canonicalTitleId,
@@ -51,11 +52,13 @@ class ProviderProvisionalCursorRepositoryImpl(
                 )
             },
         ).awaitAsOneOrNull()
+    }
 
     override suspend fun commit(progress: ProviderProvisionalCursorProgress) = database.transaction {
         requireProviderCollectionIdentityCurrent(progress.canonicalTitleId)
         val queries = database.tsuzuki_provider_provisional_cursorsQueries
         val versionCode = progress.providerVersionCode
+        val storageFingerprint = storageFingerprint(progress.canonicalTitleId, progress.configurationFingerprint)
         val next = progress.nextCursor
         if (next == null) {
             // A newly scanned single-page source has no prior checkpoint to clear.
@@ -66,7 +69,7 @@ class ProviderProvisionalCursorRepositoryImpl(
                 facetId = progress.ref.facetId.orEmpty(),
                 externalWorkId = progress.ref.externalWorkId,
                 providerVersionCode = versionCode,
-                configurationFingerprint = progress.configurationFingerprint,
+                configurationFingerprint = storageFingerprint,
                 expectedCursor = expectedCursor,
             )
         } else {
@@ -76,7 +79,7 @@ class ProviderProvisionalCursorRepositoryImpl(
                 facetId = progress.ref.facetId.orEmpty(),
                 externalWorkId = progress.ref.externalWorkId,
                 providerVersionCode = versionCode,
-                configurationFingerprint = progress.configurationFingerprint,
+                configurationFingerprint = storageFingerprint,
                 expectedCursor = progress.expectedCursor?.value,
                 nextCursor = next.value,
                 completedPages = progress.completedPages.toLong(),
@@ -86,4 +89,10 @@ class ProviderProvisionalCursorRepositoryImpl(
         }
         requireProviderCollectionIdentityCurrent(progress.canonicalTitleId)
     }
+
+    // Keep the registration fingerprint in the domain contract. Only the
+    // SQLite operational key includes the independent bibliographic generation.
+    private suspend fun storageFingerprint(canonicalTitleId: String, configurationFingerprint: String): String =
+        "cursor-catalog-v1:${configurationFingerprint.length}:$configurationFingerprint:" +
+            catalogIdentityFingerprint(database.providerBibliographicAnchors(canonicalTitleId))
 }
