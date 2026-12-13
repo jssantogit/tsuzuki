@@ -133,7 +133,6 @@ AND (
                   AND created_at > tsuzuki_provider_work_sources.observed_at
             )
         )
-        OR tsuzuki_provider_work_sources.catalog_identity_fingerprint NOT LIKE 'catalog-v1:%'
     )
 )
 AND (
