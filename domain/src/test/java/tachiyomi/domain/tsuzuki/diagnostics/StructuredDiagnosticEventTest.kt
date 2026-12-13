@@ -887,5 +887,4 @@ class StructuredDiagnosticEventTest {
         requireNotNull(StructuredDiagnosticSanitizer.sanitize(unsafe)).attributes shouldBe
             expected - DiagnosticAttribute.PROVIDER_SOURCE_REJECTION_SUMMARY
     }
-
 }
