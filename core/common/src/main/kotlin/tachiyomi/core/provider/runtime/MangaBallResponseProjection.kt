@@ -31,7 +31,9 @@ internal object MangaBallResponseProjection {
     ): ProviderMangaBallHttpOperation? {
         if (providerId != "app.tsuzuki.mangaall" ||
             url.scheme != "https" || url.host != "mangaball.net" || url.port != 443
-        ) return null
+        ) {
+            return null
+        }
         if (applies(providerId, method, url)) return ProviderMangaBallHttpOperation.INVENTORY
         if (method != ProviderHttpMethod.GET) return null
         return when {
