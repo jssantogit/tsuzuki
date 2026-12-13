@@ -332,6 +332,11 @@ class ProviderReadingBindingRepositoryImplTest {
         )
         repository.getByTitle("title") shouldBe listOf(saved.copy(newerBibliographicAnchorAt = 120L))
         repository.get("title", saved.ref.providerId, "en")?.newerBibliographicAnchorAt shouldBe 120L
+        repository.markUnavailable(saved.id, 130L)
+        repository.get("title", saved.ref.providerId, "en")?.newerBibliographicAnchorAt shouldBe 120L
+        val restored = saved.copy(updatedAt = 140L)
+        repository.upsert(restored)
+        repository.getByTitle("title") shouldBe listOf(restored.copy(newerBibliographicAnchorAt = 120L))
         repository.upsert(saved.copy(verification = ProviderBindingVerification.USER_CONFIRMED))
         repository.getByTitle("title") shouldBe listOf(saved.copy(verification = ProviderBindingVerification.USER_CONFIRMED))
     }
