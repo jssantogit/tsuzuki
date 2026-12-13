@@ -807,22 +807,7 @@ fun recoverVerifiedCatalogIdentity(
     if (items.size < 2 || items.none(CatalogItem::hasIdentityConflict)) return null
     if (items.distinctBy { it.provider to it.providerId }.size != items.size) return null
     val refreshed = items.map { item ->
-        val detail = details[item.provider to item.providerId] ?: return null
-        val baseline = if (item.hasIdentityConflict) {
-            item.withQuarantinedIdentity().copy(hasIdentityConflict = false)
-        } else {
-            item
-        }
-        if (!acceptsNativeSearchEvidence(baseline, detail, emptyList())) return null
-        baseline.copy(
-            externalIds = baseline.externalIds + detail.externalIds,
-            authors = baseline.authors.ifEmpty { detail.authors },
-            artists = baseline.artists.ifEmpty { detail.artists },
-            startDate = baseline.startDate?.takeIf { it.length > 4 } ?: detail.startDate ?: baseline.startDate,
-            chapterCount = baseline.chapterCount ?: detail.chapterCount?.takeIf { it > 0 },
-            volumeCount = baseline.volumeCount ?: detail.volumeCount?.takeIf { it > 0 },
-            titles = detail.titles + baseline.titles,
-        )
+        refreshQuarantinedNativeRecord(item, details) ?: return null
     }
     val merged = mergeSearchCatalogItemsByVerifiedIdentity(refreshed)
         .singleOrNull()?.takeUnless(CatalogItem::hasIdentityConflict) ?: return null
@@ -835,6 +820,58 @@ fun recoverVerifiedCatalogIdentity(
         return null
     }
     return merged
+}
+
+private fun refreshQuarantinedNativeRecord(
+    item: CatalogItem,
+    details: Map<Pair<String, String>, CatalogItem>,
+): CatalogItem? {
+    val detail = details[item.provider to item.providerId] ?: return null
+    val baseline = if (item.hasIdentityConflict) {
+        item.withQuarantinedIdentity().copy(hasIdentityConflict = false)
+    } else {
+        item
+    }
+    if (!acceptsNativeSearchEvidence(baseline, detail, emptyList())) return null
+    return baseline.copy(
+        externalIds = baseline.externalIds + detail.externalIds,
+        authors = baseline.authors.ifEmpty { detail.authors },
+        artists = baseline.artists.ifEmpty { detail.artists },
+        startDate = baseline.startDate?.takeIf { it.length > 4 } ?: detail.startDate ?: baseline.startDate,
+        chapterCount = baseline.chapterCount ?: detail.chapterCount?.takeIf { it > 0 },
+        volumeCount = baseline.volumeCount ?: detail.volumeCount?.takeIf { it > 0 },
+        titles = detail.titles + baseline.titles,
+    )
+}
+
+/**
+ * Recover disjoint, explicitly mapped native components inside a heterogeneous
+ * title group. Every candidate must be freshly validated, and no outside record
+ * may claim an identity belonging to the recovered component. Unresolved rows
+ * remain separate; this is not a choice of which work the user intended.
+ */
+private fun recoverVerifiedCatalogSubgroups(
+    items: List<CatalogItem>,
+    details: Map<Pair<String, String>, CatalogItem>,
+): List<Pair<List<Int>, CatalogItem>> {
+    if (items.distinctBy { it.provider to it.providerId }.size != items.size) return emptyList()
+    val refreshed = items.map { refreshQuarantinedNativeRecord(it, details) ?: return emptyList() }
+    return mergeSearchCatalogItemsByVerifiedIdentity(refreshed).mapNotNull { merged ->
+        if (merged.hasIdentityConflict) return@mapNotNull null
+        val ids = merged.identityKeys()
+        val members = refreshed.indices.filter { index ->
+            (refreshed[index].provider to refreshed[index].providerId) in ids
+        }
+        if (members.size < 2 || members.none { items[it].hasIdentityConflict }) return@mapNotNull null
+        if (members.any { !ids.containsAll(refreshed[it].identityKeys()) }) return@mapNotNull null
+        if (refreshed.indices.any { index ->
+                index !in members && refreshed[index].identityKeys().any { it in ids }
+            }
+        ) {
+            return@mapNotNull null
+        }
+        members to merged
+    }
 }
 
 /**
@@ -851,9 +888,18 @@ internal fun reconcileSearchIdentityGroupsAfterDetails(
     val replacements = mutableMapOf<Int, CatalogItem>()
     val consumed = mutableSetOf<Int>()
     searchDuplicateCandidateGroups(items).forEach { indices ->
-        val recovered = recoverVerifiedCatalogIdentity(indices.map(items::get), details) ?: return@forEach
-        replacements[indices.first()] = recovered
-        consumed.addAll(indices.drop(1))
+        val candidates = indices.map(items::get)
+        val recovered = recoverVerifiedCatalogIdentity(candidates, details)
+        if (recovered != null) {
+            replacements[indices.first()] = recovered
+            consumed.addAll(indices.drop(1))
+        } else {
+            recoverVerifiedCatalogSubgroups(candidates, details).forEach { (members, identity) ->
+                val originalIndices = members.map(indices::get)
+                replacements[originalIndices.first()] = identity
+                consumed.addAll(originalIndices.drop(1))
+            }
+        }
     }
     return reconciled.mapIndexedNotNull { index, item ->
         if (index in consumed) null else replacements[index] ?: item

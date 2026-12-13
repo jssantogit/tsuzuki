@@ -215,6 +215,44 @@ class CatalogSearchIdentityReplayTest {
     }
 
     @Test
+    fun `quarantine recovery retains separately verified editions without selecting one for reading`() {
+        val principal = CatalogItem(
+            "mal",
+            "87844",
+            "The Fable",
+            format = CatalogItemFormat.MANGA,
+            startDate = "2014-11-01",
+            chapterCount = 240,
+        )
+        val peer = principal.copy(provider = "shikimori", externalIds = mapOf("mal" to "87844"))
+        val extras = principal.copy(
+            providerId = "161696",
+            chapterCount = 16,
+            titles = mapOf("alias" to "The Fable Omakes"),
+        )
+        val extrasPeer = extras.copy(provider = "shikimori", externalIds = mapOf("mal" to "161696"))
+        val native = listOf(principal, extras, peer, extrasPeer)
+        val rows = native.map { it.withQuarantinedIdentity() }
+        val details = native.associateBy { it.provider to it.providerId }
+
+        recoverVerifiedCatalogIdentity(rows, details) shouldBe null
+        val recovered = reconcileSearchIdentityGroupsAfterDetails(rows, details)
+        recovered.map(CatalogItem::providerId) shouldBe listOf("87844", "161696")
+        recovered.all { !it.hasIdentityConflict } shouldBe true
+        recovered.map { it.externalIds["shikimori"] } shouldBe listOf("87844", "161696")
+
+        val partial = reconcileSearchIdentityGroupsAfterDetails(rows, details - (extras.provider to extras.providerId))
+        partial.size shouldBe 4
+        partial.all(CatalogItem::hasIdentityConflict) shouldBe true
+
+        val conflicting = extrasPeer.copy(externalIds = mapOf("mal" to "87844"))
+        val changed = details + ((conflicting.provider to conflicting.providerId) to conflicting)
+        val blocked = reconcileSearchIdentityGroupsAfterDetails(rows, changed)
+        blocked.size shouldBe 4
+        blocked.all(CatalogItem::hasIdentityConflict) shouldBe true
+    }
+
+    @Test
     fun `search recovery preserves independent rows and still rejects incomplete native evidence`() {
         val first = CatalogItem(
             "mal",
