@@ -61,12 +61,15 @@ internal class MangaAllTraceSummary(
         val source: String?,
         val language: String?,
         val reason: String?,
+        val sourceWorkRef: String?,
     )
 
     private class Evidence {
         val outcomes = sortedMapOf<String, Int>()
         val maxima = sortedMapOf<String, Long>()
         var maxDurationMillis: Long? = null
+        var terminalPageObserved = false
+        var continuationPageObserved = false
     }
 
     private data class ReaderKey(
@@ -236,6 +239,7 @@ internal class MangaAllTraceSummary(
             attrs.value("mangaall_network_source"),
             attrs.value("language") ?: attrs.value("requested_language"),
             attrs.value("source_schedule_reason"),
+            attrs.value("catalog_item_ref"),
         )
         val item = evidence[key] ?: if (evidence.size < limit) {
             Evidence().also { evidence[key] = it }
@@ -243,7 +247,14 @@ internal class MangaAllTraceSummary(
             excludedRows++
             return
         }
-        item.outcomes.increment(requireNotNull(event.text("outcome")))
+        val outcome = requireNotNull(event.text("outcome"))
+        item.outcomes.increment(outcome)
+        if (name == "provider_reading_cursor_state" && key.sourceWorkRef != null) {
+            when (attrs.value("provider_coverage_has_more")) {
+                "false" -> if (outcome == "succeeded") item.terminalPageObserved = true
+                "true" -> if (outcome == "partial" || outcome == "succeeded") item.continuationPageObserved = true
+            }
+        }
         for (counter in EVIDENCE_COUNTERS) {
             val count = attrs.value(counter)?.toLongOrNull()?.takeIf { it >= 0 } ?: continue
             item.maxima[counter] = maxOf(item.maxima[counter] ?: 0L, count)
@@ -401,6 +412,11 @@ internal class MangaAllTraceSummary(
             key.source?.let { put("source", it) }
             key.language?.let { put("language", it) }
             key.reason?.let { put("scheduleReason", it) }
+            key.sourceWorkRef?.let { put("sourceWorkRef", it) }
+            if (key.name == "provider_reading_cursor_state") {
+                put("terminalPageObserved", item.terminalPageObserved)
+                put("continuationPageObserved", item.continuationPageObserved)
+            }
             item.maxDurationMillis?.let { put("maxDurationMillis", it) }
             put("outcomes", buildJsonObject { item.outcomes.forEach { (k, v) -> put(k, v) } })
             put("maxObservedCounters", buildJsonObject { item.maxima.forEach { (k, v) -> put(k, v) } })
@@ -533,6 +549,9 @@ internal class MangaAllTraceSummary(
             "provider_reading_chapter_attempt",
             "provider_reading_snapshot_result",
             "provider_reading_source_schedule",
+            "provider_reading_cursor_state",
+            "provider_reading_cursor_persistence",
+            "provider_reading_page_evidence",
         )
         val READER_NAMES = setOf("reader_page_load", "reader_page_presentation")
         val READER_COUNTERS = listOf("page_count", "page_bytes", "http_status")
@@ -543,6 +562,7 @@ internal class MangaAllTraceSummary(
             "provider_browser_request",
         )
         val EVIDENCE_COUNTERS = listOf(
+            "page_index",
             "candidate_count",
             "accepted_count",
             "binding_count",
