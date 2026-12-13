@@ -26,6 +26,9 @@ import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticStage
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticSubsystem
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticTrace
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticWorkflow
+import tachiyomi.domain.tsuzuki.diagnostics.StructuredDiagnosticSanitizer
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticTrace
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticWorkflow
 import tachiyomi.domain.tsuzuki.diagnostics.StructuredDiagnosticEvent
 import tachiyomi.domain.tsuzuki.diagnostics.StructuredDiagnosticRecorder
 import tachiyomi.domain.tsuzuki.integration.CatalogCreatorAliasEvidence
@@ -88,6 +91,7 @@ class SearchIntegrationsTest {
             format = CatalogItemFormat.MANGA,
         )
         var detailCalls = 0
+        var foreignDetail = false
         val nativeTitles = mutableMapOf(sparse.providerId to sparse.title)
         val metadata = object : MetadataProvider {
             override val integrationId = IntegrationId("kitsu")
@@ -95,7 +99,7 @@ class SearchIntegrationsTest {
                 detailCalls++
                 return Result.success(
                     sparse.copy(
-                        providerId = externalId,
+                        providerId = if (foreignDetail) "foreign-id" else externalId,
                         title = nativeTitles[externalId] ?: sparse.title,
                         authors = listOf("Fixture Author"),
                         startDate = "2024",
@@ -126,6 +130,14 @@ class SearchIntegrationsTest {
         detailEvent.attributes["creator_count"] shouldBe DiagnosticAttributeValue.Number(1)
         detailEvent.attributes["artist_count"] shouldBe DiagnosticAttributeValue.Number(0)
         detailEvent.attributes["catalog_item_ref"] shouldBe DiagnosticAttributeValue.Text("a".repeat(32))
+        StructuredDiagnosticSanitizer.sanitize(detailEvent) shouldBe detailEvent.let {
+            StructuredDiagnosticSanitizer.sanitize(it)
+        }
+
+        foreignDetail = true
+        search.fetchSearchDuplicateEvidence(listOf(sparse), trace = trace)
+        recorder.events.filter { it.name == DiagnosticEventName.CATALOG_DETAIL_RESULT }
+            .map { it.outcome } shouldBe listOf(DiagnosticOutcome.SUCCEEDED, DiagnosticOutcome.REJECTED)
 
         detailCalls = 0
         val sparseRows = listOf("Steel Garden", "Blue Summer", "Moonlit Road", "Winter Orchard", "Amber Rain")

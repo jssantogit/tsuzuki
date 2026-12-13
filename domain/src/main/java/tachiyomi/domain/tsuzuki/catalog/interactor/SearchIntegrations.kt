@@ -148,7 +148,8 @@ class SearchIntegrations(
     /**
      * Resolve only ambiguous search groups using the original provider's native ID.
      * Missing bibliographic facts are filled for presentation, never crosswalked by title.
-     * Requests are bounded, independent of rating capability, and preserve cancellation.
+     * Duplicate-evidence requests are independent of rating capability; sparse rating detail is separately
+ * opt-in and bounded. All requests preserve cancellation.
      */
     suspend fun enrichSearchDuplicateEvidence(items: List<CatalogItem>): List<CatalogItem> =
         applySearchDuplicateEvidence(items, fetchSearchDuplicateEvidence(items).details, collapse = false)
