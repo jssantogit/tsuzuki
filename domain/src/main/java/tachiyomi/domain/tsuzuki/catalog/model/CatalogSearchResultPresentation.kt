@@ -607,6 +607,35 @@ data class CatalogPresentationProjection(
  * known format or publication date contradicts that target. Other independently
  * compatible rows can still consolidate. Keep the rejected native row selectable.
  */
+/**
+ * Adopt only source-published mappings returned for the exact native record.
+ * This runs before verified identity consolidation, independently of visual duplicate evidence.
+ * Never adopt a crosswalk from title/creator similarity or from a different detail record.
+ */
+internal fun reconcileNativeCatalogDetailIdentities(
+    items: List<CatalogItem>,
+    details: Map<Pair<String, String>, CatalogItem>,
+): List<CatalogItem> = items.map { item ->
+    val detail = details[item.provider to item.providerId] ?: return@map item
+    if (detail.provider != item.provider || detail.providerId != item.providerId) return@map item
+    if (item.hasIdentityConflict || detail.hasIdentityConflict) return@map item.withQuarantinedIdentity()
+    val formatConflict = item.format != CatalogItemFormat.UNKNOWN &&
+        detail.format != CatalogItemFormat.UNKNOWN && item.format != detail.format
+    val nativeConflict = detail.externalIds[item.provider]?.let { it != item.providerId } == true ||
+        item.externalIds[item.provider]?.let { it != item.providerId } == true
+    val mappingConflict = detail.externalIds.any { (provider, id) ->
+        item.externalIds[provider]?.let { it != id } == true
+    }
+    if (formatConflict || nativeConflict || mappingConflict || conflictsSearchPublicationDate(item, detail)) {
+        return@map item.withQuarantinedIdentity()
+    }
+    if (!sharesSearchName(item, detail)) return@map item
+    val published = detail.externalIds.filter { (provider, id) ->
+        provider.isNotBlank() && id.isNotBlank()
+    }
+    item.copy(externalIds = item.externalIds + published)
+}
+
 internal fun mergeSearchCatalogItemsByVerifiedIdentity(items: List<CatalogItem>): List<CatalogItem> {
     val nativeRows = items.groupBy { it.provider to it.providerId }
     val checked = items.map { item ->
