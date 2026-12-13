@@ -8,8 +8,13 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.jupiter.api.Test
 import tachiyomi.data.tsuzuki.kitsu.client.KitsuClient
+import tachiyomi.data.tsuzuki.kitsu.client.KitsuHttpClient
 import tachiyomi.data.tsuzuki.kitsu.dto.KitsuGenreResponse
 import tachiyomi.data.tsuzuki.kitsu.dto.KitsuImage
 import tachiyomi.data.tsuzuki.kitsu.dto.KitsuMangaAttributes
@@ -558,6 +563,38 @@ class KitsuCatalogProviderTest {
         load("99", "null").authors shouldBe emptyList()
         load("12", "\"https://kitsu.app/api/edge/manga/12/staff?page=2\"").authors shouldBe emptyList()
         load("12", "null", role = "Translation").authors shouldBe emptyList()
+    }
+
+    @Test
+    fun `Kitsu detail fallback retries only an explicitly rejected include contract`() = runTest {
+        suspend fun requests(vararg statuses: Int): Pair<List<String>, Boolean> {
+            val includes = mutableListOf<String>()
+            val responses = ArrayDeque(statuses.toList())
+            val client = OkHttpClient.Builder().addInterceptor { chain ->
+                val request = chain.request()
+                includes += requireNotNull(request.url.queryParameter("include"))
+                val status = responses.removeFirst()
+                val body = """{"data":{"id":"12","type":"manga","attributes":{"canonicalTitle":"Work"}}}"""
+                Response.Builder()
+                    .request(request)
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(status)
+                    .message("Fixture")
+                    .body(body.toResponseBody())
+                    .build()
+            }.build()
+            val result = KitsuHttpClient(client, json).getMangaDetails("12")
+            return includes.toList() to result.isSuccess
+        }
+
+        val modern = "mappings,staff.person"
+        val legacy = "mappings,mangaStaff.person"
+        requests(200) shouldBe (listOf(modern) to true)
+        requests(400, 200) shouldBe (listOf(modern, legacy) to true)
+        requests(422, 400, 200) shouldBe (listOf(modern, legacy, "mappings") to true)
+        requests(403) shouldBe (listOf(modern) to false)
+        requests(429) shouldBe (listOf(modern) to false)
+        requests(400, 403) shouldBe (listOf(modern, legacy) to false)
     }
 
     @Test
