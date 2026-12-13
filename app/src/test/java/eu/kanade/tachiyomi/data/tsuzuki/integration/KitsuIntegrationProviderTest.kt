@@ -216,7 +216,7 @@ class KitsuIntegrationProviderTest {
         )
         items.getValue("54378").externalIds shouldBe mapOf(
             "anilist" to "107966",
-            "mangaupdates" to "152873",
+            "mangaupdates" to "623698779",
         )
         items.getValue("39698").externalIds shouldBe mapOf(
             "mal" to "104937",
@@ -224,7 +224,7 @@ class KitsuIntegrationProviderTest {
         )
         items.getValue("40691").externalIds shouldBe mapOf(
             "anilist" to "101176",
-            "mangaupdates" to "147214",
+            "mangaupdates" to "2054133081",
         )
     }
 
@@ -241,13 +241,13 @@ class KitsuIntegrationProviderTest {
         provider.resolveExternalIds(
             CatalogItem(
                 provider = "mangaupdates",
-                providerId = "152873",
+                providerId = "623698779",
                 title = "My Wife is a Demon Queen",
             ),
         ).getOrThrow() shouldBe mapOf(
             "kitsu" to "54378",
             "anilist" to "107966",
-            "mangaupdates" to "152873",
+            "mangaupdates" to "623698779",
         )
 
         provider.resolveExternalIds(
@@ -259,7 +259,7 @@ class KitsuIntegrationProviderTest {
         ).getOrThrow() shouldBe mapOf(
             "kitsu" to "40691",
             "anilist" to "101176",
-            "mangaupdates" to "147214",
+            "mangaupdates" to "2054133081",
         )
 
         provider.resolveExternalIds(
@@ -279,6 +279,29 @@ class KitsuIntegrationProviderTest {
         ).getOrThrow()
         rating?.externalId shouldBe "40691"
         rating?.verifiedIdentity shouldBe true
+    }
+
+    @Test
+    fun `kitsu cannot resolve a legacy decimal MangaUpdates mapping as a native ID`() = runTest {
+        val response = publishedCrosswalkResponse()
+        val legacy = response.copy(
+            included = response.included.map { mapping ->
+                if (mapping.id == "wife-mu") {
+                    mapping.copy(attributes = mapping.attributes.copy(externalId = "152873"))
+                } else {
+                    mapping
+                }
+            },
+        )
+        val provider = KitsuIntegrationProvider(
+            KitsuCatalogProvider(FakeKitsuClient(searchResult = Result.success(legacy))),
+        )
+        val item = provider.search(CatalogQuery(query = "bibliography")).getOrThrow()
+            .items.single { it.providerId == "54378" }
+        item.externalIds shouldBe mapOf("anilist" to "107966")
+        provider.resolveExternalIds(
+            CatalogItem(provider = "mangaupdates", providerId = "152873", title = item.title),
+        ).getOrThrow() shouldBe emptyMap()
     }
 
     @Test
@@ -320,7 +343,7 @@ class KitsuIntegrationProviderTest {
         )
         provider.resolveExternalIds(contradictory).getOrThrow() shouldBe emptyMap()
         provider.ratingFor(contradictory).getOrThrow() shouldBe null
-        provider.ratings("35659").getOrThrow() shouldBe emptyList()
+        (provider.ratings("35659").exceptionOrNull() is CatalogError.SerializationError) shouldBe true
     }
 
     @Test
@@ -646,6 +669,7 @@ class KitsuIntegrationProviderTest {
         rating.scaleMax shouldBe 100.0
     }
 
+    // Synthetic modern MangaUpdates slugs; these are not claims about the real works.
     private fun publishedCrosswalkResponse(): KitsuMangaResponse =
         Json { ignoreUnknownKeys = true }.decodeFromString(
             """
@@ -727,7 +751,7 @@ class KitsuIntegrationProviderTest {
                 {
                   "id": "wife-mu",
                   "type": "mappings",
-                  "attributes": { "externalSite": "mangaupdates", "externalId": "152873" },
+                  "attributes": { "externalSite": "mangaupdates", "externalId": "abc123" },
                   "relationships": { "item": { "data": { "type": "manga", "id": "54378" } } }
                 },
                 {
@@ -757,7 +781,7 @@ class KitsuIntegrationProviderTest {
                 {
                   "id": "cat-mu",
                   "type": "mappings",
-                  "attributes": { "externalSite": "mangaupdates", "externalId": "147214" },
+                  "attributes": { "externalSite": "mangaupdates", "externalId": "xyz789" },
                   "relationships": { "item": { "data": { "type": "manga", "id": "40691" } } }
                 }
               ]
