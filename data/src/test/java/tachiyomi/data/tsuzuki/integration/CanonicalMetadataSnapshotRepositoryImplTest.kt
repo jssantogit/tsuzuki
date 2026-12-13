@@ -220,7 +220,10 @@ class CanonicalMetadataSnapshotRepositoryImplTest {
         }
         insert(kitsu)
         val old = CanonicalMetadataSnapshot(
-            "title", "cfg", ResolvedMetadata(externalIds = mapOf(IntegrationId("kitsu") to "k1")), 200L,
+            "title",
+            "cfg",
+            ResolvedMetadata(externalIds = mapOf(IntegrationId("kitsu") to "k1")),
+            200L,
         )
         repository.upsertIfIdentitiesCurrent(old, listOf(kitsu)) shouldBe old
         insert(mal)
@@ -229,7 +232,9 @@ class CanonicalMetadataSnapshotRepositoryImplTest {
         repository.get("title") shouldBe old
 
         val current = old.copy(
-            metadata = ResolvedMetadata(externalIds = mapOf(IntegrationId("kitsu") to "k1", IntegrationId("mal") to "m1")),
+            metadata = ResolvedMetadata(
+                externalIds = mapOf(IntegrationId("kitsu") to "k1", IntegrationId("mal") to "m1"),
+            ),
             refreshedAt = 100L,
         )
         repository.upsertIfIdentitiesCurrent(current, listOf(kitsu, mal)) shouldBe current
@@ -243,17 +248,32 @@ class CanonicalMetadataSnapshotRepositoryImplTest {
         val mal1 = ExternalIdentity("title", "mal", "m1", true, 2L)
         val mal2 = ExternalIdentity("title", "mal", "m2", true, 3L)
         database.tsuzuki_external_identitiesQueries.insertTsuzukiExternalIdentity(
-            "title", "kitsu", "k1", true, 1L,
+            "title",
+            "kitsu",
+            "k1",
+            true,
+            1L,
         )
         val old = CanonicalMetadataSnapshot(
-            "title", "cfg", ResolvedMetadata(externalIds = mapOf(IntegrationId("kitsu") to "k1")), 200L,
+            "title",
+            "cfg",
+            ResolvedMetadata(externalIds = mapOf(IntegrationId("kitsu") to "k1")),
+            200L,
         )
         repository.upsertIfIdentitiesCurrent(old, listOf(kitsu)) shouldBe old
         database.tsuzuki_external_identitiesQueries.insertTsuzukiExternalIdentity(
-            "title", "mal", "m1", true, 2L,
+            "title",
+            "mal",
+            "m1",
+            true,
+            2L,
         )
         database.tsuzuki_external_identitiesQueries.insertTsuzukiExternalIdentity(
-            "title", "mal", "m2", true, 3L,
+            "title",
+            "mal",
+            "m2",
+            true,
+            3L,
         )
         val current = old.copy(refreshedAt = 100L)
         repository.upsertIfIdentitiesCurrent(current, listOf(kitsu, mal1, mal2)) shouldBe current
