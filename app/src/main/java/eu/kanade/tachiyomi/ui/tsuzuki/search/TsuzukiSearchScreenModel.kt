@@ -681,6 +681,14 @@ class TsuzukiSearchScreenModel(
     }
 }
 
+private fun CatalogItem.hasAdditionalRatingEvidenceComparedTo(previous: CatalogItem): Boolean =
+    externalIds != previous.externalIds ||
+        title != previous.title ||
+        titles != previous.titles ||
+        authors != previous.authors ||
+        artists != previous.artists ||
+        startDate != previous.startDate
+
 /** Same native acquisition, identity reconciliation and rating projection used by interactive Search. */
 internal suspend fun executeCatalogSearchPresentation(
     searchIntegrations: SearchIntegrations,
@@ -818,16 +826,49 @@ internal suspend fun executeCatalogSearchPresentation(
                 ratingSignals.trySend(Unit)
             }
         }
+        publicationGate.withLock {
+            enriched.forEachIndexed { index, item -> candidates[index] = item }
+            ratingsStarted = true
+        }
+        duplicateEvidenceJob.join()
+
+        // Native details can supply the year, creator or explicit rating-provider
+        // mapping that a sparse search row lacked. Re-run ratings only for rows whose
+        // verified detail actually improved those matching inputs.
+        if (details.details.isNotEmpty()) {
+            val detailEnriched = searchIntegrations.enrichSearchDuplicateEvidence(candidates)
+            val refreshRows = detailEnriched.mapIndexedNotNull { index, item ->
+                item.takeIf {
+                    !it.hasIdentityConflict && it.hasAdditionalRatingEvidenceComparedTo(candidates[index])
+                }?.let { index to it }
+            }
+            if (refreshRows.isNotEmpty()) {
+                val targetIndices = refreshRows.map { it.first }
+                val refreshed = searchIntegrations.enrichRatingsProgressively(refreshRows.map { it.second }) {
+                        index,
+                        item,
+                    ->
+                    val targetIndex = targetIndices[index]
+                    publicationGate.withLock {
+                        candidates[targetIndex] = item
+                        ratingSignals.trySend(Unit)
+                    }
+                }
+                publicationGate.withLock {
+                    refreshed.forEachIndexed { index, item ->
+                        candidates[targetIndices[index]] = item
+                    }
+                    ratingsStarted = true
+                    publish()
+                }
+            }
+        }
+
         // The final immutable snapshot always contains all ratings, including
         // changes that arrived inside the last coalescing window.
         ratingSignals.close()
         ratingPublisher.cancelAndJoin()
-        publicationGate.withLock {
-            enriched.forEachIndexed { index, item -> candidates[index] = item }
-            ratingsStarted = true
-            publish()
-        }
-        duplicateEvidenceJob.join()
+        publicationGate.withLock { publish() }
     }
 
     val complete = if (enrichmentBudgetMillis == null) {

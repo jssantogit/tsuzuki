@@ -1336,6 +1336,76 @@ class TsuzukiSearchScreenModelTest {
     }
 
     @Test
+    fun `search retries rating enrichment after sparse native details arrive`() = runTest(dispatcher) {
+        val sparse = CatalogItem(
+            provider = "kitsu",
+            providerId = "fixture-k",
+            title = "Cheolsu",
+            format = CatalogItemFormat.MANGA,
+        )
+        val source = object : SearchProvider {
+            override val integrationId = IntegrationId("kitsu")
+            override suspend fun search(query: CatalogQuery) =
+                Result.success(CatalogPage(listOf(sparse), hasNextPage = false))
+        }
+        var detailCalls = 0
+        val metadata = object : MetadataProvider {
+            override val integrationId = IntegrationId("kitsu")
+            override suspend fun getDetails(externalId: String): Result<CatalogItem> {
+                detailCalls++
+                return Result.success(
+                    sparse.copy(
+                        authors = listOf("Fixture Author"),
+                        startDate = "2024",
+                    ),
+                )
+            }
+        }
+        val lookupHadDetails = mutableListOf<Boolean>()
+        val ratings = object : RatingsProvider {
+            override val integrationId = IntegrationId("mal")
+            override suspend fun resolveExternalIds(item: CatalogItem): Result<Map<String, String>> {
+                val hasDetails = item.authors.isNotEmpty() && item.startDate == "2024"
+                lookupHadDetails += hasDetails
+                return Result.success(if (hasDetails) mapOf("mal" to "fixture-mal") else emptyMap())
+            }
+            override suspend fun ratings(externalId: String): Result<List<ExternalRating>> {
+                externalId shouldBe "fixture-mal"
+                return Result.success(listOf(ExternalRating("mal", "MAL", 8.5, 10.0, 100)))
+            }
+        }
+        val registry = object : IntegrationRegistry by emptyRegistry() {
+            override fun searchProviders(): List<SearchProvider> = listOf(source)
+            override fun metadataProviders(): List<MetadataProvider> = listOf(metadata)
+            override fun ratingsProviders(): List<RatingsProvider> = listOf(ratings)
+        }
+        val recorder = NoOpStructuredDiagnosticRecorder
+        val integrations = SearchIntegrations(
+            registry = registry,
+            diagnosticRecorder = recorder,
+            ratingEnrichmentCache = RatingEnrichmentCache(CoroutineScope(dispatcher)),
+        )
+        val trace = DiagnosticTrace.start(
+            recorder = recorder,
+            workflow = DiagnosticWorkflow.CATALOG_SEARCH,
+            subsystem = DiagnosticSubsystem.CATALOG,
+        )
+        var visible = emptyList<CatalogItem>()
+
+        executeCatalogSearchPresentation(
+            searchIntegrations = integrations,
+            diagnosticRecorder = recorder,
+            trace = trace,
+            normalized = "Cheolsu",
+        ) { visible = it } shouldBe true
+
+        detailCalls shouldBe 1
+        lookupHadDetails shouldBe listOf(false, true)
+        visible.single().scores.map(CatalogScore::provider) shouldBe listOf("mal")
+        visible.single().scores.single().value shouldBe 8.5
+    }
+
+    @Test
     fun `target identity rows are not collapsed by visual title grouping`() = runTest(dispatcher) {
         val first = CatalogItem("mal", "one", "Fixture", format = CatalogItemFormat.MANGA)
         val second = CatalogItem("kitsu", "two", "Fixture", format = CatalogItemFormat.MANGA)
