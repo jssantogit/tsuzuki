@@ -578,7 +578,7 @@ class ResolveProviderChapterReadingTest {
     }
 
     @Test
-    fun `stale catalog corroboration blocks automatic reading but preserves explicit edition choice`() = runBlocking<Unit> {
+    fun `stale corroboration blocks automatic reading but preserves explicit choice`() = runBlocking<Unit> {
         val stale = ProviderWorkSourceAssociation(
             canonicalTitleId = chapter.canonicalTitleId,
             ref = binding.ref,
@@ -1552,7 +1552,7 @@ class ResolveProviderChapterReadingTest {
     }
 
     @Test
-    fun `work inventory audit distinguishes persisted unmapped and unpresented rows without Reader chapter`() = runBlocking {
+    fun `inventory audit distinguishes unmapped and unpresented rows without Reader chapter`() = runBlocking {
         val mangaAll = binding.copy(
             ref = ProviderBindingRef(ProviderId("app.tsuzuki.mangaall"), "en", "mangadot:317"),
         )
