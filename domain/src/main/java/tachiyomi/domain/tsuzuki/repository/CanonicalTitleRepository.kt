@@ -30,6 +30,7 @@ interface CanonicalTitleRepository {
         title: CanonicalTitle,
         identity: ExternalIdentity,
     ): CanonicalTitle
+
     /**
      * Materialize a native catalog identity and attach its compatible published mappings.
      * Persistent implementations must run the complete operation in one transaction.
