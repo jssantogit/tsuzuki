@@ -104,6 +104,8 @@ class MangaAllSourceSelectionRepositoryImpl(
         // The fingerprint and the guarded INSERT share one SQLite transaction.
         // An old research fingerprint or a stale catalog association cannot
         // authorize a new selection. Existing explicit preferences remain stored.
-        get(choice.canonicalTitleId, language) == choice
+        // Re-selecting the same source with an older timestamp is idempotent;
+        // never overwrite the newer saved choice.
+        get(choice.canonicalTitleId, language)?.ref == choice.ref
     }
 }
