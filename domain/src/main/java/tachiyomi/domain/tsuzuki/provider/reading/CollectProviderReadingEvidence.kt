@@ -1005,6 +1005,8 @@ class CollectProviderReadingEvidence private constructor(
         val association = workSourceAssociationRepository?.get(binding.ref) ?: return false
         return association.canonicalTitleId != binding.canonicalTitleId ||
             association.workVerification.blocksReadingSource() ||
+            (binding.verification != ProviderBindingVerification.USER_CONFIRMED &&
+                association.requiresBibliographicRevalidation) ||
             (
                 binding.verification != ProviderBindingVerification.USER_CONFIRMED &&
                     association.editionQualification == ProviderSourceEditionQualification.SOURCE_ATTESTED_VARIANT
@@ -1022,7 +1024,9 @@ class CollectProviderReadingEvidence private constructor(
         if (binding.ref.providerId.value != "app.tsuzuki.mangaall" || canonicalCreators.isNullOrEmpty()) return false
         val repository = workSourceAssociationRepository ?: return false
         val previous = repository.get(binding.ref) ?: return false
-        if (previous.canonicalTitleId != binding.canonicalTitleId || !previous.workVerification.blocksReadingSource()) {
+        if (previous.canonicalTitleId != binding.canonicalTitleId ||
+            (!previous.workVerification.blocksReadingSource() && !previous.requiresBibliographicRevalidation)
+        ) {
             return false
         }
         for (title in titles.take(MAX_EMPTY_BINDING_FALLBACK_QUERIES)) {
