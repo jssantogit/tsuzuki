@@ -64,6 +64,46 @@ class CatalogSearchIdentityReplayTest {
     }
 
     @Test
+    fun `one contradicted crosswalk cannot poison an independently anchored native pair`() {
+        val mal = CatalogItem(
+            "mal",
+            "148467",
+            "Smoking Behind the Supermarket with You",
+            format = CatalogItemFormat.MANGA,
+            authors = listOf("Jinushi"),
+            startDate = "2022-07-25",
+            externalIds = mapOf("kitsu" to "64430", "shikimori" to "148467"),
+            scores = listOf(CatalogScore("mal", 8.0), CatalogScore("kitsu", 9.0)),
+        )
+        val shikimori = mal.copy(
+            provider = "shikimori",
+            externalIds = mapOf("mal" to "148467"),
+            scores = listOf(CatalogScore("shikimori", 8.0)),
+        )
+        val kitsu = mal.copy(
+            provider = "kitsu",
+            providerId = "64430",
+            startDate = "2022-08-25",
+            externalIds = mapOf("mal" to "148467"),
+            scores = listOf(CatalogScore("kitsu", 9.0)),
+        )
+        val rows = listOf(mal, shikimori, kitsu)
+        rows.indices.forEach { offset ->
+            val ordered = rows.drop(offset) + rows.take(offset)
+            val result = mergeSearchCatalogItemsByVerifiedIdentity(ordered)
+            result.size shouldBe 2
+            val clean = result.single { !it.hasIdentityConflict }
+            clean.externalIds shouldBe mapOf("mal" to "148467", "shikimori" to "148467")
+            clean.scores.map { it.provider }.toSet() shouldBe setOf("mal", "shikimori")
+            val quarantined = result.single { it.hasIdentityConflict }
+            quarantined.externalIds shouldBe mapOf("kitsu" to "64430")
+        }
+
+        // Without a separately corroborated peer there is no recovery.
+        mergeSearchCatalogItemsByVerifiedIdentity(listOf(mal, kitsu)).all(CatalogItem::hasIdentityConflict) shouldBe true
+    }
+
+    @Test
     fun `fresh native details recover an entire quarantined identity only after exact replay`() {
         val mal = CatalogItem(
             "mal",

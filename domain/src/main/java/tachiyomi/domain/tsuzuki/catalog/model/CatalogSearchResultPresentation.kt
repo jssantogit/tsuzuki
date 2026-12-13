@@ -748,16 +748,49 @@ fun recoverVerifiedCatalogIdentity(
  */
 internal fun mergeSearchCatalogItemsByVerifiedIdentity(items: List<CatalogItem>): List<CatalogItem> {
     val nativeRows = items.groupBy { it.provider to it.providerId }
-    val checked = items.map { item ->
-        val contradicted = item.externalIds.any { (provider, id) ->
-            nativeRows[provider to id].orEmpty().any { target ->
-                val formatConflict = item.format != CatalogItemFormat.UNKNOWN &&
-                    target.format != CatalogItemFormat.UNKNOWN && item.format != target.format
-                formatConflict || conflictsSearchPublicationDate(item, target) ||
-                    hasDistinctPrimaryEdition(item, target)
-            }
+    val rejectedClaims = items.map { item ->
+        item.externalIds.filter { (provider, id) ->
+            (provider == item.provider && id != item.providerId) ||
+                nativeRows[provider to id].orEmpty().any { target ->
+                    val formatConflict = item.format != CatalogItemFormat.UNKNOWN &&
+                        target.format != CatalogItemFormat.UNKNOWN && item.format != target.format
+                    formatConflict || conflictsSearchPublicationDate(item, target) ||
+                        hasDistinctPrimaryEdition(item, target)
+                }
+        }.keys
+    }
+    // Remove the disputed association and its score before evaluating independent
+    // anchors. A row without a remaining directly linked, compatible native peer
+    // keeps the existing fail-closed quarantine behavior.
+    val stripped = items.mapIndexed { index, item ->
+        val rejected = rejectedClaims[index]
+        if (rejected.isEmpty()) {
+            item
+        } else {
+            val safeScores = item.scores.ifEmpty { listOfNotNull(item.score) }
+                .filterNot { it.provider in rejected }
+            item.copy(
+                externalIds = item.externalIds - rejected,
+                scores = safeScores,
+                score = safeScores.firstOrNull(),
+                tsuzukiRating = null,
+            )
         }
-        if (contradicted) item.withQuarantinedIdentity() else item
+    }
+    val checked = stripped.mapIndexed { index, item ->
+        val rejected = rejectedClaims[index]
+        if (rejected.isEmpty()) return@mapIndexed item
+        if (item.hasIdentityConflict || item.provider in rejected) return@mapIndexed item.withQuarantinedIdentity()
+        val anchored = stripped.indices.any { peerIndex ->
+            if (peerIndex == index || items[peerIndex].provider in rejectedClaims[peerIndex]) {
+                return@any false
+            }
+            val peer = stripped[peerIndex]
+            val directlyLinked = item.externalIds[peer.provider] == peer.providerId ||
+                peer.externalIds[item.provider] == item.providerId
+            directlyLinked && !contradictsSearchDuplicate(item, peer) && sharesCorroboratableSearchName(item, peer)
+        }
+        if (anchored) item else item.withQuarantinedIdentity()
     }
     // Third-party keys without a native target must also fail closed. Check
     // the actual connected identity group before combining any score or alias.
