@@ -40,6 +40,6 @@ internal suspend fun providerCollectionIdentityCurrent(canonicalTitleId: String)
 
 internal class ProviderCollectionIdentityChanged : IllegalStateException("Provider collection identity changed")
 
-internal suspend fun requireProviderCollectionIdentityCurrent(canonicalTitleId: String) {
+suspend fun requireProviderCollectionIdentityCurrent(canonicalTitleId: String) {
     if (!providerCollectionIdentityCurrent(canonicalTitleId)) throw ProviderCollectionIdentityChanged()
 }
