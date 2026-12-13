@@ -747,13 +747,17 @@ internal suspend fun executeCatalogSearchPresentation(
         val publicationGate = Mutex()
         var ratingsStarted = false
         suspend fun publish() {
-            val rows = if (ratingsStarted) {
-                searchIntegrations.consolidateEnrichedResults(candidates)
+            val rows = if (ratingsStarted || details.details.isNotEmpty()) {
+                searchIntegrations.consolidateEnrichedResults(candidates, details.details)
             } else {
                 candidates.toList()
             }
             if (onIdentityRows != null) {
-                val identityRows = if (ratingsStarted) rows else searchIntegrations.consolidateEnrichedResults(rows)
+                val identityRows = if (ratingsStarted || details.details.isNotEmpty()) {
+                    rows
+                } else {
+                    searchIntegrations.consolidateEnrichedResults(rows)
+                }
                 onIdentityRows(identityRows)
             }
             val projected = if (details.details.isEmpty() && details.creatorAliases.isEmpty()) {
@@ -794,9 +798,9 @@ internal suspend fun executeCatalogSearchPresentation(
             }
         }
         val duplicateEvidenceJob = launch {
-            // Already grouped title variants need no additional native-detail or creator-alias lookup.
-            // Only independently visible candidates can benefit from optional corroboration.
-            val unresolvedRows = collapseFastCatalogPresentation(baseItems)
+            // Normal presentation keeps the bounded fast grouping policy.
+            // An explicit identity audit must also examine visually suppressed candidates.
+            val unresolvedRows = if (onIdentityRows != null) baseItems else collapseFastCatalogPresentation(baseItems)
             val fetched = searchIntegrations.fetchSearchDuplicateEvidence(unresolvedRows) { partial ->
                 publicationGate.withLock {
                     details = partial
