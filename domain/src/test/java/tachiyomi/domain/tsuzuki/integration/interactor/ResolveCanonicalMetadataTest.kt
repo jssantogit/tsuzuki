@@ -581,6 +581,42 @@ class ResolveCanonicalMetadataTest {
     }
 
     @Test
+    fun `conflicting published crosswalks cannot choose a supplemental rating by provider order`() = runTest {
+        val repository = FakeCanonicalTitleRepository(
+            identities = listOf(identity("kitsu", "k1"), identity("mal", "m1")),
+        )
+        val kitsu = FakeMetadataProvider(
+            "kitsu",
+            CatalogItem("kitsu", "k1", "Verified title", externalIds = mapOf("mangaupdates" to "mu1")),
+        )
+        val mal = FakeMetadataProvider(
+            "mal",
+            CatalogItem("mal", "m1", "Verified title", externalIds = mapOf("mangaupdates" to "mu2")),
+        )
+        val disputed = object : RatingsProvider {
+            override val integrationId = IntegrationId("mangaupdates")
+
+            override suspend fun ratings(externalId: String): Result<List<ExternalRating>> =
+                error("Conflicting crosswalk cannot authorize direct rating lookup")
+
+            override suspend fun ratingFor(item: CatalogItem): Result<CatalogRatingMatch?> =
+                error("Conflicting crosswalk cannot authorize rating discovery")
+        }
+        val resolver = ResolveCanonicalMetadata(
+            repository,
+            FakeRegistry(
+                listOf(kitsu, mal),
+                ratingProviders = listOf(disputed, FakeSupplementalRatingsProvider("bangumi", 8.1)),
+            ),
+            mockk(relaxed = true),
+            NoOpStructuredDiagnosticRecorder,
+        )
+        val metadata = resolver.execute(TITLE_ID).getOrThrow()
+        metadata.ratings.map { it.providerId.value } shouldBe listOf("bangumi")
+        metadata.externalIds shouldBe mapOf(IntegrationId("kitsu") to "k1", IntegrationId("mal") to "m1")
+    }
+
+    @Test
     fun `legacy multiple ids for one provider do not become rating only discovery`() = runTest {
         val repository = FakeCanonicalTitleRepository(
             identities = listOf(identity("kitsu", "k1"), identity("mal", "m1"), identity("mal", "m2")),
