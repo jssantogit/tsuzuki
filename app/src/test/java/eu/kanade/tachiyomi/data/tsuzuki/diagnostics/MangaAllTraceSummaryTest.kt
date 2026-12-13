@@ -375,7 +375,10 @@ class MangaAllTraceSummaryTest {
         cursors.getValue("work-one").getValue("terminalPageObserved").jsonPrimitive.content shouldBe "true"
         cursors.getValue("work-two").getValue("terminalPageObserved").jsonPrimitive.content shouldBe "false"
         cursors.getValue("work-two").getValue("continuationPageObserved").jsonPrimitive.content shouldBe "true"
-        val publication = rows.single { it.getValue("event").jsonPrimitive.content == "provider_reading_target_publication" }
+        val publication = rows.single {
+            it.getValue("event").jsonPrimitive.content ==
+                "provider_reading_target_publication"
+        }
         publication.containsKey("terminalPageObserved") shouldBe false
     }
 
