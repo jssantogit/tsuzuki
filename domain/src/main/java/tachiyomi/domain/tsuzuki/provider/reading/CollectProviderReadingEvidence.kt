@@ -208,6 +208,7 @@ class CollectProviderReadingEvidence private constructor(
         val canonicalTitle = canonicalTitleRepository.getById(canonicalTitleId)
             ?: return ProviderReadingEvidenceCollection(complete = false)
         val targets = readingTargets()
+        integrationRegistry?.awaitReady()
         // Own reading-provider IDs are not independent bibliographic anchors.
         suspend fun bibliographicIdentities() = canonicalTitleRepository.getExternalIdentities(canonicalTitleId)
             .filter { it.verified && !it.provider.startsWith("app.tsuzuki.mangaall") }.toSet()
@@ -339,9 +340,9 @@ class CollectProviderReadingEvidence private constructor(
                             target,
                             gate,
                             DiagnosticSourceScheduleReason.GLOBAL_PERMIT_WAIT,
-                        ) {
+                        ) collect@{
                             if (!providerCollectionIdentityCurrent(canonicalTitleId)) {
-                                return@withTargetPermit ProviderReadingEvidenceCollection(complete = false)
+                                return@collect ProviderReadingEvidenceCollection(complete = false)
                             }
                             val targetTitles = if (target.registration.descriptor.id.value == "app.tsuzuki.mangaall") {
                                 queryTitles
