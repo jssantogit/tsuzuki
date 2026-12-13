@@ -19,16 +19,24 @@ internal data class KitsuRestCreatorDocument(
         if (errors.isNotEmpty() || data.type != "manga" || data.id != expectedId) return null
         val subtype = data.attributes?.string("subtype") ?: return null
         val title = data.attributes.string("canonicalTitle")?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-        val staff = data.relationships?.get("staff") as? JsonObject ?: return null
-        val refs = staff["data"] as? JsonArray ?: return null
-        if (refs.size > 32 || (staff["links"] as? JsonObject)?.get("next")?.let { it != JsonNull } == true) {
-            return null
+        val relationships = data.relationships ?: return null
+        val refs = mutableListOf<JsonObject>()
+        for (key in listOf("staff", "mangaStaff")) {
+            val relationship = relationships[key] ?: continue
+            val staff = relationship as? JsonObject ?: return null
+            val page = staff["data"] as? JsonArray ?: return null
+            if (page.size > 32 || (staff["links"] as? JsonObject)?.get("next")?.let { it != JsonNull } == true) {
+                return null
+            }
+            val links = page.map { it as? JsonObject ?: return null }
+            if (links.distinct().size != links.size) return null
+            refs += links
         }
+        if (refs.isEmpty() || refs.size > 32) return null
         val resources = included.groupBy { it.type to it.id }
         val seen = mutableSetOf<Pair<String, String>>()
         val nodes = mutableListOf<KitsuMangaStaff>()
-        for (ref in refs) {
-            val link = ref as? JsonObject ?: return null
+        for (link in refs.distinct()) {
             val type = link.string("type") ?: return null
             val id = link.string("id") ?: return null
             if (type !in setOf("mediaStaff", "mangaStaff", "manga-staff") || !seen.add(type to id)) return null
