@@ -390,7 +390,7 @@ class ResolveCanonicalMetadata private constructor(
         val result = inFlightResolution?.execute(
             canonicalTitleId = canonicalTitleId,
             configurationFingerprint = configurationFingerprint,
-            identityKey = identities.map { it.provider to it.externalId },
+            identityKey = identities,
             block = resolve,
         ) ?: resolve()
 
