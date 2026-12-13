@@ -20,8 +20,10 @@ import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemStatus
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogScore
+import tachiyomi.domain.tsuzuki.catalog.model.conflictsSearchPublicationDate
 import tachiyomi.domain.tsuzuki.catalog.model.hasCyrillicTitleScript
 import tachiyomi.domain.tsuzuki.catalog.model.preferredDisplayTitle
+import tachiyomi.domain.tsuzuki.catalog.model.sharesCorroboratableSearchName
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttribute
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttributeValue
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticEventName
@@ -368,12 +370,19 @@ class ResolveCanonicalMetadata private constructor(
         // Require a current independent published bridge before using MU staff.
         val mu = identities.singleOrNull { it.provider == "mangaupdates" }
         val accepted = if ("kitsu" in groups && mu != null) {
-            val corroborated = candidates.any {
-                it.providerId.value != "mangaupdates" && it.item.externalIds["mangaupdates"] == mu.externalId
-            } || candidates.any { candidate ->
-                candidate.providerId.value == "mangaupdates" && candidate.item.externalIds.any { (provider, id) ->
-                    provider != "mangaupdates" && verifiedIds[provider] == setOf(id)
-                }
+            val muCandidate = candidates.singleOrNull { it.providerId.value == "mangaupdates" }
+            // A current mapping must connect two independently fetched records,
+            // not just point at another historical identity in the database.
+            val corroborated = muCandidate != null && candidates.any { peer ->
+                if (peer.providerId.value == "mangaupdates") return@any false
+                val linked = peer.item.externalIds["mangaupdates"] == mu.externalId ||
+                    muCandidate.item.externalIds[peer.providerId.value] == peer.externalId
+                val compatibleFormat = peer.item.format == CatalogItemFormat.UNKNOWN ||
+                    muCandidate.item.format == CatalogItemFormat.UNKNOWN ||
+                    peer.item.format == muCandidate.item.format
+                linked && compatibleFormat &&
+                    sharesCorroboratableSearchName(peer.item, muCandidate.item) &&
+                    !conflictsSearchPublicationDate(peer.item, muCandidate.item)
             }
             if (corroborated) {
                 candidates

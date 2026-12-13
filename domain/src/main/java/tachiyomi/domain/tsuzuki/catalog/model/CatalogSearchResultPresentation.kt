@@ -191,7 +191,7 @@ internal fun hasDistinctPrimaryEdition(
     }
 }
 
-private fun sharesCorroboratableSearchName(left: CatalogItem, right: CatalogItem): Boolean {
+internal fun sharesCorroboratableSearchName(left: CatalogItem, right: CatalogItem): Boolean {
     val leftNames = left.searchNameKeys()
     val rightNames = right.searchNameKeys()
     if (hasDistinctPrimaryEdition(left, right, leftNames, rightNames)) return false
@@ -356,7 +356,7 @@ private fun contradictsSearchDuplicate(left: CatalogItem, right: CatalogItem): B
     return false
 }
 
-private fun conflictsSearchPublicationDate(left: CatalogItem, right: CatalogItem): Boolean {
+internal fun conflictsSearchPublicationDate(left: CatalogItem, right: CatalogItem): Boolean {
     val leftYear = left.searchYear()
     val rightYear = right.searchYear()
     if (leftYear != null && rightYear != null && leftYear != rightYear) return true

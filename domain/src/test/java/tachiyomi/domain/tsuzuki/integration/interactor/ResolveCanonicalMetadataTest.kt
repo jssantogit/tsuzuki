@@ -85,7 +85,13 @@ class ResolveCanonicalMetadataTest {
 
     @Test
     fun `reading staff does not trust historical MangaUpdates decimal crosswalk without current evidence`() = runTest {
-        suspend fun resolve(kitsuMapping: Map<String, String>, includeKitsu: Boolean = true): ResolvedMetadata {
+        suspend fun resolve(
+            kitsuMapping: Map<String, String>,
+            includeKitsu: Boolean = true,
+            muTitle: String = "Verified title",
+            muDate: String = "2024",
+            reverseMapping: Map<String, String> = emptyMap(),
+        ): ResolvedMetadata {
             val repository = FakeCanonicalTitleRepository(
                 identities = listOf(identity("kitsu", "40740"), identity("mangaupdates", "145982")),
             )
@@ -96,12 +102,20 @@ class ResolveCanonicalMetadataTest {
                     "40740",
                     "Verified title",
                     authors = listOf("Kitsu writer"),
+                    startDate = "2024",
                     externalIds = kitsuMapping,
                 ),
             )
             val mu = FakeMetadataProvider(
                 "mangaupdates",
-                CatalogItem("mangaupdates", "145982", "Other title", authors = listOf("MU writer")),
+                CatalogItem(
+                    "mangaupdates",
+                    "145982",
+                    muTitle,
+                    authors = listOf("MU writer"),
+                    startDate = muDate,
+                    externalIds = reverseMapping,
+                ),
             )
             return ResolveCanonicalMetadata(
                 repository,
@@ -113,7 +127,14 @@ class ResolveCanonicalMetadataTest {
 
         resolve(emptyMap()).authors?.value shouldBe listOf("Kitsu writer")
         resolve(emptyMap(), includeKitsu = false).authors shouldBe null
-        resolve(mapOf("mangaupdates" to "145982")).authors?.value shouldBe listOf("MU writer")
+        val mapping = mapOf("mangaupdates" to "145982")
+        resolve(mapping).authors?.value shouldBe listOf("MU writer")
+        resolve(mapping, muTitle = "Other title").authors?.value shouldBe listOf("Kitsu writer")
+        resolve(mapping, muTitle = "Verified title Extras").authors?.value shouldBe listOf("Kitsu writer")
+        resolve(mapping, muDate = "2020").authors?.value shouldBe listOf("Kitsu writer")
+        val reverse = mapOf("kitsu" to "40740")
+        resolve(emptyMap(), reverseMapping = reverse).authors?.value shouldBe listOf("MU writer")
+        resolve(emptyMap(), includeKitsu = false, reverseMapping = reverse).authors shouldBe null
     }
 
     @Test
