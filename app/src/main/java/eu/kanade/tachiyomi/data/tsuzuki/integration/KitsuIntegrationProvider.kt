@@ -129,35 +129,25 @@ class KitsuIntegrationProvider private constructor(
 
     override suspend fun ratings(externalId: String): Result<List<ExternalRating>> =
         delegate.getDetails(externalId).map { item ->
-            listOfNotNull(
-                item.score?.let { score ->
-                    ExternalRating(
-                        providerId = integrationId.value,
-                        label = "Kitsu",
-                        value = score.value,
-                        scaleMax = score.maxValue,
-                        voteCount = score.voteCount,
-                    )
-                },
-            )
+            if (item.provider != integrationId.value || item.providerId != externalId ||
+                item.identityClaims() == null
+            ) {
+                emptyList()
+            } else {
+                listOfNotNull(item.toKitsuRating())
+            }
         }
 
     override suspend fun ratingFor(item: CatalogItem): Result<CatalogRatingMatch?> {
-        if (item.hasIdentityConflict) return Result.success(null)
-
-        val knownKitsuId = when {
-            item.provider == integrationId.value -> item.providerId
-            else -> item.externalIds[integrationId.value]
-        }?.takeIf(String::isNotBlank)
-
+        val claims = item.identityClaims() ?: return Result.success(null)
+        val knownKitsuId = claims[integrationId.value]
         if (knownKitsuId != null) {
-            return ratings(knownKitsuId).map { values ->
-                values.firstOrNull()?.let { rating ->
-                    CatalogRatingMatch(
-                        externalId = knownKitsuId,
-                        rating = rating,
-                        verifiedIdentity = true,
-                    )
+            return delegate.getDetails(knownKitsuId).map { details ->
+                if (details.providerId != knownKitsuId || !compatibleKitsuCandidate(claims, details)) {
+                    return@map null
+                }
+                details.toKitsuRating()?.let { rating ->
+                    CatalogRatingMatch(knownKitsuId, rating, verifiedIdentity = true)
                 }
             }
         }
@@ -169,61 +159,41 @@ class KitsuIntegrationProvider private constructor(
                 limit = RATING_IDENTITY_SEARCH_LIMIT,
             ),
         ).map { page ->
-            val publishedIds = item.kitsuPublishedIdentityIds()
-            val verified = if (publishedIds.isEmpty()) {
-                null
-            } else {
-                page.items.filter { candidate ->
-                    candidate.provider == integrationId.value &&
-                        publishedIds.any { (provider, id) -> candidate.externalIds[provider] == id }
-                }.singleOrNull()
+            val publishedIds = claims.filterKeys { it in KITSU_PUBLISHED_ID_PROVIDERS }
+            val compatible = page.items.filter { compatibleKitsuCandidate(claims, it) }
+            val matches = compatible.filter { candidate ->
+                publishedIds.any { (provider, id) -> candidate.externalIds[provider] == id }
             }
-            val candidate = verified ?: matchRatingOnlyCandidate(item, page.items)
-                ?: return@map null
-            val score = candidate.score ?: return@map null
-            CatalogRatingMatch(
-                externalId = candidate.providerId,
-                rating = ExternalRating(
-                    providerId = integrationId.value,
-                    label = "Kitsu",
-                    value = score.value,
-                    scaleMax = score.maxValue,
-                    voteCount = score.voteCount,
-                ),
-                verifiedIdentity = verified != null,
-            )
+            // Two distinct native records asserting the same published bridge are
+            // unresolved; do not downgrade that ambiguity to a title-only match.
+            if (matches.size > 1) return@map null
+            val verified = matches.singleOrNull()
+            val candidate = verified ?: matchRatingOnlyCandidate(item, compatible) ?: return@map null
+            val rating = candidate.toKitsuRating() ?: return@map null
+            CatalogRatingMatch(candidate.providerId, rating, verifiedIdentity = verified != null)
         }
     }
 
     override suspend fun resolveExternalIds(item: CatalogItem): Result<Map<String, String>> {
-        if (item.hasIdentityConflict) return Result.success(emptyMap())
-
-        val knownKitsuId = when {
-            item.provider == integrationId.value -> item.providerId
-            else -> item.externalIds[integrationId.value]
-        }?.takeIf(String::isNotBlank)
+        val claims = item.identityClaims() ?: return Result.success(emptyMap())
+        val knownKitsuId = claims[integrationId.value]
+        val publishedIds = claims.filterKeys { it in KITSU_PUBLISHED_ID_PROVIDERS }
 
         if (knownKitsuId != null) {
-            val known = buildMap {
-                put(integrationId.value, knownKitsuId)
-                putAll(item.externalIds)
+            if (item.provider == integrationId.value && publishedIds.isNotEmpty()) {
+                return Result.success(claims)
             }
-            if (item.provider == integrationId.value) return Result.success(known)
-
+            // A native Kitsu row without mappings may be a sparse search response.
+            // Fetch its exact details instead of treating its primary ID as a complete crosswalk.
             return delegate.getDetails(knownKitsuId).map { details ->
-                if (details.provider != integrationId.value || details.providerId != knownKitsuId) {
+                if (details.providerId != knownKitsuId || !compatibleKitsuCandidate(claims, details)) {
                     return@map emptyMap()
                 }
-                buildMap {
-                    putAll(known)
-                    putAll(details.externalIds)
-                }
+                claims + details.externalIds
             }
         }
 
-        val publishedIds = item.kitsuPublishedIdentityIds()
         if (publishedIds.isEmpty()) return Result.success(emptyMap())
-
         return delegate.search(
             CatalogQuery(
                 query = item.title,
@@ -232,32 +202,34 @@ class KitsuIntegrationProvider private constructor(
             ),
         ).map { page ->
             val exact = page.items.filter { candidate ->
-                candidate.provider == integrationId.value &&
+                compatibleKitsuCandidate(claims, candidate) &&
                     publishedIds.any { (provider, id) -> candidate.externalIds[provider] == id }
             }.singleOrNull() ?: return@map emptyMap()
-
-            buildMap {
-                put(integrationId.value, exact.providerId)
-                putAll(exact.externalIds)
-                putAll(publishedIds)
-            }
+            claims + exact.externalIds + (integrationId.value to exact.providerId)
         }
     }
 
-    private fun CatalogItem.kitsuPublishedIdentityIds(): Map<String, String> {
-        val entries = buildList {
-            if (provider in KITSU_PUBLISHED_ID_PROVIDERS && providerId.isNotBlank()) {
-                add(provider to providerId)
-            }
-            externalIds.forEach { (key, value) ->
-                if (key in KITSU_PUBLISHED_ID_PROVIDERS && value.isNotBlank()) {
-                    add(key to value)
-                }
-            }
-        }
-        val grouped = entries.groupBy({ it.first }, { it.second })
-        if (grouped.values.any { values -> values.distinct().size != 1 }) return emptyMap()
-        return grouped.mapValues { (_, values) -> values.first() }
+    private fun CatalogItem.identityClaims(): Map<String, String>? {
+        if (hasIdentityConflict || provider.isBlank() || providerId.isBlank()) return null
+        if (externalIds[provider]?.let { it != providerId } == true) return null
+        return externalIds.filter { (key, value) -> key.isNotBlank() && value.isNotBlank() } +
+            (provider to providerId)
+    }
+
+    private fun compatibleKitsuCandidate(claims: Map<String, String>, candidate: CatalogItem): Boolean {
+        if (candidate.provider != integrationId.value) return false
+        val candidateClaims = candidate.identityClaims() ?: return false
+        return candidateClaims.none { (provider, id) -> claims[provider]?.let { it != id } == true }
+    }
+
+    private fun CatalogItem.toKitsuRating(): ExternalRating? = score?.let {
+        ExternalRating(
+            providerId = integrationId.value,
+            label = "Kitsu",
+            value = it.value,
+            scaleMax = it.maxValue,
+            voteCount = it.voteCount,
+        )
     }
 
     override suspend fun authenticatedOwnerSubject(): Result<String> =
