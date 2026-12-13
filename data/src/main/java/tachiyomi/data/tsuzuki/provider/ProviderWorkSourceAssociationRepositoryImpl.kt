@@ -30,7 +30,7 @@ class ProviderWorkSourceAssociationRepositoryImpl(
 
     override suspend fun observe(association: ProviderWorkSourceAssociation): Boolean = database.transactionWithResult {
         requireProviderCollectionIdentityCurrent(association.canonicalTitleId)
-        val anchors = independentAnchors(association.canonicalTitleId)
+        val anchors = database.providerBibliographicAnchors(association.canonicalTitleId)
         database.tsuzuki_provider_work_sourcesQueries.observeTsuzukiProviderWorkSourceWithFingerprint(
             canonicalTitleId = association.canonicalTitleId,
             providerId = association.ref.providerId.value,
@@ -39,7 +39,7 @@ class ProviderWorkSourceAssociationRepositoryImpl(
             workVerification = association.workVerification.name,
             editionQualification = association.editionQualification.name,
             observedAt = association.observedAt,
-            catalogIdentityFingerprint = fingerprint(anchors),
+            catalogIdentityFingerprint = catalogIdentityFingerprint(anchors),
         )
         // SQLite's source identity key guarantees that a rival title can never
         // silently steal this HID, even if two collectors race concurrently.
@@ -55,7 +55,7 @@ class ProviderWorkSourceAssociationRepositoryImpl(
             externalWorkId = ref.externalWorkId,
             mapper = ::mapAssociation,
         ).awaitAsOneOrNull() ?: return null
-        return row.project(independentAnchors(row.association.canonicalTitleId))
+        return row.project(database.providerBibliographicAnchors(row.association.canonicalTitleId))
     }
 
     override suspend fun getByTitle(canonicalTitleId: String): List<ProviderWorkSourceAssociation> {
@@ -64,7 +64,7 @@ class ProviderWorkSourceAssociationRepositoryImpl(
             mapper = ::mapAssociation,
         ).awaitAsList()
         if (rows.isEmpty()) return emptyList()
-        val anchors = independentAnchors(canonicalTitleId)
+        val anchors = database.providerBibliographicAnchors(canonicalTitleId)
         return rows.map { it.project(anchors) }
     }
 
@@ -76,19 +76,6 @@ class ProviderWorkSourceAssociationRepositoryImpl(
             .getTsuzukiExternalIdentitiesByTitle(canonicalTitleId, ::ExternalIdentity)
             .asFlow().map { Unit },
     )
-
-    private suspend fun independentAnchors(canonicalTitleId: String): List<ExternalIdentity> =
-        database.tsuzuki_external_identitiesQueries
-            .getTsuzukiExternalIdentitiesByTitle(canonicalTitleId, ::ExternalIdentity)
-            .awaitAsList()
-            .filter { it.verified && !it.provider.startsWith("app.tsuzuki.mangaall") }
-
-    private fun fingerprint(anchors: List<ExternalIdentity>): String {
-        val payload = anchors.sortedWith(compareBy<ExternalIdentity> { it.provider }.thenBy { it.externalId })
-            .joinToString("") { "${it.provider.length}:${it.provider}${it.externalId.length}:${it.externalId}" }
-        return FINGERPRINT_PREFIX + MessageDigest.getInstance("SHA-256")
-            .digest(payload.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
-    }
 
     private data class AssociationRow(
         val association: ProviderWorkSourceAssociation,
@@ -103,7 +90,7 @@ class ProviderWorkSourceAssociationRepositoryImpl(
         val stale = if (fingerprint == null) {
             anchors.any { it.createdAt > association.observedAt }
         } else {
-            fingerprint != this@ProviderWorkSourceAssociationRepositoryImpl.fingerprint(anchors)
+            fingerprint != catalogIdentityFingerprint(anchors)
         }
         if (!stale || association.workVerification == ProviderWorkVerification.AUTHOR_CONFLICT) return association
         return association.copy(
@@ -141,7 +128,22 @@ class ProviderWorkSourceAssociationRepositoryImpl(
         fingerprint = catalogIdentityFingerprint,
     )
 
-    private companion object {
-        const val FINGERPRINT_PREFIX = "catalog-v1:"
+}
+
+private const val FINGERPRINT_PREFIX = "catalog-v1:"
+
+internal suspend fun Database.providerBibliographicAnchors(canonicalTitleId: String): List<ExternalIdentity> =
+    tsuzuki_external_identitiesQueries
+        .getTsuzukiExternalIdentitiesByTitle(canonicalTitleId, ::ExternalIdentity)
+        .awaitAsList()
+        .filter { it.verified && !it.provider.startsWith("app.tsuzuki.mangaall") }
+
+internal fun catalogIdentityFingerprint(anchors: List<ExternalIdentity>): String {
+    val payload = anchors.sortedWith(
+        compareBy<ExternalIdentity> { it.provider }.thenBy { it.externalId }.thenBy { it.createdAt },
+    ).joinToString("") {
+        "${it.provider.length}:${it.provider}${it.externalId.length}:${it.externalId}:${it.createdAt};"
     }
+    return FINGERPRINT_PREFIX + MessageDigest.getInstance("SHA-256")
+        .digest(payload.encodeToByteArray()).joinToString("") { "%02x".format(it.toInt() and 0xff) }
 }
