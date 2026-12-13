@@ -61,7 +61,7 @@ class MangaAllCode16PackageIntegrationTest {
         parsed.manifest.permissions.mangaAllChapterSnapshot.enabled shouldBe true
         parsed.manifest.permissions.browser?.origins.orEmpty() shouldBe emptySet<String>()
         parsed.manifest.permissions.network?.localNetwork shouldBe false
-        parsed.manifest.permissions.storage?.enabled shouldBe false
+        parsed.manifest.permissions.storage.enabled shouldBe false
         parsed.manifest.publication shouldBe
             tachiyomi.core.provider.packageformat.ProviderManifestPublication.RELEASE
 
