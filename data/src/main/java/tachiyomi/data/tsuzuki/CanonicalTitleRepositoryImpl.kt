@@ -169,7 +169,11 @@ class CanonicalTitleRepositoryImpl(
     ): CanonicalTitle = database.transactionWithResult {
         currentCoroutineContext().ensureActive()
         super<CanonicalTitleRepository>.materializeCatalogIdentities(
-            candidate, provider, externalId, externalIds, observedAt,
+            candidate,
+            provider,
+            externalId,
+            externalIds,
+            observedAt,
         ).also { currentCoroutineContext().ensureActive() }
     }
 
