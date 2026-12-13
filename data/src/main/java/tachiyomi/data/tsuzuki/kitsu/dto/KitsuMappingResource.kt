@@ -14,11 +14,15 @@ data class KitsuMappingResource(
 data class KitsuMappingAttributes(
     val externalSite: String = "",
     val externalId: String = "",
+    val role: String? = null,
+    val name: String? = null,
 )
 
 @Serializable
 data class KitsuMappingRelationships(
     val item: KitsuMappingItemRelationship = KitsuMappingItemRelationship(),
+    val manga: KitsuMappingItemRelationship = KitsuMappingItemRelationship(),
+    val person: KitsuMappingItemRelationship = KitsuMappingItemRelationship(),
 )
 
 @Serializable
