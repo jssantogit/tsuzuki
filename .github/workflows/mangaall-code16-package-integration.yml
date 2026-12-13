@@ -6,8 +6,6 @@ name: MangaALL code16 exact provider and Host integration
 on:
   push:
     branches: ['tsuzuki/mangaall-expansion-diagnostics-20261210']
-    paths:
-      - '.github/mangaall-code16-integration.json'
   workflow_dispatch:
 
 permissions:
@@ -15,6 +13,9 @@ permissions:
 
 jobs:
   exact-package:
+    # Combine [ci-full] and [code16-package] on the exact reviewed Host HEAD.
+    # Subsequent fixes can rerun the same pin without changing the archive digest.
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[code16-package]')
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -42,12 +43,13 @@ jobs:
           PY
       - name: Verify exact successful Provider CI
         env:
-          GH_TOKEN: ${{ github.token }}
           PROVIDER_COMMIT: ${{ steps.pin.outputs.commit }}
           PROVIDER_RUN: ${{ steps.pin.outputs.run }}
         run: |
           set -euo pipefail
-          gh api "repos/jssantogit/providers-tsuzuki/actions/runs/$PROVIDER_RUN" > "$RUNNER_TEMP/provider-run.json"
+          curl --fail --silent --show-error --retry 3 --max-time 60 \
+            "https://api.github.com/repos/jssantogit/providers-tsuzuki/actions/runs/$PROVIDER_RUN" \
+            > "$RUNNER_TEMP/provider-run.json"
           python3 - <<'PY'
           import json
           import os
