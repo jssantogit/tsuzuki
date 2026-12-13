@@ -2031,6 +2031,16 @@ class ReconcileChapterEvidenceTest {
 
     private class FakeChapterEvidenceRepository : ChapterEvidenceRepository {
         private val records = mutableListOf<PersistedChapterEvidence>()
+        private val inventoryWatermarks = mutableMapOf<String, MutableMap<String, Long>>()
+
+        override suspend fun providerInventoryWatermarks(canonicalTitleId: String): Map<String, Long> =
+            inventoryWatermarks[canonicalTitleId].orEmpty().toMap()
+
+        override suspend fun markProviderInventoryComplete(canonicalTitleId: String, producerId: String, observedAt: Long) {
+            val watermarks = inventoryWatermarks.getOrPut(canonicalTitleId) { mutableMapOf() }
+            watermarks[producerId] = maxOf(watermarks[producerId] ?: 0L, observedAt)
+        }
+
         var titleSnapshotCount = 0
             private set
         var externalKeyLookupCount = 0
