@@ -89,7 +89,8 @@ class MangaAllSmokeReportTest {
         val conflict = clean.copy(identityConflict = true)
         smokeBibliographyDetailStageOutcome(listOf(clean), 0) shouldBe SmokeOutcome.PASSED
         smokeBibliographyDetailStageOutcome(listOf(clean, conflict), 0) shouldBe SmokeOutcome.PARTIAL
-        smokeBibliographyDetailStageOutcome(listOf(clean.copy(identityConflict = null)), 0) shouldBe SmokeOutcome.PARTIAL
+        smokeBibliographyDetailStageOutcome(listOf(clean.copy(identityConflict = null)), 0) shouldBe
+            SmokeOutcome.PARTIAL
         smokeBibliographyDetailStageOutcome(listOf(clean), 1) shouldBe SmokeOutcome.PARTIAL
     }
 
