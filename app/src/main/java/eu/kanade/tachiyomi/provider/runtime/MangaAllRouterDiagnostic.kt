@@ -317,8 +317,13 @@ private fun decodeWebcomicsTitleSample(
             require(
                 row.keys.all {
                     it in shared + setOf(
-                        "sampleRank", "searchTitle", "detailTitle", "searchTitleFields",
-                        "detailTitleFields", "sampleDetailOutcome", "titleMatchReason",
+                        "sampleRank",
+                        "searchTitle",
+                        "detailTitle",
+                        "searchTitleFields",
+                        "detailTitleFields",
+                        "sampleDetailOutcome",
+                        "titleMatchReason",
                     )
                 },
             )
@@ -333,8 +338,12 @@ private fun decodeWebcomicsTitleSample(
             val reason = text("titleMatchReason") ?: return null
             require(
                 reason in setOf(
-                    "matched", "rejectedPrefixUnqualified", "rejectedContainsNotPrefix",
-                    "rejectedTokenOverlapOnly", "rejectedNoUsableTitle", "rejectedNoTokenOverlap",
+                    "matched",
+                    "rejectedPrefixUnqualified",
+                    "rejectedContainsNotPrefix",
+                    "rejectedTokenOverlapOnly",
+                    "rejectedNoUsableTitle",
+                    "rejectedNoTokenOverlap",
                 ),
             )
             attrs["webcomics_title_match_reason"] = DiagnosticAttributeValue.Text(reason)
