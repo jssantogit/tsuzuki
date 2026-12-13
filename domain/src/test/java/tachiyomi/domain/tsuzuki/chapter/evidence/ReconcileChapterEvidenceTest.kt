@@ -6,6 +6,7 @@ import io.kotest.matchers.shouldNotBe
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.tsuzuki.chapter.diagnostics.ChapterInventoryDiagnosticEvent
 import tachiyomi.domain.tsuzuki.chapter.diagnostics.ChapterInventoryDiagnosticOutcome
@@ -22,6 +23,8 @@ import tachiyomi.domain.tsuzuki.chapter.model.ChapterVariant
 import tachiyomi.domain.tsuzuki.chapter.model.SourceChapterInventory
 import tachiyomi.domain.tsuzuki.chapter.model.SourceChapterSnapshot
 import tachiyomi.domain.tsuzuki.chapter.repository.CanonicalChapterRepository
+import tachiyomi.domain.tsuzuki.provider.reading.ProviderCollectionIdentityChanged
+import tachiyomi.domain.tsuzuki.provider.reading.ProviderCollectionIdentityGuard
 
 class ReconcileChapterEvidenceTest {
 
@@ -462,6 +465,41 @@ class ReconcileChapterEvidenceTest {
             producerId = "provider-binding:test",
             externalChapterKey = "chapter-2",
         )?.mappedCanonicalChapterId shouldNotBe null
+    }
+
+    @Test
+    fun `obsolete empty provider snapshot cannot detach existing chapter support`() = runTest {
+        val fixture = fixture()
+        val evidence = ChapterEvidence(
+            id = "provider-first",
+            canonicalTitleId = "title",
+            producerKind = ProducerKind.PROVIDER,
+            producerId = "provider-binding:test",
+            externalChapterKey = "chapter-1",
+            rawLabel = "Chapter 1",
+            rawNumber = 1.0,
+            volume = null,
+            title = null,
+            observedAt = 10L,
+            confidence = 0.95,
+            authority = ChapterEvidenceAuthority.PROVIDER_PROVISIONAL,
+        )
+        fixture.reconciler.executeProviderSnapshot("title", evidence.producerId, 10L, listOf(evidence))
+        val prior = fixture.evidenceRepository.getByCanonicalTitleId("title")
+        prior.single().mappedCanonicalChapterId shouldNotBe null
+        var current = false
+        val guard = ProviderCollectionIdentityGuard("title") { current }
+        withContext(guard) {
+            runCatching {
+                fixture.reconciler.executeProviderSnapshot("title", evidence.producerId, 20L, emptyList())
+            }.exceptionOrNull().let { (it is ProviderCollectionIdentityChanged) shouldBe true }
+            current = true
+            guard.isCurrent() shouldBe false
+            runCatching {
+                fixture.reconciler.execute("title", listOf(evidence.copy(observedAt = 20L)))
+            }.exceptionOrNull().let { (it is ProviderCollectionIdentityChanged) shouldBe true }
+        }
+        fixture.evidenceRepository.getByCanonicalTitleId("title") shouldBe prior
     }
 
     @Test
