@@ -317,6 +317,61 @@ class ProviderReadingBindingRepositoryImplTest {
     }
 
     @Test
+    fun `MangaAll legacy automatic binding detects a newer independent anchor`() = runBlocking<Unit> {
+        val saved = binding().copy(
+            ref = ProviderBindingRef(ProviderId("app.tsuzuki.mangaall"), "en", "mangafire:zk12"),
+        )
+        repository.insertIfAbsent(saved) shouldBe true
+        repository.getByTitle("title") shouldBe listOf(saved)
+        database.tsuzuki_external_identitiesQueries.insertTsuzukiExternalIdentity(
+            "title", "app.tsuzuki.mangaall", "source", true, 110L,
+        )
+        repository.getByTitle("title") shouldBe listOf(saved)
+        database.tsuzuki_external_identitiesQueries.insertTsuzukiExternalIdentity(
+            "title", "mal", "m1", true, 120L,
+        )
+        repository.getByTitle("title") shouldBe listOf(saved.copy(newerBibliographicAnchorAt = 120L))
+        repository.get("title", saved.ref.providerId, "en")?.newerBibliographicAnchorAt shouldBe 120L
+        repository.upsert(saved.copy(verification = ProviderBindingVerification.USER_CONFIRMED))
+        repository.getByTitle("title") shouldBe listOf(saved.copy(verification = ProviderBindingVerification.USER_CONFIRMED))
+    }
+
+    @Test
+    fun `catalog identity changes isolate durable cursors without clearing prior observations`() = runBlocking<Unit> {
+        val cursors = ProviderProvisionalCursorRepositoryImpl(database)
+        val ref = ProviderBindingRef(ProviderId("app.tsuzuki.mangaall"), "en", "mangafire:zk12")
+        database.tsuzuki_external_identitiesQueries.insertTsuzukiExternalIdentity(
+            "title", "mal", "m1", true, 1L,
+        )
+        val first = ProviderProvisionalCursorProgress(
+            canonicalTitleId = "title",
+            ref = ref,
+            providerVersionCode = 14,
+            configurationFingerprint = "config-a",
+            expectedCursor = null,
+            nextCursor = ProviderCursor("old-page"),
+            completedPages = 1,
+            recordedAt = 100,
+        )
+        cursors.commit(first)
+        cursors.get("title", ref, 14, "config-a")?.nextCursor shouldBe first.nextCursor
+        database.tsuzuki_external_identitiesQueries.insertTsuzukiExternalIdentity(
+            "title", "kitsu", "k1", true, 120L,
+        )
+        cursors.get("title", ref, 14, "config-a") shouldBe null
+        cursors.commit(first.copy(
+            expectedCursor = first.nextCursor,
+            nextCursor = ProviderCursor("stale-advance"),
+            completedPages = 2,
+            recordedAt = 130,
+        ))
+        cursors.get("title", ref, 14, "config-a") shouldBe null
+        val renewed = first.copy(nextCursor = ProviderCursor("new-page"), recordedAt = 140)
+        cursors.commit(renewed)
+        cursors.get("title", ref, 14, "config-a")?.nextCursor shouldBe renewed.nextCursor
+    }
+
+    @Test
     fun `provisional cursor CAS rejects stale writers and other HID or configuration`() = runBlocking {
         val cursors = ProviderProvisionalCursorRepositoryImpl(database)
         val ref = ProviderBindingRef(
