@@ -149,6 +149,44 @@ class MangaAllRouterDiagnosticTest {
     }
 
     @Test
+    fun `webcomics title samples preserve diagnostic metadata without affecting routing`() {
+        val query = """
+            {"stage":"lookup","source":"webcomics","language":"pt","outcome":"title_sample",
+            "sampleKind":"query","samplePage":1,"queryTitle":"Original title",
+            "titleVariants":"Original title | Nome localizado","variantCount":2}
+        """.trimIndent()
+        val queryEvent = checkNotNull(StructuredDiagnosticSanitizer.sanitize(checkNotNull(decode(query))))
+        queryEvent.attributes[DiagnosticAttribute.WEBCOMICS_QUERY_TITLE] shouldBe
+            DiagnosticAttributeValue.Text("Original title")
+        queryEvent.attributes[DiagnosticAttribute.WEBCOMICS_TITLE_VARIANTS] shouldBe
+            DiagnosticAttributeValue.Text("Original title | Nome localizado")
+
+        val candidate = """
+            {"stage":"lookup","source":"webcomics","language":"pt","outcome":"title_sample",
+            "sampleKind":"candidate","samplePage":1,"sampleRank":2,
+            "searchTitle":"Nome localizado","detailTitle":"Original title",
+            "searchTitleFields":"original_name[string]=Original title",
+            "sampleDetailOutcome":"VERIFIED_WITH_ALIASES","titleMatchReason":"rejectedTokenOverlapOnly"}
+        """.trimIndent()
+        val result = checkNotNull(StructuredDiagnosticSanitizer.sanitize(checkNotNull(decode(candidate))))
+        result.operationId shouldBe queryEvent.operationId
+        result.outcome shouldBe DiagnosticOutcome.REJECTED
+        result.attributes[DiagnosticAttribute.WEBCOMICS_SEARCH_TITLE] shouldBe
+            DiagnosticAttributeValue.Text("Nome localizado")
+        result.attributes[DiagnosticAttribute.WEBCOMICS_DETAIL_TITLE] shouldBe
+            DiagnosticAttributeValue.Text("Original title")
+        result.attributes[DiagnosticAttribute.WEBCOMICS_TITLE_MATCH_REASON] shouldBe
+            DiagnosticAttributeValue.Text("rejectedTokenOverlapOnly")
+        decode(candidate.replace("webcomics", "mangaball")) shouldBe null
+        decode(candidate.replace("pt", "pt-br")) shouldBe null
+        decode(candidate.replace("sampleRank\\\":2", "sampleRank\\\":21")) shouldBe null
+        decode(candidate.replace("rejectedTokenOverlapOnly", "unknown")) shouldBe null
+        val unsafe = candidate.replace("Nome localizado", "authorization: PRIVATE_TOKEN")
+        val sanitized = checkNotNull(StructuredDiagnosticSanitizer.sanitize(checkNotNull(decode(unsafe))))
+        sanitized.attributes[DiagnosticAttribute.WEBCOMICS_SEARCH_TITLE] shouldBe null
+    }
+
+    @Test
     fun `typed page failure is retained only for MangaDex reader failures`() {
         val event = checkNotNull(
             decode(
