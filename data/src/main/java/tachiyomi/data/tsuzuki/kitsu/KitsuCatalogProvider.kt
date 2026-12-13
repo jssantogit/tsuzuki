@@ -239,7 +239,10 @@ class KitsuCatalogProvider(
         resource: KitsuMangaResource,
         included: List<KitsuMappingResource>,
     ): Map<String, String> {
-        val linked = resource.relationships.mappings.data
+        val mappings = resource.relationships.mappings
+        // A partial relationship cannot establish that a provider mapping is unique.
+        if (mappings.links?.get("next")?.let { it != JsonNull } == true) return emptyMap()
+        val linked = mappings.data
             .filter { it.type == "mappings" }
             .map { it.id }
             .toSet()
