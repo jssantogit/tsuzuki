@@ -499,6 +499,33 @@ class MangaAllSmokeReportTest {
     }
 
     @Test
+    fun `inventory audit keeps storage and presentation failures independent`() {
+        val inventory = SmokeWorkInventory(
+            outcome = "CAPTURED",
+            facets = listOf(
+                SmokeWorkInventoryFacet("SOURCE_A", "en", 1, 10, 2, 1, 3, 4),
+                SmokeWorkInventoryFacet("SOURCE_B", "pt-br", 1, 5, 5, 0, 0, 0),
+            ),
+            unattributedProviderRows = 2,
+            persistedCanonicalChapters = 7,
+        )
+        val work = SmokeWorkReport("Work", emptyList(), workInventory = inventory)
+        val audit = checkNotNull(smokeWorkAssessment(work, checkPageLists = false).inventoryAudit)
+        audit.persistedRows shouldBe 15L
+        audit.knownWorkAssociations shouldBe 2L
+        audit.unmappedRows shouldBe 7L
+        audit.mappedMissingChapter shouldBe 1L
+        audit.mappedNotPresented shouldBe 3L
+        audit.mappedPresented shouldBe 4L
+        audit.unattributedRows shouldBe 2
+        audit.persistedCanonicalChapters shouldBe 7
+        summarizeSmokeInventoryAudit(inventory.copy(outcome = "TIMEOUT")) shouldBe null
+        summarizeSmokeInventoryAudit(inventory.copy(outcome = "FAILED")) shouldBe null
+        summarizeSmokeInventoryAudit(null) shouldBe null
+        summarizeSmokeInventoryAudit(SmokeWorkInventory("CAPTURED"))?.persistedRows shouldBe 0L
+    }
+
+    @Test
     fun `missing checkpoints and unrequested page checks remain unknown`() {
         val work = SmokeWorkReport("Work", emptyList())
         val assessment = smokeWorkAssessment(work, checkPageLists = false)

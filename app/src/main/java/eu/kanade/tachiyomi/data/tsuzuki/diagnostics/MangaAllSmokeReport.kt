@@ -515,7 +515,36 @@ data class SmokeWorkAssessment(
     val pageListsRequested: Boolean,
     val pageListOutcome: SmokeOutcome? = null,
     val successfulPageLists: Int? = null,
+    val inventoryAudit: SmokeInventoryAuditSummary? = null,
 )
+
+/** Independent persistence/projection counters; absence of stored rows is not proof of upstream absence. */
+@Serializable
+data class SmokeInventoryAuditSummary(
+    val persistedRows: Long,
+    val knownWorkAssociations: Long,
+    val unmappedRows: Long,
+    val mappedMissingChapter: Long,
+    val mappedNotPresented: Long,
+    val mappedPresented: Long,
+    val unattributedRows: Int?,
+    val persistedCanonicalChapters: Int?,
+)
+
+internal fun summarizeSmokeInventoryAudit(inventory: SmokeWorkInventory?): SmokeInventoryAuditSummary? {
+    if (inventory == null || inventory.outcome != "CAPTURED") return null
+    val facets = inventory.facets
+    return SmokeInventoryAuditSummary(
+        persistedRows = facets.sumOf { it.persistedRows.toLong() },
+        knownWorkAssociations = facets.sumOf { it.knownWorks.toLong() },
+        unmappedRows = facets.sumOf { it.unmappedRows.toLong() },
+        mappedMissingChapter = facets.sumOf { it.mappedMissingChapter.toLong() },
+        mappedNotPresented = facets.sumOf { it.mappedNotPresented.toLong() },
+        mappedPresented = facets.sumOf { it.mappedPresented.toLong() },
+        unattributedRows = inventory.unattributedProviderRows,
+        persistedCanonicalChapters = inventory.persistedCanonicalChapters,
+    )
+}
 
 internal fun smokeWorkAssessment(work: SmokeWorkReport, checkPageLists: Boolean): SmokeWorkAssessment {
     fun stage(name: String) = work.stages.lastOrNull { it.stage == name }
@@ -526,6 +555,7 @@ internal fun smokeWorkAssessment(work: SmokeWorkReport, checkPageLists: Boolean)
     val hasPageEvidence = work.pageProbes.isNotEmpty() || pageLists?.counts?.containsKey("nonempty_page_lists") == true
     return SmokeWorkAssessment(
         chapterAcquisition = chapters?.outcome,
+        inventoryAudit = summarizeSmokeInventoryAudit(work.workInventory),
         observedChapters = chapters?.counts?.get("observed"),
         technicalInventory = stage("technical_inventory")?.outcome,
         editorialCompletenessConfirmed = work.chapterDiagnostics?.editorialCompletenessConfirmed,
