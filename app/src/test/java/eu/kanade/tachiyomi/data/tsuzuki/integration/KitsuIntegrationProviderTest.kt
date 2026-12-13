@@ -197,6 +197,145 @@ class KitsuIntegrationProviderTest {
     }
 
     @Test
+    fun \`kitsu preserves all published catalog mappings and rejects contradictory owner links\`() = runTest {
+        val provider = KitsuIntegrationProvider(
+            KitsuCatalogProvider(
+                FakeKitsuClient(
+                    searchResult = Result.success(publishedCrosswalkResponse()),
+                ),
+            ),
+        )
+
+        val items = provider.search(CatalogQuery(query = "bibliography")).getOrThrow()
+            .items.associateBy { it.providerId }
+
+        items.getValue("35659").externalIds shouldBe mapOf(
+            "mal" to "87844",
+            "anilist" to "94490",
+        )
+        items.getValue("54378").externalIds shouldBe mapOf(
+            "anilist" to "107966",
+            "mangaupdates" to "152873",
+        )
+        items.getValue("39698").externalIds shouldBe mapOf(
+            "mal" to "104937",
+            "anilist" to "98808",
+        )
+        items.getValue("40691").externalIds shouldBe mapOf(
+            "anilist" to "101176",
+            "mangaupdates" to "147214",
+        )
+    }
+
+    @Test
+    fun \`kitsu resolves AniList and MangaUpdates identities only through published mappings\`() = runTest {
+        val provider = KitsuIntegrationProvider(
+            KitsuCatalogProvider(
+                FakeKitsuClient(
+                    searchResult = Result.success(publishedCrosswalkResponse()),
+                ),
+            ),
+        )
+
+        provider.resolveExternalIds(
+            CatalogItem(
+                provider = "mangaupdates",
+                providerId = "152873",
+                title = "My Wife is a Demon Queen",
+            ),
+        ).getOrThrow() shouldBe mapOf(
+            "kitsu" to "54378",
+            "anilist" to "107966",
+            "mangaupdates" to "152873",
+        )
+
+        provider.resolveExternalIds(
+            CatalogItem(
+                provider = "anilist",
+                providerId = "101176",
+                title = "A Man and His Cat",
+            ),
+        ).getOrThrow() shouldBe mapOf(
+            "kitsu" to "40691",
+            "anilist" to "101176",
+            "mangaupdates" to "147214",
+        )
+
+        provider.resolveExternalIds(
+            CatalogItem(
+                provider = "mangaupdates",
+                providerId = "999999",
+                title = "My Wife is a Demon Queen",
+            ),
+        ).getOrThrow() shouldBe emptyMap()
+    }
+
+    @Test
+    fun \`kitsu refuses crosswalk and rating resolution for identity conflicted items\`() = runTest {
+        val provider = KitsuIntegrationProvider(
+            KitsuCatalogProvider(
+                FakeKitsuClient(
+                    searchResult = Result.success(publishedCrosswalkResponse()),
+                ),
+            ),
+        )
+        val conflicted = CatalogItem(
+            provider = "mal",
+            providerId = "87844",
+            title = "My Wife is a Demon Queen",
+            hasIdentityConflict = true,
+        )
+
+        provider.resolveExternalIds(conflicted).getOrThrow() shouldBe emptyMap()
+        (provider as RatingsProvider).ratingFor(conflicted).getOrThrow() shouldBe null
+    }
+
+    @Test
+    fun \`kitsu omits ambiguous published mappings for the same provider\`() = runTest {
+        val response = Json { ignoreUnknownKeys = true }.decodeFromString<KitsuMangaResponse>(
+            """
+            {
+              "data": [
+                {
+                  "id": "ambiguous",
+                  "type": "manga",
+                  "attributes": { "canonicalTitle": "Ambiguous" },
+                  "relationships": {
+                    "mappings": {
+                      "data": [
+                        { "type": "mappings", "id": "anilist-one" },
+                        { "type": "mappings", "id": "anilist-two" }
+                      ]
+                    }
+                  }
+                }
+              ],
+              "included": [
+                {
+                  "id": "anilist-one",
+                  "type": "mappings",
+                  "attributes": { "externalSite": "anilist/manga", "externalId": "101" }
+                },
+                {
+                  "id": "anilist-two",
+                  "type": "mappings",
+                  "attributes": { "externalSite": "anilist/manga", "externalId": "102" }
+                }
+              ]
+            }
+            """.trimIndent(),
+        )
+        val provider = KitsuIntegrationProvider(
+            KitsuCatalogProvider(
+                FakeKitsuClient(searchResult = Result.success(response)),
+            ),
+        )
+
+        provider.search(CatalogQuery(query = "Ambiguous")).getOrThrow()
+            .items.single().externalIds shouldBe emptyMap()
+    }
+
+    @Test
     fun `kitsu resolves missing MAL mapping from exact Kitsu details`() = runTest {
         val provider = KitsuIntegrationProvider(
             KitsuCatalogProvider(
@@ -445,6 +584,125 @@ class KitsuIntegrationProviderTest {
         rating.value shouldBe 84.51
         rating.scaleMax shouldBe 100.0
     }
+
+    private fun publishedCrosswalkResponse(): KitsuMangaResponse =
+        Json { ignoreUnknownKeys = true }.decodeFromString(
+            """
+            {
+              "data": [
+                {
+                  "id": "35659",
+                  "type": "manga",
+                  "attributes": { "canonicalTitle": "The Fable", "averageRating": "83.05" },
+                  "relationships": {
+                    "mappings": {
+                      "data": [
+                        { "type": "mappings", "id": "fable-mal" },
+                        { "type": "mappings", "id": "fable-anilist" }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "id": "54378",
+                  "type": "manga",
+                  "attributes": { "canonicalTitle": "My Wife is a Demon Queen" },
+                  "relationships": {
+                    "mappings": {
+                      "data": [
+                        { "type": "mappings", "id": "wife-anilist" },
+                        { "type": "mappings", "id": "wife-mu" },
+                        { "type": "mappings", "id": "wrong-mal" }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "id": "39698",
+                  "type": "manga",
+                  "attributes": { "canonicalTitle": "Kuai Ba Wo Ge Dai Zou" },
+                  "relationships": {
+                    "mappings": {
+                      "data": [
+                        { "type": "mappings", "id": "brother-mal" },
+                        { "type": "mappings", "id": "brother-anilist" }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "id": "40691",
+                  "type": "manga",
+                  "attributes": { "canonicalTitle": "Ojisama to Neko", "averageRating": "82.08" },
+                  "relationships": {
+                    "mappings": {
+                      "data": [
+                        { "type": "mappings", "id": "cat-anilist" },
+                        { "type": "mappings", "id": "cat-mu" }
+                      ]
+                    }
+                  }
+                }
+              ],
+              "included": [
+                {
+                  "id": "fable-mal",
+                  "type": "mappings",
+                  "attributes": { "externalSite": "myanimelist/manga", "externalId": "87844" },
+                  "relationships": { "item": { "data": { "type": "manga", "id": "35659" } } }
+                },
+                {
+                  "id": "fable-anilist",
+                  "type": "mappings",
+                  "attributes": { "externalSite": "anilist/manga", "externalId": "94490" },
+                  "relationships": { "item": { "data": { "type": "manga", "id": "35659" } } }
+                },
+                {
+                  "id": "wife-anilist",
+                  "type": "mappings",
+                  "attributes": { "externalSite": "anilist/manga", "externalId": "107966" },
+                  "relationships": { "item": { "data": { "type": "manga", "id": "54378" } } }
+                },
+                {
+                  "id": "wife-mu",
+                  "type": "mappings",
+                  "attributes": { "externalSite": "mangaupdates", "externalId": "152873" },
+                  "relationships": { "item": { "data": { "type": "manga", "id": "54378" } } }
+                },
+                {
+                  "id": "wrong-mal",
+                  "type": "mappings",
+                  "attributes": { "externalSite": "myanimelist/manga", "externalId": "87844" },
+                  "relationships": { "item": { "data": { "type": "manga", "id": "35659" } } }
+                },
+                {
+                  "id": "brother-mal",
+                  "type": "mappings",
+                  "attributes": { "externalSite": "myanimelist/manga", "externalId": "104937" },
+                  "relationships": { "item": { "data": { "type": "manga", "id": "39698" } } }
+                },
+                {
+                  "id": "brother-anilist",
+                  "type": "mappings",
+                  "attributes": { "externalSite": "anilist/manga", "externalId": "98808" },
+                  "relationships": { "item": { "data": { "type": "manga", "id": "39698" } } }
+                },
+                {
+                  "id": "cat-anilist",
+                  "type": "mappings",
+                  "attributes": { "externalSite": "anilist/manga", "externalId": "101176" },
+                  "relationships": { "item": { "data": { "type": "manga", "id": "40691" } } }
+                },
+                {
+                  "id": "cat-mu",
+                  "type": "mappings",
+                  "attributes": { "externalSite": "mangaupdates", "externalId": "147214" },
+                  "relationships": { "item": { "data": { "type": "manga", "id": "40691" } } }
+                }
+              ]
+            }
+            """.trimIndent(),
+        )
 
     private class FakeKitsuUserLibraryApi(
         private val entries: List<KitsuUserListEntry>,
