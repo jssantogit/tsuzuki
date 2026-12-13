@@ -5,6 +5,7 @@ import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import kotlinx.coroutines.CancellationException
+import kotlinx.serialization.json.JsonNull
 import tachiyomi.data.tsuzuki.kitsu.client.KitsuClient
 import tachiyomi.data.tsuzuki.kitsu.dto.KitsuMangaResource
 import tachiyomi.data.tsuzuki.kitsu.dto.KitsuMappingResource
@@ -204,13 +205,16 @@ class KitsuCatalogProvider(
         included: List<KitsuMappingResource>,
     ): Pair<List<String>, List<String>> {
         val empty = emptyList<String>() to emptyList<String>()
+        val relationships = listOf(resource.relationships.mangaStaff, resource.relationships.staff)
+        if (relationships.any { it.links?.get("next")?.let { next -> next != JsonNull } == true }) return empty
         val legacy = resource.relationships.mangaStaff.data
         val modern = resource.relationships.staff.data
         val linked = legacy + modern
         if (linked.isEmpty() || linked.size > 32 ||
-            legacy.any { it.type != "mangaStaff" } || modern.any { it.type != "mediaStaff" }
+            legacy.any { it.type !in setOf("mangaStaff", "manga-staff") } ||
+            modern.any { it.type !in setOf("mediaStaff", "mangaStaff", "manga-staff") }
         ) return empty
-        val staffById = included.filter { it.type in setOf("mangaStaff", "mediaStaff") }
+        val staffById = included.filter { it.type in setOf("mangaStaff", "manga-staff", "mediaStaff") }
             .groupBy { it.type to it.id }
         val peopleById = included.filter { it.type == "people" }.groupBy { it.id }
         val authors = linkedSetOf<String>()
