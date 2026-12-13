@@ -1151,7 +1151,8 @@ class CollectProviderReadingEvidence private constructor(
                 canonicalCreators,
                 matches,
                 nativePreviews = nativePreviews.takeIf { !lookup.complete || incompleteLookup },
-            ).forEach { assessment -> collectedWorkSources[assessment.ref] = assessment }
+                onRetained = { assessment -> collectedWorkSources[assessment.ref] = assessment },
+            )
             if (!lookup.complete || incompleteLookup) {
                 incompleteLookup = true
                 unresolved = true
@@ -1381,7 +1382,8 @@ class CollectProviderReadingEvidence private constructor(
                     canonicalCreators,
                     matches.filter { it.externalWorkId.startsWith("mangadot:") },
                     nativePreviews,
-                ).forEach { assessment -> collectedWorkSources[assessment.ref] = assessment }
+                    onRetained = { assessment -> collectedWorkSources[assessment.ref] = assessment },
+                )
                 // A verified work may be represented by several HIDs. The
                 // provisional portfolio is collected when all supported families are
                 // covered or when the bounded code14 discovery lane expires.
@@ -1486,8 +1488,9 @@ class CollectProviderReadingEvidence private constructor(
         canonicalCreators: Set<String>?,
         matches: List<ProviderWorkCandidate>,
         previews: MutableMap<ProviderBindingRef, NativePreview>,
-    ): List<ProviderWorkCandidate> {
-        if (canonicalCreators.isNullOrEmpty()) return emptyList()
+        onObserved: suspend (ProviderWorkCandidate) -> Unit,
+    ) {
+        if (canonicalCreators.isNullOrEmpty()) return
         val descriptor = target.registration.descriptor
         val contenders = matches.filter { candidate ->
             MangaAllNativeChapterCoverage.acceptsCandidate(
@@ -1496,8 +1499,7 @@ class CollectProviderReadingEvidence private constructor(
                 candidate,
             )
         }
-        if (contenders.size > MAX_COVERAGE_CONTENDERS) return emptyList()
-        val observed = mutableListOf<ProviderWorkCandidate>()
+        if (contenders.size > MAX_COVERAGE_CONTENDERS) return
         withTimeoutOrNull(MAX_NATIVE_PREVIEW_MILLIS) {
             for (candidate in contenders) {
                 val assessment = ProviderWorkSourcePortfolio.assess(
@@ -1573,7 +1575,8 @@ class CollectProviderReadingEvidence private constructor(
                         }
                     }
                     previews[ref] = NativePreview(candidate, page, checkpoint.takeUnless { restart })
-                    observed += projected
+                    // Retain each exact source before another preview can suspend.
+                    onObserved(projected)
                 } catch (error: CancellationException) {
                     throw error
                 } catch (_: Exception) {
@@ -1583,7 +1586,6 @@ class CollectProviderReadingEvidence private constructor(
                 }
             }
         }
-        return observed
     }
 
     private suspend fun fetchNativePreview(
@@ -1629,6 +1631,7 @@ class CollectProviderReadingEvidence private constructor(
         canonicalCreators: Set<String>?,
         matches: List<ProviderWorkCandidate>,
         nativePreviews: MutableMap<ProviderBindingRef, NativePreview>? = null,
+        onRetained: (ProviderWorkSourceAssessment) -> Unit = {},
     ): List<ProviderWorkSourceAssessment> {
         val repository = workSourceAssociationRepository ?: return emptyList()
         val providerVersionCode = target.registration.descriptor.version.code
@@ -1656,14 +1659,65 @@ class CollectProviderReadingEvidence private constructor(
                 )
             }
         }
-        // Native MangaDot coverage comes only from the exact authorized chapter
-        // request, not from untrusted lookup counts or a title match.
-        val trusted = ProviderWorkSourcePortfolio.trustedCandidates(
-            providerId = target.registration.descriptor.id,
-            facetId = target.facetId,
-            candidates = matches,
-            providerVersionCode = target.registration.descriptor.version.code,
-        ) + if (nativePreviews != null) {
+        val retained = mutableListOf<ProviderWorkSourceAssessment>()
+        val assessedRefs = mutableSetOf<ProviderBindingRef>()
+
+        suspend fun retain(candidates: List<ProviderWorkCandidate>) {
+            if (candidates.isEmpty()) return
+            val assessed = ProviderWorkSourcePortfolio.assess(
+                providerId = target.registration.descriptor.id,
+                facetId = target.facetId,
+                queryTitle = queryTitle,
+                independentlyVerifiedAuthors = canonicalCreators,
+                candidates = candidates,
+            )
+            for (assessment in assessed) {
+                if (!assessedRefs.add(assessment.ref)) continue
+                try {
+                    val recorded = repository.observe(
+                        ProviderWorkSourceAssociation(
+                            canonicalTitleId = canonicalTitleId,
+                            ref = assessment.ref,
+                            workVerification = assessment.workVerification,
+                            editionQualification = assessment.editionQualification,
+                            observedAt = clock(),
+                        ),
+                    )
+                    if (recorded) {
+                        retained += assessment
+                        onRetained(assessment)
+                    }
+                    traceWorkSourceAssociation(
+                        canonicalTitleId,
+                        target,
+                        assessment,
+                        if (recorded) DiagnosticOutcome.ACCEPTED else DiagnosticOutcome.REJECTED,
+                    )
+                    if (!recorded) {
+                        // A conflicting canonical association cannot be overwritten.
+                        trace(canonicalTitleId, target, DiagnosticStage.BINDING, DiagnosticOutcome.REJECTED)
+                    }
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (_: Exception) {
+                    trace(canonicalTitleId, target, DiagnosticStage.BINDING, DiagnosticOutcome.FAILED)
+                }
+            }
+        }
+
+        // The discovery deadline must not erase already recorded source
+        // associations while waiting on a later native chapter preview.
+        retain(
+            ProviderWorkSourcePortfolio.trustedCandidates(
+                providerId = target.registration.descriptor.id,
+                facetId = target.facetId,
+                candidates = matches,
+                providerVersionCode = providerVersionCode,
+            ),
+        )
+        // Native coverage is attested only by the exact authorized chapter
+        // request, never by lookup counts. Publish each assessment incrementally.
+        if (nativePreviews != null) {
             observeNativeSourcePreviews(
                 canonicalTitleId,
                 queryTitle,
@@ -1671,49 +1725,8 @@ class CollectProviderReadingEvidence private constructor(
                 canonicalCreators,
                 matches,
                 nativePreviews,
+                onObserved = { candidate -> retain(listOf(candidate)) },
             )
-        } else {
-            emptyList()
-        }
-        if (trusted.isEmpty()) return emptyList()
-        val assessed = ProviderWorkSourcePortfolio.assess(
-            providerId = target.registration.descriptor.id,
-            facetId = target.facetId,
-            queryTitle = queryTitle,
-            independentlyVerifiedAuthors = canonicalCreators,
-            candidates = trusted,
-        )
-        val retained = mutableListOf<ProviderWorkSourceAssessment>()
-        for (assessment in assessed) {
-            try {
-                val recorded = repository.observe(
-                    ProviderWorkSourceAssociation(
-                        canonicalTitleId = canonicalTitleId,
-                        ref = assessment.ref,
-                        workVerification = assessment.workVerification,
-                        editionQualification = assessment.editionQualification,
-                        observedAt = clock(),
-                    ),
-                )
-                if (recorded) retained += assessment
-                traceWorkSourceAssociation(
-                    canonicalTitleId,
-                    target,
-                    assessment,
-                    if (recorded) DiagnosticOutcome.ACCEPTED else DiagnosticOutcome.REJECTED,
-                )
-                if (!recorded) {
-                    // The same HID was already associated with another canonical
-                    // work. Do not overwrite that independent identity.
-                    trace(canonicalTitleId, target, DiagnosticStage.BINDING, DiagnosticOutcome.REJECTED)
-                }
-            } catch (error: CancellationException) {
-                throw error
-            } catch (_: Exception) {
-                // Local shadow observation failure cannot invalidate existing
-                // chapters, user-selected edition, or the Reader's current sources.
-                trace(canonicalTitleId, target, DiagnosticStage.BINDING, DiagnosticOutcome.FAILED)
-            }
         }
         return retained
     }
