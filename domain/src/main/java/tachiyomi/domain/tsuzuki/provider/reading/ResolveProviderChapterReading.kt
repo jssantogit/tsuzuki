@@ -312,7 +312,8 @@ class ResolveProviderChapterReading(
         val foreignOwned = foreignOwnedProducers(allBindings, associationsByRef)
         val bindings = allBindings.asSequence()
             .filter { it.availability == ProviderBindingAvailability.AVAILABLE }
-            .filter { it.ref.evidenceProducerId() !in conflictingWorkProducers && it.ref.evidenceProducerId() !in foreignOwned }
+            .filter { it.ref.evidenceProducerId() !in conflictingWorkProducers }
+            .filter { it.ref.evidenceProducerId() !in foreignOwned }
             .filter { binding ->
                 binding.verification == ProviderBindingVerification.USER_CONFIRMED ||
                     (binding.ref.evidenceProducerId() !in attestedVariantProducers &&
@@ -631,7 +632,8 @@ class ResolveProviderChapterReading(
         val eligibleProducers = buildSet {
             allBindings
                 .filter { it.availability == ProviderBindingAvailability.AVAILABLE }
-                .filter { it.ref.evidenceProducerId() !in conflictingWorkProducers && it.ref.evidenceProducerId() !in foreignOwned }
+                .filter { it.ref.evidenceProducerId() !in conflictingWorkProducers }
+                .filter { it.ref.evidenceProducerId() !in foreignOwned }
                 .filter { binding ->
                     binding.verification == ProviderBindingVerification.USER_CONFIRMED ||
                         (binding.ref.evidenceProducerId() !in attestedVariantProducers &&
