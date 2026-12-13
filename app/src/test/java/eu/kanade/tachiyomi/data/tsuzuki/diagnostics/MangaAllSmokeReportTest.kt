@@ -156,6 +156,21 @@ class MangaAllSmokeReportTest {
     }
 
     @Test
+    fun `late exact merge preserves published IDs but never promotes a visual match`() {
+        val mal = CatalogItem("mal", "42", "Work", format = CatalogItemFormat.MANGA)
+        val shikimori = mal.copy(provider = "shikimori", providerId = "99")
+        val eligible = listOf(mal, shikimori)
+        val merged = mal.copy(externalIds = mapOf("mal" to "42", "shikimori" to "99"))
+
+        selectVerifiedSmokeDetailMerge(eligible, mal, listOf(merged)) shouldBe merged
+        selectVerifiedSmokeDetailMerge(eligible, mal, eligible) shouldBe null
+        selectVerifiedSmokeDetailMerge(eligible, mal, listOf(mal)) shouldBe null
+        selectVerifiedSmokeDetailMerge(eligible, mal, listOf(merged.copy(hasIdentityConflict = true))) shouldBe null
+        val conflicting = merged.copy(externalIds = mapOf("mal" to "42", "shikimori" to "100"))
+        selectVerifiedSmokeDetailMerge(eligible, mal, listOf(conflicting)) shouldBe null
+    }
+
+    @Test
     fun `numeric ID alone does not establish cross catalog identity`() {
         val mal = CatalogItem("mal", "107931", "Blue Period", format = CatalogItemFormat.MANGA)
         val shikimori = mal.copy(provider = "shikimori")

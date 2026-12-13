@@ -136,6 +136,26 @@ internal fun selectCorroboratedSmokeCandidate(
     return native
 }
 
+/**
+ * Only a separately verified identity consolidation may carry additional native IDs.
+ * A presentation-only match remains on the original representative.
+ */
+internal fun selectVerifiedSmokeDetailMerge(
+    eligible: List<CatalogItem>,
+    native: CatalogItem,
+    consolidated: List<CatalogItem>,
+): CatalogItem? {
+    if (eligible.size < 2 || eligible.any(CatalogItem::hasIdentityConflict)) return null
+    val merged = consolidated.singleOrNull()?.takeUnless(CatalogItem::hasIdentityConflict) ?: return null
+    if (merged.provider != native.provider || merged.providerId != native.providerId || merged.format != native.format) {
+        return null
+    }
+    val identities = merged.externalIds + (merged.provider to merged.providerId)
+    if (eligible.any { item -> identities[item.provider] != item.providerId }) return null
+    if (eligible.any { item -> item.externalIds.any { (provider, id) -> identities[provider] != id } }) return null
+    return merged
+}
+
 internal fun smokeMatchBasis(query: String, item: CatalogItem): String {
     val target = normalizeSmokeTitle(query)
     return when {

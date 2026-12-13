@@ -172,6 +172,7 @@ class MangaAllSmokeProbe(
             checkpoint()
             var selected = eligible.singleOrNull()?.takeUnless(CatalogItem::hasIdentityConflict)
             var corroborated = false
+            var verifiedDetailMerge = false
             if (selected == null) {
                 if (eligible.size > 1 || eligible.any(CatalogItem::hasIdentityConflict)) {
                     val detailStart = TimeSource.Monotonic.markNow()
@@ -236,8 +237,20 @@ class MangaAllSmokeProbe(
                                 detailCandidates,
                                 SearchDuplicateEvidence(details = nativeDetails),
                             )
-                            selected = selectCorroboratedSmokeCandidate(eligible, projection)
-                            corroborated = selected != null
+                            val native = selectCorroboratedSmokeCandidate(eligible, projection)
+                            if (native != null) {
+                                val merged = selectVerifiedSmokeDetailMerge(
+                                    eligible = eligible,
+                                    native = native,
+                                    consolidated = searchIntegrations.consolidateEnrichedResults(
+                                        detailCandidates,
+                                        nativeDetails,
+                                    ),
+                                )
+                                selected = merged ?: native
+                                verifiedDetailMerge = merged != null
+                                corroborated = true
+                            }
                         }
                     }
                 }
@@ -308,6 +321,7 @@ class MangaAllSmokeProbe(
                     "exact_rows" to exact.size,
                     "reader_eligible_rows" to eligible.size,
                     "corroborated_candidate_rows" to if (corroborated) eligible.size else 0,
+                    "verified_detail_merge_rows" to if (verifiedDetailMerge) eligible.size else 0,
                     "primary_format_rows" to selection.primary.size,
                     "fallback_format_rows" to selection.fallback.size,
                     "direct_title_rows" to selection.directTitleMatches.size,
@@ -320,6 +334,8 @@ class MangaAllSmokeProbe(
                     "format_excluded_rows" to exact.size - selection.primary.size - selection.fallback.size,
                 ),
                 when {
+                    verifiedDetailMerge ->
+                        "Consolidated the corroborated group through explicit native detail mappings"
                     corroborated ->
                         "Selected a native record from one corroborated bibliography group; " +
                             "no inferred external identities were materialized"
