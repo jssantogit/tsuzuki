@@ -548,6 +548,25 @@ class KitsuIntegrationProviderTest {
         val accepted = detailWith(verified)
         accepted.authors shouldBe listOf("Author")
         accepted.artists shouldBe listOf("Artist")
+        val nativeAuthor = CatalogItem(
+            provider = "kitsu",
+            providerId = "42",
+            title = "Work",
+            format = CatalogItemFormat.MANGA,
+            authors = listOf("Author"),
+        )
+        shouldFetchKitsuPublicCreatorCredits(nativeAuthor) shouldBe true
+        val authorPreserved = mergeKitsuPublicCreatorCredits(nativeAuthor, "42", verified)
+        authorPreserved.authors shouldBe listOf("Author")
+        authorPreserved.artists shouldBe listOf("Artist")
+        val nativeArtist = nativeAuthor.copy(authors = emptyList(), artists = listOf("Artist"))
+        shouldFetchKitsuPublicCreatorCredits(nativeArtist) shouldBe true
+        val artistPreserved = mergeKitsuPublicCreatorCredits(nativeArtist, "42", verified)
+        artistPreserved.authors shouldBe listOf("Author")
+        artistPreserved.artists shouldBe listOf("Artist")
+        val conflicting = nativeAuthor.copy(authors = listOf("Different Author"))
+        mergeKitsuPublicCreatorCredits(conflicting, "42", verified) shouldBe conflicting
+        shouldFetchKitsuPublicCreatorCredits(authorPreserved.copy(artists = listOf("Artist"))) shouldBe false
         val authorRole = staff.copy(nodes = listOf(KitsuMangaStaff("Author", KitsuMangaStaffPerson("Writer"))))
         detailWith(verified.copy(staff = authorRole)).authors shouldBe listOf("Writer")
         val artistRole = staff.copy(nodes = listOf(KitsuMangaStaff("Artist", KitsuMangaStaffPerson("Illustrator"))))

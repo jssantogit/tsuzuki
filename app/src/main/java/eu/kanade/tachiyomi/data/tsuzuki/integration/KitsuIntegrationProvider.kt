@@ -43,6 +43,55 @@ import kotlin.time.Instant
  * The legacy [KitsuCatalogProvider] remains available for compatibility while remaining catalog
  * callers migrate to Integration capabilities.
  */
+/**
+ * Kitsu's native JSON:API detail can contain only one creator role. Query the
+ * public staff endpoint while either role is absent, not only when authors are.
+ */
+internal fun shouldFetchKitsuPublicCreatorCredits(item: CatalogItem): Boolean =
+    item.authors.isEmpty() || item.artists.isEmpty()
+
+/**
+ * Merge only missing creator roles from the exact native Kitsu record. If two
+ * endpoints publish conflicting names for an already-known role, keep the
+ * original item untouched rather than mixing contradictory credit sets.
+ */
+internal fun mergeKitsuPublicCreatorCredits(
+    item: CatalogItem,
+    externalId: String,
+    credits: KitsuPublicMangaCredits,
+): CatalogItem {
+    val creditTitle = credits.titles?.preferred?.trim()?.takeIf(String::isNotBlank)
+    val exactPublishedTitle = creditTitle != null && (listOf(item.title) + item.titles.values).any {
+        it.trim().equals(creditTitle, ignoreCase = true)
+    }
+    if (item.provider != "kitsu" || item.providerId != externalId || item.hasIdentityConflict ||
+        credits.id != externalId || credits.subtype.toCatalogFormat() != item.format ||
+        item.format == CatalogItemFormat.UNKNOWN || credits.staff.pageInfo.hasNextPage ||
+        !exactPublishedTitle || credits.staff.nodes.size > 32
+    ) {
+        return item
+    }
+    val nodes = credits.staff.nodes
+    fun names(vararg roles: String): List<String> = nodes
+        .filter { it.role.trim().lowercase() in roles }
+        .map { it.person.name.trim() }
+        .filter { it.isNotBlank() && it.length <= 128 }
+        .distinct()
+    val publicAuthors = names("story", "story & art", "author")
+    val publicArtists = names("art", "artist", "story & art")
+    fun sameNames(left: List<String>, right: List<String>): Boolean =
+        left.map { it.trim().lowercase() }.toSet() == right.map { it.trim().lowercase() }.toSet()
+    if ((item.authors.isNotEmpty() && publicAuthors.isNotEmpty() && !sameNames(item.authors, publicAuthors)) ||
+        (item.artists.isNotEmpty() && publicArtists.isNotEmpty() && !sameNames(item.artists, publicArtists))
+    ) {
+        return item
+    }
+    return item.copy(
+        authors = item.authors.ifEmpty { publicAuthors },
+        artists = item.artists.ifEmpty { publicArtists },
+    )
+}
+
 @SingleIn(AppScope::class)
 @ContributesIntoSet(AppScope::class, binding = binding<SearchProvider>())
 @ContributesIntoSet(AppScope::class, binding = binding<DiscoveryProvider>())
@@ -101,7 +150,7 @@ class KitsuIntegrationProvider private constructor(
         if (item.provider != integrationId.value || item.providerId != externalId || item.hasIdentityConflict) {
             return@captureResult item
         }
-        if (item.authors.isNotEmpty()) return@captureResult item
+        if (!shouldFetchKitsuPublicCreatorCredits(item)) return@captureResult item
         val api = publicCreatorApi ?: return@captureResult item
         val credits = try {
             withTimeoutOrNull(PUBLIC_CREATOR_FALLBACK_TIMEOUT_MILLIS) {
@@ -114,27 +163,7 @@ class KitsuIntegrationProvider private constructor(
             // evidence is returned when the public staff query fails.
             null
         } ?: return@captureResult item
-        val creditTitle = credits.titles?.preferred?.trim()?.takeIf(String::isNotBlank)
-        val exactPublishedTitle = creditTitle != null && (listOf(item.title) + item.titles.values).any {
-            it.trim().equals(creditTitle, ignoreCase = true)
-        }
-        if (credits.id != externalId || credits.subtype.toCatalogFormat() != item.format ||
-            item.format == CatalogItemFormat.UNKNOWN || credits.staff.pageInfo.hasNextPage ||
-            !exactPublishedTitle ||
-            credits.staff.nodes.size > 32
-        ) {
-            return@captureResult item
-        }
-        val nodes = credits.staff.nodes
-        fun names(vararg roles: String): List<String> = nodes
-            .filter { it.role.trim().lowercase() in roles }
-            .map { it.person.name.trim() }
-            .filter { it.isNotBlank() && it.length <= 128 }
-            .distinct()
-        item.copy(
-            authors = names("story", "story & art", "author").ifEmpty { item.authors },
-            artists = item.artists.ifEmpty { names("art", "artist", "story & art") },
-        )
+        mergeKitsuPublicCreatorCredits(item, externalId, credits)
     }
 
     override suspend fun ratings(externalId: String): Result<List<ExternalRating>> =

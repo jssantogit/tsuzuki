@@ -64,29 +64,6 @@ class CatalogSearchIdentityReplayTest {
     }
 
     @Test
-    fun `explicit bilingual credit preserves full Latin pseudonym without dropping role qualifiers`() {
-        val mal = CatalogItem(
-            "mal",
-            "130832",
-            "Your Throne",
-            format = CatalogItemFormat.MANHWA,
-            startDate = "2020-01-06",
-            authors = listOf("SAM"),
-        )
-        val updates = mal.copy(
-            provider = "mangaupdates",
-            providerId = "48943800313",
-            startDate = "2020",
-            authors = listOf("Sam (삼)"),
-        )
-        collapseCorroboratedSearchDuplicates(listOf(mal, updates)) shouldBe listOf(mal)
-        mergeCatalogItemsByVerifiedIdentity(listOf(mal, updates)).size shouldBe 2
-        listOf("Sam (II)", "Sam (Script)", "Sam (Other)", "Sam (삼) extra", "Samuel (삼)").forEach { name ->
-            creatorComparisonKeys(name).contains("sam") shouldBe false
-        }
-    }
-
-    @Test
     fun `complete romanized creator variants corroborate published title and year without minting IDs`() {
         val mal = CatalogItem(
             "mal",

@@ -262,26 +262,28 @@ fun selectExplicitPrincipalEdition(query: String, candidates: List<CatalogItem>)
     val mainGroup = listOf(representative) + projection.groups.singleOrNull {
         it.representative == representative
     }?.suppressed.orEmpty()
+    val main = mainGroup.firstOrNull { it.provider == "mal" && base in it.searchNameKeys() &&
+        (it.chapterCount?.let { count -> count > 0 } == true || it.volumeCount?.let { count -> count > 0 } == true)
+    } ?: representative
+    if (base !in main.searchNameKeys()) return null
     val supplements = candidates.filter(::isSupplement)
     if (supplements.isEmpty()) return null
-    // Select a native representative with its own sufficient evidence, not a
-    // provider-specific preference or facts borrowed from a visual peer.
-    return mainGroup.sortedWith(compareBy(CatalogItem::provider, CatalogItem::providerId)).firstOrNull { main ->
-        val mainCreators = main.searchCreators()
-        base in main.searchNameKeys() && mainCreators.isNotEmpty() && supplements.all { extra ->
+    val mainCreators = main.searchCreators()
+    if (mainCreators.isEmpty()) return null
+    if (supplements.any { extra ->
             val extents = listOf(main.chapterCount to extra.chapterCount, main.volumeCount to extra.volumeCount)
-                .mapNotNull { (original, supplement) ->
-                    if (original != null && supplement != null && original > 0 && supplement > 0) {
-                        original.compareTo(supplement)
-                    } else {
-                        null
-                    }
+                .filter { (original, supplement) ->
+                    original != null && supplement != null && original > 0 && supplement > 0
                 }
-            extra.format == main.format && mainCreators.intersect(extra.searchCreators()).isNotEmpty() &&
-                hasDistinctPrimaryEdition(main, extra) &&
-                extents.any { it > 0 } && extents.none { it < 0 }
+            extra.format != main.format || mainCreators.intersect(extra.searchCreators()).isEmpty() ||
+                !hasDistinctPrimaryEdition(main, extra) ||
+                extents.none { (original, supplement) -> original!! > supplement!! } ||
+                extents.any { (original, supplement) -> original!! < supplement!! }
         }
+    ) {
+        return null
     }
+    return main
 }
 
 private val DISTINCTIVE_SEARCH_SUFFIX_MARKERS = setOf(
@@ -420,30 +422,6 @@ internal fun creatorComparisonKeys(value: String): Set<String> = buildSet {
     val normalized = searchTitleKey(value)
     val exact = searchCreatorKey(value)
     if (exact.isNotBlank()) add(exact)
-    // A catalog may explicitly publish a Latin credit followed by its
-    // CJK-script spelling in parentheses (e.g. Sam (삼)). Compare the full
-    // published Latin credit, not an inferred transliteration or role suffix.
-    val bilingual = Regex("^([^()]+)\\s*\\(([^()]+)\\)$")
-        .matchEntire(Normalizer.normalize(value.trim(), Normalizer.Form.NFKC))
-    if (bilingual != null) {
-        val latinCredit = bilingual.groupValues[1].trim()
-        val nativeCredit = bilingual.groupValues[2].trim()
-        val latinLetters = latinCredit.filter(Char::isLetter)
-        val nativeLetters = nativeCredit.filter(Char::isLetter)
-        val nativeScripts = setOf(
-            Character.UnicodeScript.HANGUL,
-            Character.UnicodeScript.HAN,
-            Character.UnicodeScript.HIRAGANA,
-            Character.UnicodeScript.KATAKANA,
-        )
-        if (latinLetters.length >= 2 && latinCredit.all { it.isLetter() || it.isWhitespace() } &&
-            latinLetters.all { Character.UnicodeScript.of(it.code) == Character.UnicodeScript.LATIN } &&
-            nativeLetters.isNotEmpty() && nativeCredit.all { it.isLetter() || it.isWhitespace() } &&
-            nativeLetters.all { Character.UnicodeScript.of(it.code) in nativeScripts }
-        ) {
-            add(searchCreatorKey(latinCredit))
-        }
-    }
     val latin = Normalizer.normalize(normalized, Normalizer.Form.NFD).replace(LATIN_TITLE_MARKS, "")
     val words = latin.split(' ').filter(String::isNotBlank)
     if (words.size !in 1..4 || words.any { word -> word.length < 2 || word.any { it !in 'a'..'z' } }) {
