@@ -1002,11 +1002,11 @@ class CollectProviderReadingEvidence private constructor(
     }
 
     private suspend fun blocksCollection(binding: ProviderReadingBinding): Boolean {
-        val association = workSourceAssociationRepository?.get(binding.ref) ?: return false
+        val association = workSourceAssociationRepository?.get(binding.ref)
+        if (binding.needsBibliographicRevalidation(association)) return true
+        if (association == null) return false
         return association.canonicalTitleId != binding.canonicalTitleId ||
             association.workVerification.blocksReadingSource() ||
-            (binding.verification != ProviderBindingVerification.USER_CONFIRMED &&
-                association.requiresBibliographicRevalidation) ||
             (
                 binding.verification != ProviderBindingVerification.USER_CONFIRMED &&
                     association.editionQualification == ProviderSourceEditionQualification.SOURCE_ATTESTED_VARIANT
@@ -1023,9 +1023,10 @@ class CollectProviderReadingEvidence private constructor(
     ): Boolean {
         if (binding.ref.providerId.value != "app.tsuzuki.mangaall" || canonicalCreators.isNullOrEmpty()) return false
         val repository = workSourceAssociationRepository ?: return false
-        val previous = repository.get(binding.ref) ?: return false
-        if (previous.canonicalTitleId != binding.canonicalTitleId ||
-            (!previous.workVerification.blocksReadingSource() && !previous.requiresBibliographicRevalidation)
+        val previous = repository.get(binding.ref)
+        if (previous != null && previous.canonicalTitleId != binding.canonicalTitleId) return false
+        if (!binding.needsBibliographicRevalidation(previous) &&
+            previous?.workVerification?.blocksReadingSource() != true
         ) {
             return false
         }
