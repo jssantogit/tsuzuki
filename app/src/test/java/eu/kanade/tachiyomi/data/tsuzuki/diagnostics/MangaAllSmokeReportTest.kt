@@ -25,6 +25,21 @@ class MangaAllSmokeReportTest {
     }
 
     @Test
+    fun `long title retrieval hint never replaces exact expected title`() {
+        val expected = "Once Upon a Time in Spirit Sword Mountain"
+        val hint = smokeFallbackRetrievalQuery(expected)
+        hint shouldBe "Spirit Sword Mountain"
+        smokeFallbackRetrievalQuery("Blue Period") shouldBe null
+        val unrelated = CatalogItem("kitsu", "1", "Spirit Sword Mountain", format = CatalogItemFormat.MANHUA)
+        val exactAlias = unrelated.copy(providerId = "2", titles = mapOf("en" to expected))
+        val novel = exactAlias.copy(providerId = "3", format = CatalogItemFormat.NOVEL)
+
+        selectMangaAllSmokeCandidates(expected, listOf(unrelated, exactAlias, novel)).eligible shouldBe
+            listOf(exactAlias)
+        selectMangaAllSmokeCandidates(expected, listOf(unrelated, novel)).eligible shouldBe emptyList()
+    }
+
+    @Test
     fun `reader selection excludes novels and prefers primary formats over one shots`() {
         val manga = CatalogItem("mal", "1", "The Witch and the Beast", format = CatalogItemFormat.MANGA)
         val oneShot = CatalogItem("mal", "2", "The Witch and the Beast", format = CatalogItemFormat.ONE_SHOT)
