@@ -578,6 +578,70 @@ class ResolveProviderChapterReadingTest {
     }
 
     @Test
+    fun `stale catalog corroboration blocks automatic reading but preserves explicit edition choice`() = runBlocking<Unit> {
+        val stale = ProviderWorkSourceAssociation(
+            canonicalTitleId = chapter.canonicalTitleId,
+            ref = binding.ref,
+            workVerification = ProviderWorkVerification.CANONICAL_METADATA_UNVERIFIED,
+            editionQualification = ProviderSourceEditionQualification.UNRESOLVED,
+            observedAt = 100L,
+            requiresBibliographicRevalidation = true,
+        )
+        val observed = evidence(binding, "source-1", chapter.id)
+        val reader = resolver(listOf(binding), listOf(observed), sourceAssociations = listOf(stale))
+        reader.options(chapter.id) shouldBe emptyList()
+        reader.auditNoMatch(chapter.id).eligibleSourceCount shouldBe 0
+        resolver(emptyList(), listOf(observed), sourceAssociations = listOf(stale))
+            .options(chapter.id) shouldBe emptyList()
+
+        val confirmed = binding.copy(verification = ProviderBindingVerification.USER_CONFIRMED)
+        resolver(listOf(confirmed), listOf(observed), sourceAssociations = listOf(stale))
+            .options(chapter.id).map { it.providerChapterId } shouldBe listOf("source-1")
+        val renewed = stale.copy(
+            workVerification = ProviderWorkVerification.AUTHOR_CORROBORATED,
+            requiresBibliographicRevalidation = false,
+            observedAt = 200L,
+        )
+        resolver(listOf(binding), listOf(observed), sourceAssociations = listOf(renewed))
+            .options(chapter.id).map { it.providerChapterId } shouldBe listOf("source-1")
+    }
+
+    @Test
+    fun `page result is rejected when source authority changes while request is in flight`() = runBlocking<Unit> {
+        val sources = mutableListOf(
+            ProviderWorkSourceAssociation(
+                canonicalTitleId = chapter.canonicalTitleId,
+                ref = binding.ref,
+                workVerification = ProviderWorkVerification.AUTHOR_CORROBORATED,
+                editionQualification = ProviderSourceEditionQualification.UNRESOLVED,
+                observedAt = 100L,
+            ),
+        )
+        val reader = resolver(
+            bindings = listOf(binding),
+            evidence = listOf(evidence(binding, "source-1", chapter.id)),
+            sourceAssociations = sources,
+            gateway = gateway {
+                sources[0] = sources.single().copy(
+                    workVerification = ProviderWorkVerification.CANONICAL_METADATA_UNVERIFIED,
+                    requiresBibliographicRevalidation = true,
+                )
+                ProviderCallResult.Success(
+                    ProviderReadingDelivery.PageList(
+                        pages = listOf(ProviderPageRequest(
+                            url = "https://cdn.example/page.jpg",
+                            allowedOrigins = setOf("https://cdn.example"),
+                        )),
+                    ),
+                )
+            },
+        )
+        val option = reader.options(chapter.id).single()
+        (reader.delivery(option) is ProviderCallResult.Failure) shouldBe true
+        reader.options(chapter.id) shouldBe emptyList()
+    }
+
+    @Test
     fun `source variant blocks automatic Reader but honors confirmed edition`(): Unit = runBlocking {
         val colorAssociation = ProviderWorkSourceAssociation(
             canonicalTitleId = chapter.canonicalTitleId,
