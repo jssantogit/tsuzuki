@@ -533,6 +533,34 @@ class KitsuCatalogProviderTest {
     }
 
     @Test
+    fun `Kitsu modern staff requires matching media owner and complete relationship`() = runTest {
+        suspend fun load(owner: String, next: String, role: String = "Story"): CatalogItem {
+            val response = json.decodeFromString<KitsuSingleMangaResponse>(
+                """
+                {
+                  "data": {"id":"12","type":"manga","attributes":{"canonicalTitle":"Work","subtype":"manhua"},
+                    "relationships":{"staff":{"data":[{"id":"s","type":"mediaStaff"}],"links":{"next":$next}}}},
+                  "included":[
+                    {"id":"s","type":"mediaStaff","attributes":{"role":"$role"},
+                     "relationships":{"media":{"data":{"type":"manga","id":"$owner"}},
+                                      "person":{"data":{"type":"people","id":"p"}}}},
+                    {"id":"p","type":"people","attributes":{"name":"Creator"}}
+                  ]
+                }
+                """.trimIndent(),
+            )
+            return KitsuCatalogProvider(FakeKitsuClient(detailResult = Result.success(response)))
+                .getDetails("12").getOrThrow()
+        }
+
+        load("12", "null").authors shouldBe listOf("Creator")
+        load("12", "null", role = "Author").authors shouldBe listOf("Creator")
+        load("99", "null").authors shouldBe emptyList()
+        load("12", "\"https://kitsu.app/api/edge/manga/12/staff?page=2\"").authors shouldBe emptyList()
+        load("12", "null", role = "Translation").authors shouldBe emptyList()
+    }
+
+    @Test
     fun `Kitsu cancellation propagates and an error document is not an empty search`() = runTest {
         val provider = KitsuCatalogProvider(
             FakeKitsuClient(searchResult = Result.failure(CancellationException("cancelled"))),
