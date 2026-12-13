@@ -1466,6 +1466,39 @@ class ResolveProviderChapterReadingTest {
         calls shouldBe 0
     }
 
+    @Test
+    fun `work inventory audit distinguishes persisted unmapped and unpresented rows without Reader chapter`() = runBlocking {
+        val mangaAll = binding.copy(
+            ref = ProviderBindingRef(ProviderId("app.tsuzuki.mangaall"), "en", "mangadot:317"),
+        )
+        val reader = resolver(
+            bindings = listOf(mangaAll, binding),
+            evidence = listOf(
+                evidence(mangaAll, "first", null),
+                evidence(mangaAll, "second", chapter.id),
+                evidence(mangaAll, "third", "missing-chapter"),
+                evidence(binding, "other-provider", chapter.id),
+                PersistedChapterEvidence(providerEvidence("unknown-producer", "unknown"), null),
+                persistedAddonEvidence(),
+            ),
+        )
+        val audit = reader.auditMangaAllWorkInventory(chapter.canonicalTitleId, emptySet())
+        val counts = audit.facets.getValue(ReaderCandidateFacet.from(mangaAll.ref))
+        counts.knownWorks shouldBe 1
+        counts.persistedRows shouldBe 3
+        counts.unmappedRows shouldBe 1
+        counts.mappedMissingChapter shouldBe 1
+        counts.mappedNotPresented shouldBe 1
+        counts.mappedPresented shouldBe 0
+        audit.unattributedProviderRows shouldBe 1
+        audit.persistedCanonicalChapters shouldBe 1
+
+        val presented = reader.auditMangaAllWorkInventory(chapter.canonicalTitleId, setOf(chapter.id))
+        val visible = presented.facets.getValue(ReaderCandidateFacet.from(mangaAll.ref))
+        visible.mappedPresented shouldBe 1
+        visible.mappedNotPresented shouldBe 0
+    }
+
     private fun readingRegistration(
         lifecycle: ProviderLifecycleStatus = ProviderLifecycleStatus.ENABLED,
         facet: String = "en",
