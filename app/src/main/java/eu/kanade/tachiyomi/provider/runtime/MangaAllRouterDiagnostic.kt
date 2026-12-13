@@ -76,6 +76,9 @@ internal fun decodeMangaAllRouterDiagnostic(
     if (providerId != "app.tsuzuki.mangaall" || !message.startsWith(PREFIX) || message.length > 1024) return null
     return runCatching {
         val row = Json.parseToJsonElement(message.removePrefix(PREFIX)) as? JsonObject ?: return null
+        if (row["outcome"] == JsonPrimitive("title_sample")) {
+            return decodeWebcomicsTitleSample(row, providerId, invocationId, sessionId, timestampMillis)
+        }
         require(row.keys.all { it in keys })
         fun text(key: String): String? {
             val value = row[key] ?: return null
@@ -247,6 +250,96 @@ internal fun decodeMangaAllRouterDiagnostic(
             },
         )
     }.getOrNull()
+}
+
+/** Separate opt-in diagnostic envelope; never a candidate or source authorization. */
+private fun decodeWebcomicsTitleSample(
+    row: JsonObject,
+    providerId: String,
+    invocationId: String,
+    sessionId: String,
+    timestampMillis: Long,
+): StructuredDiagnosticEvent? {
+    if (row["stage"] != JsonPrimitive("lookup") || row["source"] != JsonPrimitive("webcomics")) return null
+    val shared = setOf("stage", "source", "language", "outcome", "sampleKind", "samplePage")
+    fun text(key: String): String? {
+        val value = row[key] ?: return null
+        if (value == JsonNull) return null
+        require(value is JsonPrimitive && value.isString)
+        return value.content
+    }
+
+    fun number(key: String, range: LongRange): Long {
+        val value = row[key]
+        require(value is JsonPrimitive && !value.isString)
+        return requireNotNull(value.longOrNull).also { require(it in range) }
+    }
+
+    val language = text("language")?.takeIf { it in setOf("en", "pt", "es") } ?: return null
+    val kind = text("sampleKind") ?: return null
+    val page = number("samplePage", 1L..64L)
+    val attrs = mutableMapOf<String, DiagnosticAttributeValue>(
+        "provider_id" to DiagnosticAttributeValue.Text(providerId),
+        "mangaall_network_source" to DiagnosticAttributeValue.Code(DiagnosticMangaAllNetworkSource.WEBCOMICS),
+        "requested_language" to DiagnosticAttributeValue.Text(language),
+        "webcomics_sample_kind" to DiagnosticAttributeValue.Text(kind),
+        "webcomics_sample_page" to DiagnosticAttributeValue.Number(page),
+    )
+    fun copyText(key: String, attribute: String, max: Int = 160) {
+        text(key)?.let {
+            require(it.isNotBlank() && it.length <= max)
+            attrs[attribute] = DiagnosticAttributeValue.Text(it)
+        }
+    }
+
+    val outcome = when (kind) {
+        "query" -> {
+            require(row.keys.all { it in shared + setOf("queryTitle", "titleVariants", "variantCount") })
+            copyText("queryTitle", "webcomics_query_title")
+            copyText("titleVariants", "webcomics_title_variants", 384)
+            attrs["webcomics_variant_count"] = DiagnosticAttributeValue.Number(number("variantCount", 0L..6L))
+            DiagnosticOutcome.STARTED
+        }
+        "candidate" -> {
+            require(
+                row.keys.all {
+                    it in shared + setOf(
+                        "sampleRank", "searchTitle", "detailTitle", "searchTitleFields",
+                        "detailTitleFields", "sampleDetailOutcome", "titleMatchReason",
+                    )
+                },
+            )
+            attrs["candidate_index"] = DiagnosticAttributeValue.Number(number("sampleRank", 1L..20L))
+            copyText("searchTitle", "webcomics_search_title")
+            copyText("detailTitle", "webcomics_detail_title")
+            copyText("searchTitleFields", "webcomics_search_title_fields")
+            copyText("detailTitleFields", "webcomics_detail_title_fields")
+            val detail = text("sampleDetailOutcome") ?: return null
+            require(detail in setOf("NOT_QUERIED", "VERIFIED_WITH_ALIASES", "VERIFIED_NO_ALIASES", "DETAIL_FAILED"))
+            attrs["webcomics_sample_detail_outcome"] = DiagnosticAttributeValue.Text(detail)
+            val reason = text("titleMatchReason") ?: return null
+            require(
+                reason in setOf(
+                    "matched", "rejectedPrefixUnqualified", "rejectedContainsNotPrefix",
+                    "rejectedTokenOverlapOnly", "rejectedNoUsableTitle", "rejectedNoTokenOverlap",
+                ),
+            )
+            attrs["webcomics_title_match_reason"] = DiagnosticAttributeValue.Text(reason)
+            if (reason == "matched") DiagnosticOutcome.ACCEPTED else DiagnosticOutcome.REJECTED
+        }
+        else -> return null
+    }
+    return StructuredDiagnosticEvent(
+        timestampMillis = timestampMillis,
+        severity = DiagnosticSeverity.DEBUG,
+        subsystem = DiagnosticSubsystem.CHAPTER,
+        name = DiagnosticEventName.MANGAALL_WEBCOMICS_TITLE_SAMPLE,
+        sessionId = sessionId,
+        operationId = mangaAllInvocationDiagnosticId(invocationId),
+        stage = DiagnosticStage.LOOKUP,
+        outcome = outcome,
+        attributes = attrs,
+    )
 }
 
 /** Same opaque operation ID for Host invocation markers and validated script telemetry. */
