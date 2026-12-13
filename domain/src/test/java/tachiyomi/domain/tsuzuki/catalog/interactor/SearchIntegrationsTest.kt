@@ -87,8 +87,19 @@ class SearchIntegrationsTest {
             override val integrationId = IntegrationId("kitsu")
             override suspend fun getDetails(externalId: String): Result<CatalogItem> {
                 detailCalls++
-                externalId shouldBe sparse.providerId
-                return Result.success(sparse.copy(authors = listOf("Fixture Author"), startDate = "2024"))
+                val title = if (externalId == sparse.providerId) {
+                    sparse.title
+                } else {
+                    "Cheolsu " + externalId.substringAfterLast('-')
+                }
+                return Result.success(
+                    sparse.copy(
+                        providerId = externalId,
+                        title = title,
+                        authors = listOf("Fixture Author"),
+                        startDate = "2024",
+                    ),
+                )
             }
         }
         val ratings = FakeRatingsProvider("mal", emptyMap())
