@@ -272,6 +272,16 @@ class ResolveProviderChapterReading(
         return counts
     }
 
+    // Legacy databases may contain a binding and a portfolio entry owned by
+    // different canonical works. A user choice cannot override work ownership.
+    private suspend fun foreignOwnedProducers(
+        bindings: List<ProviderReadingBinding>,
+        localAssociations: Map<ProviderBindingRef, ProviderWorkSourceAssociation>,
+    ): Set<String> = bindings.filter { binding ->
+        val association = localAssociations[binding.ref] ?: workSourceAssociationRepository.get(binding.ref)
+        association != null && association.canonicalTitleId != binding.canonicalTitleId
+    }.mapTo(hashSetOf()) { it.ref.evidenceProducerId() }
+
     private suspend fun evaluateOptions(
         canonicalChapterId: String,
         funnel: ReaderCandidateFunnel? = null,
@@ -299,9 +309,10 @@ class ResolveProviderChapterReading(
             .map { it.ref.evidenceProducerId() }
             .toSet()
         val allBindings = bindingRepository.getByTitle(chapter.canonicalTitleId)
+        val foreignOwned = foreignOwnedProducers(allBindings, associationsByRef)
         val bindings = allBindings.asSequence()
             .filter { it.availability == ProviderBindingAvailability.AVAILABLE }
-            .filter { it.ref.evidenceProducerId() !in conflictingWorkProducers }
+            .filter { it.ref.evidenceProducerId() !in conflictingWorkProducers && it.ref.evidenceProducerId() !in foreignOwned }
             .filter { binding ->
                 binding.verification == ProviderBindingVerification.USER_CONFIRMED ||
                     (binding.ref.evidenceProducerId() !in attestedVariantProducers &&
@@ -616,10 +627,11 @@ class ResolveProviderChapterReading(
             .filter { it.editionQualification == ProviderSourceEditionQualification.SOURCE_ATTESTED_VARIANT }
             .map { it.ref.evidenceProducerId() }
             .toSet()
+        val foreignOwned = foreignOwnedProducers(allBindings, associationsByRef)
         val eligibleProducers = buildSet {
             allBindings
                 .filter { it.availability == ProviderBindingAvailability.AVAILABLE }
-                .filter { it.ref.evidenceProducerId() !in conflictingWorkProducers }
+                .filter { it.ref.evidenceProducerId() !in conflictingWorkProducers && it.ref.evidenceProducerId() !in foreignOwned }
                 .filter { binding ->
                     binding.verification == ProviderBindingVerification.USER_CONFIRMED ||
                         (binding.ref.evidenceProducerId() !in attestedVariantProducers &&
