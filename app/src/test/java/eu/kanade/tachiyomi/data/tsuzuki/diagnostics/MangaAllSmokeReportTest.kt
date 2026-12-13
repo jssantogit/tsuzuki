@@ -192,40 +192,60 @@ class MangaAllSmokeReportTest {
             provider = "kitsu",
             providerId = "54378",
             title = "My Wife is a Demon Queen",
+            titles = mapOf(
+                "en_us" to "My Wife is a Demon Queen",
+                "zh_cn" to "我老婆是魔王大人",
+            ),
             format = CatalogItemFormat.MANHUA,
         )
         val exactDetails = searchItem.copy(
             authors = listOf("Rong Rong"),
             artists = listOf("DW"),
-            externalIds = mapOf("anilist" to "107966"),
+            externalIds = mapOf("anilist" to "107966", "mangaupdates" to "152873"),
+            publishers = listOf("Tencent Animation & Comics"),
         )
 
         val verified = smokeBibliographyDetailEvidence(searchItem, exactDetails)
         verified.outcome shouldBe "VERIFIED"
+        verified.verificationScope shouldBe "PROVIDER_AND_ITEM_ID"
         verified.providerItemId shouldBe "54378"
+        verified.sourceTitles shouldBe searchItem.titles
+        verified.identityConflict shouldBe false
         verified.authors shouldBe listOf("Rong Rong")
         verified.artists shouldBe listOf("DW")
-        verified.publishedIdentities shouldBe listOf("anilist:107966")
+        verified.publishedIdentities shouldBe listOf("anilist:107966", "mangaupdates:152873")
+        verified.publishers shouldBe listOf("Tencent Animation & Comics")
 
-        val mismatch = smokeBibliographyDetailEvidence(searchItem, exactDetails.copy(providerId = "54379"))
+        val mismatch = smokeBibliographyDetailEvidence(
+            searchItem,
+            exactDetails.copy(providerId = "54379", hasIdentityConflict = true),
+        )
         mismatch.outcome shouldBe "IDENTITY_MISMATCH"
         mismatch.provider shouldBe "kitsu"
         mismatch.providerItemId shouldBe "54379"
         mismatch.sourceTitle shouldBe "My Wife is a Demon Queen"
+        mismatch.sourceTitles shouldBe searchItem.titles
+        mismatch.verificationScope shouldBe "NONE"
+        mismatch.identityConflict shouldBe true
         mismatch.authors shouldBe emptyList()
         mismatch.publishedIdentities shouldBe emptyList()
+        mismatch.publishers shouldBe emptyList()
     }
 
     @Test
-    fun `schema three report serializes primary source identity and bibliography evidence`() {
+    fun `schema four report serializes primary source identity and bibliography evidence`() {
         val item = CatalogItem(
             provider = "kitsu",
             providerId = "54378",
             title = "My Wife is a Demon Queen",
+            titles = mapOf(
+                "en_us" to "My Wife is a Demon Queen",
+                "zh_cn" to "我老婆是魔王大人",
+            ),
             format = CatalogItemFormat.MANHUA,
             authors = listOf("Rong Rong"),
             artists = listOf("DW"),
-            externalIds = mapOf("anilist" to "107966"),
+            externalIds = mapOf("anilist" to "107966", "mangaupdates" to "152873"),
         )
         val selection = selectMangaAllSmokeCandidates(item.title, listOf(item))
         val detailEvidence = smokeBibliographyDetailEvidence(
@@ -240,7 +260,7 @@ class MangaAllSmokeReportTest {
             detailEvidence,
         )
         val report = MangaAllSmokeReport(
-            schemaVersion = 3,
+            schemaVersion = 4,
             runId = "00000000-0000-0000-0000-000000000003",
             startedAtMillis = 1L,
             works = listOf(
@@ -268,13 +288,16 @@ class MangaAllSmokeReportTest {
         )
 
         val encoded = Json.encodeToString(MangaAllSmokeReport.serializer(), report)
-        encoded.contains("\"schemaVersion\":3") shouldBe true
+        encoded.contains("\"schemaVersion\":4") shouldBe true
         encoded.contains("\"providerItemId\":\"54378\"") shouldBe true
         encoded.contains("\"sourceTitle\":\"My Wife is a Demon Queen\"") shouldBe true
         encoded.contains("\"authors\":[\"Rong Rong\"]") shouldBe true
         encoded.contains("\"artists\":[\"DW\"]") shouldBe true
-        encoded.contains("\"publishedIdentities\":[\"anilist:107966\"]") shouldBe true
+        encoded.contains("\"publishedIdentities\":[\"anilist:107966\",\"mangaupdates:152873\"]") shouldBe true
         encoded.contains("\"detailEvidence\"") shouldBe true
+        encoded.contains("\"verificationScope\":\"PROVIDER_AND_ITEM_ID\"") shouldBe true
+        encoded.contains("\"sourceTitles\"") shouldBe true
+        encoded.contains("\"identityConflict\":false") shouldBe true
         encoded.contains("\"outcome\":\"VERIFIED\"") shouldBe true
         encoded.contains("\"chapterDiagnostics\"") shouldBe true
         encoded.contains("\"eventCount\":1") shouldBe true
@@ -282,7 +305,29 @@ class MangaAllSmokeReportTest {
         encoded.contains("\"pageLanguageCoverage\"") shouldBe true
         encoded.contains("\"missing\":[\"es\"]") shouldBe true
 
-        Json.decodeFromString(MangaAllSmokeReport.serializer(), encoded).schemaVersion shouldBe 3
+        Json.decodeFromString(MangaAllSmokeReport.serializer(), encoded).schemaVersion shouldBe 4
+    }
+
+    @Test
+    fun \`schema three detail evidence remains readable with new evidence defaults\`() {
+        val legacy = """
+            {
+              "outcome": "VERIFIED",
+              "provider": "kitsu",
+              "providerItemId": "54378",
+              "sourceTitle": "My Wife is a Demon Queen",
+              "format": "MANHUA",
+              "authors": ["Rong Rong"],
+              "artists": ["DW"],
+              "publishedIdentities": ["anilist:107966"]
+            }
+        """.trimIndent()
+
+        val decoded = Json.decodeFromString(SmokeBibliographyDetailEvidence.serializer(), legacy)
+        decoded.verificationScope shouldBe "PROVIDER_AND_ITEM_ID"
+        decoded.sourceTitles shouldBe emptyMap()
+        decoded.identityConflict shouldBe false
+        decoded.publishers shouldBe emptyList()
     }
 
     @Test
