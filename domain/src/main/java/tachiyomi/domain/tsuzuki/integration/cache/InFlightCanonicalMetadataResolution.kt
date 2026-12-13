@@ -20,6 +20,7 @@ class InFlightCanonicalMetadataResolution private constructor(
     private data class Key(
         val canonicalTitleId: String,
         val configurationFingerprint: String,
+        val identityKey: List<Pair<String, String>>,
     )
 
     private val mutex = Mutex()
@@ -34,8 +35,15 @@ class InFlightCanonicalMetadataResolution private constructor(
         canonicalTitleId: String,
         configurationFingerprint: String,
         block: suspend () -> Result<ResolvedMetadata>,
+    ): Result<ResolvedMetadata> = execute(canonicalTitleId, configurationFingerprint, emptyList(), block)
+
+    suspend fun execute(
+        canonicalTitleId: String,
+        configurationFingerprint: String,
+        identityKey: List<Pair<String, String>>,
+        block: suspend () -> Result<ResolvedMetadata>,
     ): Result<ResolvedMetadata> {
-        val key = Key(canonicalTitleId, configurationFingerprint)
+        val key = Key(canonicalTitleId, configurationFingerprint, identityKey.toList())
         var owner = false
         val deferred = mutex.withLock {
             inFlight[key] ?: CompletableDeferred<Result<ResolvedMetadata>>().also {
