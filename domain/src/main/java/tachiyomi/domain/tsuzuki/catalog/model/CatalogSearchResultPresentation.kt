@@ -750,6 +750,29 @@ fun recoverVerifiedCatalogIdentity(
 }
 
 /**
+ * Keep the regular per-record reconciliation for all other candidates. A fully
+ * refreshed quarantined group can replace its original rows, but the result must
+ * still pass the global verified-identity merge alongside unrelated candidates.
+ */
+internal fun reconcileSearchIdentityGroupsAfterDetails(
+    items: List<CatalogItem>,
+    details: Map<Pair<String, String>, CatalogItem>,
+): List<CatalogItem> {
+    val reconciled = reconcileNativeCatalogDetailIdentities(items, details)
+    if (details.isEmpty() || items.none(CatalogItem::hasIdentityConflict)) return reconciled
+    val replacements = mutableMapOf<Int, CatalogItem>()
+    val consumed = mutableSetOf<Int>()
+    searchDuplicateCandidateGroups(items).forEach { indices ->
+        val recovered = recoverVerifiedCatalogIdentity(indices.map(items::get), details) ?: return@forEach
+        replacements[indices.first()] = recovered
+        consumed.addAll(indices.drop(1))
+    }
+    return reconciled.mapIndexedNotNull { index, item ->
+        if (index in consumed) null else replacements[index] ?: item
+    }
+}
+
+/**
  * Search must not turn a contradicted crosswalk into a shared alias, score or work.
  * Reject the specific source claim when its published target is present and its
  * known format or publication date contradicts that target. Other independently

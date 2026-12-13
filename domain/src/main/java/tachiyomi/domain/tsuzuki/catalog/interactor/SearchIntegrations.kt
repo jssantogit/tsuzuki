@@ -28,7 +28,7 @@ import tachiyomi.domain.tsuzuki.catalog.model.collapseCorroboratedSearchDuplicat
 import tachiyomi.domain.tsuzuki.catalog.model.mergeSearchCatalogItemsByVerifiedIdentity
 import tachiyomi.domain.tsuzuki.catalog.model.mergeVerifiedNativeRatingMetadata
 import tachiyomi.domain.tsuzuki.catalog.model.prioritizeCatalogSearchResults
-import tachiyomi.domain.tsuzuki.catalog.model.reconcileNativeCatalogDetailIdentities
+import tachiyomi.domain.tsuzuki.catalog.model.reconcileSearchIdentityGroupsAfterDetails
 import tachiyomi.domain.tsuzuki.catalog.model.searchDuplicateCandidateGroups
 import tachiyomi.domain.tsuzuki.catalog.model.withQuarantinedIdentity
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttribute
@@ -130,7 +130,7 @@ class SearchIntegrations(
         items: List<CatalogItem>,
         nativeDetails: Map<Pair<String, String>, CatalogItem>,
     ): List<CatalogItem> = refreshProjectedRatings(
-        mergeSearchCatalogItemsByVerifiedIdentity(reconcileNativeCatalogDetailIdentities(items, nativeDetails)),
+        mergeSearchCatalogItemsByVerifiedIdentity(reconcileSearchIdentityGroupsAfterDetails(items, nativeDetails)),
     )
 
     /**

@@ -137,6 +137,30 @@ class CatalogSearchIdentityReplayTest {
     }
 
     @Test
+    fun `search recovery preserves independent rows and still rejects incomplete native evidence`() {
+        val first = CatalogItem(
+            "mal",
+            "107931",
+            "Blue Period",
+            format = CatalogItemFormat.MANGA,
+            startDate = "2017-06-24",
+        )
+        val second = first.copy(provider = "shikimori", externalIds = mapOf("mal" to first.providerId))
+        val unrelated = first.copy(providerId = "other", title = "Unrelated work")
+        val rows = listOf(first.withQuarantinedIdentity(), unrelated, second.withQuarantinedIdentity())
+        val details = listOf(first, second).associateBy { it.provider to it.providerId }
+        val recovered = reconcileSearchIdentityGroupsAfterDetails(rows, details)
+        recovered.size shouldBe 2
+        recovered.first().externalIds shouldBe mapOf("mal" to "107931", "shikimori" to "107931")
+        recovered.last() shouldBe unrelated
+
+        val partial = reconcileSearchIdentityGroupsAfterDetails(rows, details - (second.provider to second.providerId))
+        partial.size shouldBe 3
+        partial.first().hasIdentityConflict shouldBe true
+        partial.last().hasIdentityConflict shouldBe true
+    }
+
+    @Test
     fun `fresh native details recover an entire quarantined identity only after exact replay`() {
         val mal = CatalogItem(
             "mal",
