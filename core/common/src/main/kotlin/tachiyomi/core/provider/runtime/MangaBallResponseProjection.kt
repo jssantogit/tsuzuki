@@ -24,6 +24,26 @@ internal object MangaBallResponseProjection {
             url.encodedPath == "/api/v1/chapter/chapter-listing-by-title-id" &&
             url.encodedQuery == null
 
+    fun operation(
+        providerId: String,
+        method: ProviderHttpMethod,
+        url: HttpUrl,
+    ): ProviderMangaBallHttpOperation? {
+        if (providerId != "app.tsuzuki.mangaall" ||
+            url.scheme != "https" || url.host != "mangaball.net" || url.port != 443
+        ) return null
+        if (applies(providerId, method, url)) return ProviderMangaBallHttpOperation.INVENTORY
+        if (method != ProviderHttpMethod.GET) return null
+        return when {
+            url.encodedPath == "/api/v1/title/search-advanced" -> ProviderMangaBallHttpOperation.SEARCH
+            detailPath.matches(url.encodedPath) -> ProviderMangaBallHttpOperation.DETAIL
+            url.encodedPath == "/api/v1/chapter-detail" -> ProviderMangaBallHttpOperation.READER_ACCESS
+            else -> null
+        }
+    }
+
+    private val detailPath = Regex("/api/v1/title/detail/[A-Za-z0-9_-]{1,128}")
+
     fun project(body: String, maxChars: Int): String {
         if (body.length > MAX_UPSTREAM_CHARS) responseLimit()
         if (body.length <= maxChars && fitsEnvelope(body)) return body
