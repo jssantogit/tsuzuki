@@ -62,11 +62,14 @@ class SelectMangaAllSourceTest {
     }
 
     @Test
-    fun `code14 structural preferences retain distinct Portuguese facets without granting Reader authority`() = runBlocking {
+    fun `code14 preferences retain distinct Portuguese facets without Reader authority`() = runBlocking {
         val kagane = ProviderBindingRef(mangaAll, "pt-br", "kagane:series")
         val webcomics = ProviderBindingRef(mangaAll, "pt", "webcomics:" + "a".repeat(24))
         val selections = MemorySelections()
-        val picker = SelectMangaAllSource(fakeAssociations(listOf(associated(kagane), associated(webcomics))), selections)
+        val picker = SelectMangaAllSource(
+            fakeAssociations(listOf(associated(kagane), associated(webcomics))),
+            selections,
+        )
         picker.select(title, kagane, 50) shouldBe MangaAllSourceSelectionResult.SELECTED
         picker.select(title, webcomics, 51) shouldBe MangaAllSourceSelectionResult.SELECTED
         selections.get(title, "pt-br")?.ref shouldBe kagane
