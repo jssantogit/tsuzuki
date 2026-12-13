@@ -215,6 +215,41 @@ class CatalogSearchIdentityReplayTest {
     }
 
     @Test
+    fun `verified native details fill missing bibliography before exact consolidation`() {
+        val mal = CatalogItem(
+            "mal",
+            "42",
+            "Fixture work",
+            format = CatalogItemFormat.MANHWA,
+            startDate = "2018-09-19",
+            chapterCount = 124,
+            authors = listOf("Creator"),
+        )
+        val kitsu = mal.copy(
+            provider = "kitsu",
+            providerId = "99",
+            startDate = "2018-09-18",
+            chapterCount = null,
+            authors = emptyList(),
+        )
+        val detail = kitsu.copy(
+            chapterCount = 124,
+            authors = listOf("Creator"),
+            externalIds = mapOf("mal" to "42"),
+        )
+        val key = kitsu.provider to kitsu.providerId
+        val reconciled = reconcileNativeCatalogDetailIdentities(listOf(mal, kitsu), mapOf(key to detail))
+        reconciled.last().chapterCount shouldBe 124
+        reconciled.last().authors shouldBe listOf("Creator")
+        mergeSearchCatalogItemsByVerifiedIdentity(reconciled).single().externalIds["kitsu"] shouldBe "99"
+
+        val credited = kitsu.copy(authors = listOf("Another creator"))
+        val mismatch = reconcileNativeCatalogDetailIdentities(listOf(credited), mapOf(key to detail)).single()
+        mismatch.hasIdentityConflict shouldBe true
+        mismatch.externalIds shouldBe mapOf("kitsu" to "99")
+    }
+
+    @Test
     fun `quarantine recovery retains separately verified editions without selecting one for reading`() {
         val principal = CatalogItem(
             "mal",

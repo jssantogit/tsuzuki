@@ -790,7 +790,8 @@ internal fun reconcileNativeCatalogDetailIdentities(
     val published = detail.externalIds.filter { (provider, id) ->
         provider.isNotBlank() && id.isNotBlank()
     }
-    item.copy(externalIds = item.externalIds + published)
+    if (!acceptsNativeSearchEvidence(item, detail, emptyList())) return@map item.withQuarantinedIdentity()
+    item.withVerifiedNativeBibliography(detail).copy(externalIds = item.externalIds + published)
 }
 
 /**
@@ -833,16 +834,22 @@ private fun refreshQuarantinedNativeRecord(
         item
     }
     if (!acceptsNativeSearchEvidence(baseline, detail, emptyList())) return null
-    return baseline.copy(
-        externalIds = baseline.externalIds + detail.externalIds,
-        authors = baseline.authors.ifEmpty { detail.authors },
-        artists = baseline.artists.ifEmpty { detail.artists },
-        startDate = baseline.startDate?.takeIf { it.length > 4 } ?: detail.startDate ?: baseline.startDate,
-        chapterCount = baseline.chapterCount ?: detail.chapterCount?.takeIf { it > 0 },
-        volumeCount = baseline.volumeCount ?: detail.volumeCount?.takeIf { it > 0 },
-        titles = detail.titles + baseline.titles,
-    )
+    val published = detail.externalIds.filter { (provider, id) ->
+        provider.isNotBlank() && id.isNotBlank()
+    }
+    return baseline.withVerifiedNativeBibliography(detail).copy(externalIds = baseline.externalIds + published)
 }
+
+/** Fill only missing facts from an already validated native response. */
+private fun CatalogItem.withVerifiedNativeBibliography(detail: CatalogItem): CatalogItem = copy(
+    authors = authors.ifEmpty { detail.authors.filter(String::isNotBlank) },
+    artists = artists.ifEmpty { detail.artists.filter(String::isNotBlank) },
+    startDate = startDate?.takeIf { it.length > 4 } ?: detail.startDate ?: startDate,
+    chapterCount = chapterCount?.takeIf { it > 0 } ?: detail.chapterCount?.takeIf { it > 0 },
+    volumeCount = volumeCount?.takeIf { it > 0 } ?: detail.volumeCount?.takeIf { it > 0 },
+    format = if (format == CatalogItemFormat.UNKNOWN) detail.format else format,
+    titles = detail.titles.filter { (key, value) -> key.isNotBlank() && value.isNotBlank() } + titles,
+)
 
 /**
  * Recover disjoint, explicitly mapped native components inside a heterogeneous
