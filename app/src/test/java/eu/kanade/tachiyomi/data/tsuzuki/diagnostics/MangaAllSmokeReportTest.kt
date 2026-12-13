@@ -204,6 +204,48 @@ class MangaAllSmokeReportTest {
     }
 
     @Test
+    fun `principal edition selection requires complete identities and explicit supplements rather than extent alone`() {
+        val main = CatalogItem(
+            "mal",
+            "87844",
+            "The Fable",
+            format = CatalogItemFormat.MANGA,
+            startDate = "2014-11-01",
+            chapterCount = 240,
+            volumeCount = 22,
+            authors = listOf("Katsuhisa Minami"),
+        )
+        val extras = main.copy(
+            providerId = "161696",
+            startDate = "2018-03-06",
+            chapterCount = 16,
+            volumeCount = 1,
+            titles = mapOf("alias" to "The Fable Omakes"),
+        )
+        val peer = main.copy(provider = "mangaupdates", providerId = "67109595079", startDate = "2014",
+            chapterCount = null, volumeCount = null, authors = listOf("MINAMI Katsuhisa"))
+        val rows = listOf(main, extras, peer)
+        selectSmokePrincipalEdition("The Fable", rows, rows) shouldBe main
+        selectSmokePrincipalEdition("The Fable", rows.reversed(), rows.reversed()) shouldBe main
+        selectSmokePrincipalEdition("The Fable Extras", rows, rows) shouldBe null
+        selectSmokePrincipalEdition("The Fable", rows, listOf(main, extras)) shouldBe null
+        listOf(
+            extras.copy(titles = emptyMap()),
+            extras.copy(chapterCount = 240, volumeCount = 22),
+            extras.copy(authors = listOf("Another author")),
+            extras.copy(hasIdentityConflict = true),
+            extras.copy(externalIds = mapOf("mal" to main.providerId)),
+        ).forEach { rival ->
+            val candidates = listOf(main, rival)
+            selectSmokePrincipalEdition("The Fable", candidates, candidates) shouldBe null
+        }
+        val unresolved = main.copy(provider = "kitsu", providerId = "unknown", authors = emptyList(),
+            startDate = null, chapterCount = null, volumeCount = null)
+        val ambiguous = rows + unresolved
+        selectSmokePrincipalEdition("The Fable", ambiguous, ambiguous) shouldBe null
+    }
+
+    @Test
     fun `fully verified identity selection is independent of the presentation representative`() {
         val mal = CatalogItem("mal", "42", "English title", format = CatalogItemFormat.MANGA)
         val peer = mal.copy(provider = "kitsu", providerId = "99", title = "Native spelling")

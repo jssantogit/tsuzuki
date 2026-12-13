@@ -228,6 +228,64 @@ private val SEARCH_TITLE_STOP_WORDS = setOf(
 
 private val EXTRA_EDITION_MARKERS = setOf("bonus", "extra", "extras", "omake", "omakes")
 
+/**
+ * Select a principal work only when every alternative is an explicitly named
+ * supplement of the requested work, not merely shorter or less popular.
+ * Inputs must already be independently reconciled, clean identities.
+ * Corroborated display grouping can identify duplicate native presentations,
+ * but must never transfer their IDs to the selected work.
+ */
+fun selectExplicitPrincipalEdition(query: String, candidates: List<CatalogItem>): CatalogItem? {
+    val base = searchTitleKey(query)
+    if (base.isBlank() || base.split(' ').last() in EXTRA_EDITION_MARKERS) return null
+    if (candidates.size < 2 || candidates.any(CatalogItem::hasIdentityConflict)) return null
+    if (candidates.any { it.format == CatalogItemFormat.UNKNOWN }) return null
+    if (candidates.indices.any { index ->
+            candidates.drop(index + 1).any { it.identityKeys().intersect(candidates[index].identityKeys()).isNotEmpty() }
+        }
+    ) {
+        return null
+    }
+
+    fun isSupplement(item: CatalogItem): Boolean =
+        item.searchNameKeys().any { name -> EXTRA_EDITION_MARKERS.any { name == "$base $it" } }
+
+    val projection = collapseCorroboratedSearchDuplicatesWithGroups(candidates)
+    // No projection is allowed to hide a supplement inside a principal group.
+    if (projection.groups.any { group ->
+            group.suppressed.any { isSupplement(it) != isSupplement(group.representative) }
+        }
+    ) {
+        return null
+    }
+    val representative = projection.items.filterNot(::isSupplement).singleOrNull() ?: return null
+    val mainGroup = listOf(representative) + projection.groups.singleOrNull {
+        it.representative == representative
+    }?.suppressed.orEmpty()
+    val main = mainGroup.firstOrNull { it.provider == "mal" && base in it.searchNameKeys() &&
+        (it.chapterCount?.let { count -> count > 0 } == true || it.volumeCount?.let { count -> count > 0 } == true)
+    } ?: representative
+    if (base !in main.searchNameKeys()) return null
+    val supplements = candidates.filter(::isSupplement)
+    if (supplements.isEmpty()) return null
+    val mainCreators = main.searchCreators()
+    if (mainCreators.isEmpty()) return null
+    if (supplements.any { extra ->
+            val extents = listOf(main.chapterCount to extra.chapterCount, main.volumeCount to extra.volumeCount)
+                .filter { (original, supplement) ->
+                    original != null && supplement != null && original > 0 && supplement > 0
+                }
+            extra.format != main.format || mainCreators.intersect(extra.searchCreators()).isEmpty() ||
+                !hasDistinctPrimaryEdition(main, extra) ||
+                extents.none { (original, supplement) -> original!! > supplement!! } ||
+                extents.any { (original, supplement) -> original!! < supplement!! }
+        }
+    ) {
+        return null
+    }
+    return main
+}
+
 private val DISTINCTIVE_SEARCH_SUFFIX_MARKERS = setOf(
     "0", "1", "2", "3", "4", "5", "another", "arc", "before", "black", "blue", "chapter", "code",
     "bonus", "diary", "episode", "extra", "extras", "film", "gaiden", "gold", "ii", "iii", "iv", "movie",

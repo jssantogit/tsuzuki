@@ -6,6 +6,7 @@ import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogPresentationProjection
 import tachiyomi.domain.tsuzuki.catalog.model.isPotentialCatalogAliasPeer
 import tachiyomi.domain.tsuzuki.catalog.model.preferredDisplayTitle
+import tachiyomi.domain.tsuzuki.catalog.model.selectExplicitPrincipalEdition
 import java.text.Normalizer
 import java.util.Locale
 
@@ -179,6 +180,39 @@ internal fun selectFullyVerifiedSmokeDetailIdentity(
     if (eligible.any { item -> identities[item.provider] != item.providerId }) return null
     if (eligible.any { item -> item.externalIds.any { (provider, id) -> identities[provider] != id } }) return null
     return merged
+}
+
+/**
+ * Require complete identity coverage before considering a principal edition.
+ * A quarantine may be recovered by the native reconciliation, but a clean
+ * original claim must not disappear in order to make a rival selectable.
+ */
+internal fun selectSmokePrincipalEdition(
+    query: String,
+    eligible: List<CatalogItem>,
+    consolidated: List<CatalogItem>,
+): CatalogItem? {
+    if (eligible.size < 2 || consolidated.size < 2 || consolidated.any(CatalogItem::hasIdentityConflict)) return null
+    if (eligible.any { original ->
+            val owners = consolidated.filter { row ->
+                (row.externalIds + (row.provider to row.providerId))[original.provider] == original.providerId
+            }
+            val owner = owners.singleOrNull() ?: return@any true
+            val claims = owner.externalIds + (owner.provider to owner.providerId)
+            owner.format != original.format ||
+                (!original.hasIdentityConflict && original.externalIds.any { (provider, id) -> claims[provider] != id })
+        }
+    ) {
+        return null
+    }
+    // Every reconciled row must originate from the supplied candidate set.
+    if (consolidated.any { row ->
+            eligible.none { it.provider == row.provider && it.providerId == row.providerId }
+        }
+    ) {
+        return null
+    }
+    return selectExplicitPrincipalEdition(query, consolidated)
 }
 
 internal fun smokeMatchBasis(query: String, item: CatalogItem): String {

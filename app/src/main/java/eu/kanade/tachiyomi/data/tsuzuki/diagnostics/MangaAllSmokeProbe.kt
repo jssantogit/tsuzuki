@@ -174,6 +174,7 @@ class MangaAllSmokeProbe(
             var selected = eligible.singleOrNull()?.takeUnless(CatalogItem::hasIdentityConflict)
             var corroborated = false
             var verifiedDetailMerge = false
+            var explicitPrincipalEdition = false
             if (selected == null) {
                 if (eligible.size > 1 || eligible.any(CatalogItem::hasIdentityConflict)) {
                     val detailStart = TimeSource.Monotonic.markNow()
@@ -252,6 +253,10 @@ class MangaAllSmokeProbe(
                                 verifiedDetailMerge = true
                                 corroborated = true
                             } else {
+                                selected = selectSmokePrincipalEdition(query, eligible, consolidated)
+                                explicitPrincipalEdition = selected != null
+                            }
+                            if (selected == null) {
                                 val projection = searchIntegrations.projectSearchResultsWithGroups(
                                     detailCandidates,
                                     SearchDuplicateEvidence(details = nativeDetails),
@@ -329,6 +334,7 @@ class MangaAllSmokeProbe(
                     "reader_eligible_rows" to eligible.size,
                     "corroborated_candidate_rows" to if (corroborated) eligible.size else 0,
                     "verified_detail_merge_rows" to if (verifiedDetailMerge) eligible.size else 0,
+                    "explicit_principal_edition" to if (explicitPrincipalEdition) 1 else 0,
                     "primary_format_rows" to selection.primary.size,
                     "fallback_format_rows" to selection.fallback.size,
                     "direct_title_rows" to selection.directTitleMatches.size,
@@ -337,6 +343,8 @@ class MangaAllSmokeProbe(
                     "format_excluded_rows" to exact.size - selection.primary.size - selection.fallback.size,
                 ),
                 when {
+                    explicitPrincipalEdition ->
+                        "Selected the principal work after complete native reconciliation; explicit supplements remain separate"
                     verifiedDetailMerge ->
                         "Consolidated the corroborated group through explicit native detail mappings"
                     corroborated ->
