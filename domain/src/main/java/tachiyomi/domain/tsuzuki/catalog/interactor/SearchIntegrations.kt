@@ -195,23 +195,28 @@ class SearchIntegrations(
                     )
             }
             // A lone sparse result has no duplicate group to trigger native detail
-            // acquisition. Without creators or a publication year, rating-only matching
-            // cannot safely corroborate it; acquire bounded native details when ratings
-            // are active so the later rating pass can use the newly verified facts.
+            // acquisition. Rating-only matching needs a creator or a publication year;
+            // fetch at most two rows missing either fact so details can safely improve
+            // the later rating pass without turning Search into an unbounded detail crawl.
             val ratingProviderIds = registry.ratingsProviders().map { it.integrationId.value }.toSet()
             val ratingCandidates = if (ratingProviderIds.isEmpty()) {
                 emptyList()
             } else {
                 items.filter { item ->
+                    val hasCreator = (item.authors + item.artists).any(String::isNotBlank)
+                    val hasYear = item.startDate?.take(4)?.toIntOrNull()?.let { it in 1800..2200 } == true
                     item.provider in providers &&
                         !item.hasIdentityConflict &&
                         item.title.isNotBlank() &&
-                        (item.authors + item.artists).none(String::isNotBlank) &&
-                        item.startDate.isNullOrBlank() &&
+                        (!hasCreator || !hasYear) &&
                         ratingProviderIds.any { providerId ->
                             providerId != item.provider && item.externalIds[providerId].isNullOrBlank()
                         }
-                }
+                }.sortedByDescending { item ->
+                    val missingCreator = (item.authors + item.artists).none(String::isNotBlank)
+                    val missingYear = item.startDate?.take(4)?.toIntOrNull()?.let { it in 1800..2200 } != true
+                    (if (missingCreator) 1 else 0) + (if (missingYear) 1 else 0)
+                }.take(2)
             }
             val candidates = (mappingCandidates + sparseCandidates + ratingCandidates)
                 .distinctBy { it.provider to it.providerId }.take(8)

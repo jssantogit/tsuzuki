@@ -102,6 +102,13 @@ class SearchIntegrationsTest {
         evidence.details.keys shouldBe setOf(sparse.provider to sparse.providerId)
 
         detailCalls = 0
+        val sparseRows = (1..5).map { index ->
+            sparse.copy(providerId = "fixture-k-$index", title = "Cheolsu $index", startDate = "2024")
+        }
+        search.fetchSearchDuplicateEvidence(sparseRows)
+        detailCalls shouldBe 2
+
+        detailCalls = 0
         val withoutRatings = SearchIntegrations(registry(metadataProviders = listOf(metadata)))
         withoutRatings.fetchSearchDuplicateEvidence(listOf(sparse))
         detailCalls shouldBe 0
