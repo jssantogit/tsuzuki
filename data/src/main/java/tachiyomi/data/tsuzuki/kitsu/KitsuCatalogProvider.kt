@@ -263,6 +263,10 @@ class KitsuCatalogProvider(
             .filter { it.type == "mappings" }
             .map { it.id }
             .toSet()
+        // A referenced resource omitted from the compound response could
+        // contain a conflicting mapping. Keep the native item, not the bridge.
+        val includedMappings = included.filter { it.type == "mappings" }.groupBy { it.id }
+        if (linked.any { includedMappings[it]?.distinct()?.size != 1 }) return emptyMap()
         val identities = included.mapNotNull { mapping ->
             if (mapping.type != "mappings") return@mapNotNull null
             val provider = mapping.attributes.externalSite.toCatalogProviderKey() ?: return@mapNotNull null
@@ -290,8 +294,8 @@ class KitsuCatalogProvider(
                     if (normalized.any { it == null }) return@mapNotNull null
                     normalized.filterNotNull().distinct().singleOrNull()?.let { provider to it }
                 } else {
-                    rawIds.filter { it.matches(Regex("[1-9][0-9]*")) }
-                        .distinct().singleOrNull()?.let { provider to it }
+                    if (rawIds.any { !it.matches(Regex("[1-9][0-9]*")) }) return@mapNotNull null
+                    rawIds.distinct().singleOrNull()?.let { provider to it }
                 }
             }
             .toMap()
