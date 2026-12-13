@@ -11,6 +11,7 @@ import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticEventName
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticMangaAllNetworkSource
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticOutcome
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticProviderPageFailureStage
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticRouterHttpOperation
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticSeverity
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticStage
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticSubsystem
@@ -63,6 +64,7 @@ private val keys = setOf(
     "code",
     "httpStatus",
     "pageFailureStage",
+    "sourceHttpOperation",
 )
 
 /** Untrusted script telemetry: reject unknown keys/values and export only bounded, closed counters. */
@@ -174,6 +176,16 @@ internal fun decodeMangaAllRouterDiagnostic(
             require(it in setOf("CHALLENGE_BLOCKED", "HTTP_ERROR", "INVALID_RESPONSE", "UNCLASSIFIED_ERROR"))
         }
         val status = number("httpStatus", 599)?.also { require(it >= 100) }
+        val httpOperation = text("sourceHttpOperation")?.let {
+            require(outcome == DiagnosticOutcome.FAILED && status != null)
+            val allowed = when (source) {
+                "kagane" -> setOf("SEARCH", "DETAIL", "INVENTORY", "INTEGRITY", "READER_ACCESS")
+                "onisaga" -> setOf("SEARCH", "DETAIL", "INVENTORY", "CHAPTER_SELECTION", "READER_ACCESS")
+                else -> emptySet()
+            }
+            require(it in allowed)
+            DiagnosticRouterHttpOperation.valueOf(it)
+        }
         val skippedReason = when (kind) {
             "not_reading_ready" -> {
                 require(stage == DiagnosticStage.LOOKUP && source in setOf("kagane", "comick", "comikey"))
@@ -247,6 +259,7 @@ internal fun decodeMangaAllRouterDiagnostic(
                 (skippedReason ?: code)?.let { put("provider_error_code", DiagnosticAttributeValue.Text(it)) }
                 status?.let { put("http_status", DiagnosticAttributeValue.Number(it)) }
                 pageFailure?.let { put("provider_page_failure_stage", DiagnosticAttributeValue.Code(it)) }
+                httpOperation?.let { put("router_http_operation", DiagnosticAttributeValue.Code(it)) }
             },
         )
     }.getOrNull()
