@@ -455,7 +455,6 @@ class DefaultIntegrationRegistryTest {
             "kitsu",
             "mal",
             "mangaupdates",
-            "mangadex",
             "bangumi",
             "shikimori",
             "hikka",
@@ -463,6 +462,10 @@ class DefaultIntegrationRegistryTest {
             "kavita",
             "suwayomi",
         )
+        // MangaDex is an integration-only inventory adapter, not an executable built-in Provider.
+        integrations.manifests().single { it.integrationId.value == "mangadex" }
+            .capabilities.keys shouldBe setOf(IntegrationCapability.CHAPTER_INVENTORY)
+        registrations.none { it.descriptor.id.value == "mangadex" } shouldBe true
         registrations.forEach { registration ->
             registration.descriptor.origin shouldBe ProviderOrigin.Builtin
             registration.descriptor.runtime shouldBe ProviderRuntimeKind.BUILTIN
