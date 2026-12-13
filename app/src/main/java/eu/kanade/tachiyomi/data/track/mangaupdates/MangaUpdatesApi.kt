@@ -498,10 +498,15 @@ class MangaUpdatesApi(
                 val response = client.newCall(GET(url))
                     .await()
 
-                if (response.code == 404) {
-                    null
-                } else {
-                    response.parseAs<MURecord>()
+                response.use {
+                    if (it.code == 404) {
+                        null
+                    } else {
+                        check(it.isSuccessful) { "MangaUpdates details HTTP ${it.code}" }
+                        it.parseAs<MURecord>().also { record ->
+                            check(record.seriesId == id) { "MangaUpdates returned a different series ID" }
+                        }
+                    }
                 }
             }
         }
