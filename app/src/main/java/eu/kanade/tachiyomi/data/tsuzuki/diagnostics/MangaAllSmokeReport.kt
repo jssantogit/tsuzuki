@@ -524,6 +524,7 @@ data class SmokeWorkReport(
     val activeStage: String? = null,
     val assessment: SmokeWorkAssessment? = null,
     val workInventory: SmokeWorkInventory? = null,
+    val searchPresentationRowPresent: Boolean? = null,
 ) {
     val passed: Boolean
         get() = finished && stages.isNotEmpty() && stages.all { it.outcome == SmokeOutcome.PASSED }
