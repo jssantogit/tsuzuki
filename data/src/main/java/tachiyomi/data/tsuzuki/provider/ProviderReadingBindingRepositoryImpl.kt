@@ -10,6 +10,7 @@ import dev.zacsweers.metro.SingleIn
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import tachiyomi.data.Database
+import tachiyomi.domain.tsuzuki.model.ExternalIdentity
 import tachiyomi.domain.tsuzuki.provider.ProviderId
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderBindingAvailability
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderBindingRef
@@ -29,23 +30,46 @@ class ProviderReadingBindingRepositoryImpl(
         canonicalTitleId: String,
         providerId: ProviderId,
         facetId: String?,
-    ): ProviderReadingBinding? =
-        database.tsuzuki_provider_bindingsQueries
+    ): ProviderReadingBinding? {
+        val binding = database.tsuzuki_provider_bindingsQueries
             .getTsuzukiProviderBinding(
                 canonicalTitleId = canonicalTitleId,
                 providerId = providerId.value,
                 facetId = facetId.orEmpty(),
                 mapper = ::mapBinding,
             )
-            .awaitAsOneOrNull()
+            .awaitAsOneOrNull() ?: return null
+        return if (binding.isAutomaticMangaAll()) {
+            binding.withCurrentAnchor(latestBibliographicAnchor(canonicalTitleId))
+        } else {
+            binding
+        }
+    }
 
-    override suspend fun getByTitle(canonicalTitleId: String): List<ProviderReadingBinding> =
-        database.tsuzuki_provider_bindingsQueries
+    override suspend fun getByTitle(canonicalTitleId: String): List<ProviderReadingBinding> {
+        val bindings = database.tsuzuki_provider_bindingsQueries
             .getTsuzukiProviderBindingsByTitle(
                 canonicalTitleId = canonicalTitleId,
                 mapper = ::mapBinding,
             )
             .awaitAsList()
+        if (bindings.none { it.isAutomaticMangaAll() }) return bindings
+        val latest = latestBibliographicAnchor(canonicalTitleId)
+        return bindings.map { it.withCurrentAnchor(latest) }
+    }
+
+    private fun ProviderReadingBinding.isAutomaticMangaAll(): Boolean =
+        ref.providerId.value == "app.tsuzuki.mangaall" && verification == ProviderBindingVerification.EXACT
+
+    private fun ProviderReadingBinding.withCurrentAnchor(latest: Long?): ProviderReadingBinding =
+        if (isAutomaticMangaAll()) copy(newerBibliographicAnchorAt = latest?.takeIf { it > updatedAt }) else this
+
+    private suspend fun latestBibliographicAnchor(canonicalTitleId: String): Long? =
+        database.tsuzuki_external_identitiesQueries
+            .getTsuzukiExternalIdentitiesByTitle(canonicalTitleId, ::ExternalIdentity)
+            .awaitAsList()
+            .filter { it.verified && !it.provider.startsWith("app.tsuzuki.mangaall") }
+            .maxOfOrNull(ExternalIdentity::createdAt)
 
     override fun observeChanges(canonicalTitleId: String): Flow<Unit> =
         database.tsuzuki_provider_bindingsQueries
