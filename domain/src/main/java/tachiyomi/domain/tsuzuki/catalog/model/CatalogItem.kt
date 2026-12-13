@@ -145,14 +145,13 @@ internal fun mergeCatalogItemsByVerifiedIdentity(
 
 private fun groupHasPublicationConflict(group: List<CatalogItem>): Boolean {
     val formats = group.map(CatalogItem::format).filter { it != CatalogItemFormat.UNKNOWN }.distinct()
-    val years = group.mapNotNull { item ->
-        item.startDate?.take(4)?.toIntOrNull()?.takeIf { it in 1800..2200 }
-    }.distinct()
-    val fullDates = group.mapNotNull { it.startDate?.takeIf(DISCOVER_FULL_DATE::matches) }.distinct()
-    val distinctEditions = group.indices.any { left ->
-        (left + 1 until group.size).any { right -> hasDistinctPrimaryEdition(group[left], group[right]) }
+    val conflictingPairs = group.indices.any { left ->
+        (left + 1 until group.size).any { right ->
+            conflictsSearchPublicationDate(group[left], group[right]) ||
+                hasDistinctPrimaryEdition(group[left], group[right])
+        }
     }
-    return formats.size > 1 || years.size > 1 || fullDates.size > 1 || distinctEditions
+    return formats.size > 1 || conflictingPairs
 }
 
 internal fun CatalogItem.withQuarantinedIdentity(): CatalogItem {
