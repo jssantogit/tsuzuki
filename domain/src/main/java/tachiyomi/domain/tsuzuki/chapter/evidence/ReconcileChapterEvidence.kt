@@ -23,6 +23,7 @@ import tachiyomi.domain.tsuzuki.provider.reading.MangaAllNativeChapterCoverage
 import tachiyomi.domain.tsuzuki.provider.reading.MangaAllReadingIdentity
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderProvisionalCursorCheckpoint
 import tachiyomi.domain.tsuzuki.provider.reading.evidenceProducerId
+import tachiyomi.domain.tsuzuki.provider.reading.requireProviderCollectionIdentityCurrent
 import java.util.UUID
 import kotlin.time.Clock
 
@@ -174,6 +175,7 @@ class ReconcileChapterEvidence internal constructor(
 
         return mutationGate.withLock {
             evidenceRepository.withTransaction {
+                requireProviderCollectionIdentityCurrent(canonicalTitleId)
                 val watermark = evidenceRepository.providerInventoryWatermarks(canonicalTitleId)[producerId]
                 if (watermark != null && watermark >= snapshotObservedAt) return@withTransaction null
                 val restored = if (checkpoint == null) {
@@ -233,6 +235,7 @@ class ReconcileChapterEvidence internal constructor(
                     evidenceRepository.upsertResolvedBatch(detached)
                 }
                 evidenceRepository.markProviderInventoryComplete(canonicalTitleId, producerId, snapshotObservedAt)
+                requireProviderCollectionIdentityCurrent(canonicalTitleId)
                 ProviderInventoryReconciliation(restored + evidence, writes, detached)
             }
         }
@@ -273,7 +276,10 @@ class ReconcileChapterEvidence internal constructor(
         }
         return mutationGate.withLock {
             evidenceRepository.withTransaction {
-                project(reconcileUncontended(canonicalTitleId, evidence))
+                requireProviderCollectionIdentityCurrent(canonicalTitleId)
+                val projected = project(reconcileUncontended(canonicalTitleId, evidence))
+                requireProviderCollectionIdentityCurrent(canonicalTitleId)
+                projected
             }
         }
     }
