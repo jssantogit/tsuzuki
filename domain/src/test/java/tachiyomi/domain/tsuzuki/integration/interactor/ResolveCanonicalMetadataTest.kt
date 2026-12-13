@@ -555,7 +555,9 @@ class ResolveCanonicalMetadataTest {
                 externalIds = mapOf("mal" to "wrong"),
             ),
             CatalogItem(
-                "kitsu", "k1", "Foreign title",
+                "kitsu",
+                "k1",
+                "Foreign title",
                 authors = listOf("Foreign writer"),
                 hasIdentityConflict = true,
             ),
