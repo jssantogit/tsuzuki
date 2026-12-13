@@ -169,11 +169,10 @@ class ResolveCanonicalMetadata private constructor(
         val repository = snapshotRepository ?: return emptyMap()
         registry.awaitReady()
         val configurationFingerprint = registry.configurationFingerprint()
-        return repository.getMany(canonicalTitleIds.distinct())
-            .values
-            .asSequence()
-            .filter { snapshot -> snapshot.configurationFingerprint == configurationFingerprint }
-            .associate { snapshot -> snapshot.canonicalTitleId to snapshot.metadata }
+        val ids = canonicalTitleIds.distinct()
+        val snapshots = repository.getMany(ids)
+        val identities = canonicalTitleRepository.getExternalIdentitiesByTitles(ids)
+        return matchingSnapshots(snapshots, identities, configurationFingerprint)
     }
 
     /** Null explicitly invalidates ratings after snapshot removal or configuration revocation. */
@@ -186,13 +185,19 @@ class ResolveCanonicalMetadata private constructor(
                 repository.observeMany(listOf(canonicalTitleId)),
                 registry.observeChanges().onStart { emit(Unit) },
                 cache.corroboratedRatingChanges,
-            ) { snapshots, _, _ ->
+                canonicalTitleRepository.observeExternalIdentitiesByTitles(listOf(canonicalTitleId)),
+            ) { snapshots, _, _, identities ->
                 val fingerprint = registry.configurationFingerprint()
-                val metadata = snapshots[canonicalTitleId]
-                    ?.takeIf { it.configurationFingerprint == fingerprint }
-                    ?.metadata ?: return@combine null
+                val metadata = matchingSnapshots(snapshots, identities, fingerprint)[canonicalTitleId]
+                    ?: return@combine null
                 val transferred = overlayTransferredRatings(canonicalTitleId, metadata, fingerprint)
-                if (registry.configurationFingerprint() != fingerprint) null else transferred ?: metadata
+                if (registry.configurationFingerprint() != fingerprint ||
+                    metadata.externalIds != uniqueIdentityMap(currentVerifiedIdentities(canonicalTitleId))
+                ) {
+                    null
+                } else {
+                    transferred ?: metadata
+                }
             }.distinctUntilChanged(),
         )
     }
@@ -286,10 +291,10 @@ class ResolveCanonicalMetadata private constructor(
             combine(
                 repository.observeMany(canonicalTitleIds.distinct()),
                 registry.observeChanges().onStart { emit(Unit) },
-            ) { snapshots, _ ->
+                canonicalTitleRepository.observeExternalIdentitiesByTitles(canonicalTitleIds.distinct()),
+            ) { snapshots, _, identities ->
                 val fingerprint = registry.configurationFingerprint()
-                snapshots.values.filter { it.configurationFingerprint == fingerprint }
-                    .associate { it.canonicalTitleId to it.metadata }
+                matchingSnapshots(snapshots, identities, fingerprint)
             }.distinctUntilChanged(),
         )
     }
@@ -398,14 +403,18 @@ class ResolveCanonicalMetadata private constructor(
 
         val metadata = result.getOrNull()
         if (metadata != null) {
-            val committed = snapshotRepository?.upsertIfNewer(
-                CanonicalMetadataSnapshot(
-                    canonicalTitleId = canonicalTitleId,
-                    configurationFingerprint = configurationFingerprint,
-                    metadata = metadata,
-                    refreshedAt = now,
-                ),
+            val snapshot = CanonicalMetadataSnapshot(
+                canonicalTitleId = canonicalTitleId,
+                configurationFingerprint = configurationFingerprint,
+                metadata = metadata,
+                refreshedAt = now,
             )
+            val committed = if (snapshotRepository != null) {
+                snapshotRepository.upsertIfIdentitiesCurrent(snapshot, identities)
+                    ?: return Result.failure(IllegalStateException("Metadata identity changed before persistence"))
+            } else {
+                null
+            }
             // Recheck after the suspending write before the result reaches Details.
             if (!stillCurrent()) {
                 return Result.failure(IllegalStateException("Metadata identity or configuration changed during refresh"))
@@ -430,8 +439,19 @@ class ResolveCanonicalMetadata private constructor(
             .filter(ExternalIdentity::verified)
             .sortedWith(compareBy<ExternalIdentity> { it.provider }.thenBy { it.externalId }.thenBy { it.createdAt })
 
+    private fun matchingSnapshots(
+        snapshots: Map<String, CanonicalMetadataSnapshot>,
+        identities: Map<String, List<ExternalIdentity>>,
+        fingerprint: String,
+    ): Map<String, ResolvedMetadata> = snapshots.values
+        .filter { snapshot ->
+            snapshot.configurationFingerprint == fingerprint &&
+                snapshot.metadata.externalIds == uniqueIdentityMap(identities[snapshot.canonicalTitleId].orEmpty())
+        }
+        .associate { it.canonicalTitleId to it.metadata }
+
     private fun uniqueIdentityMap(identities: List<ExternalIdentity>): Map<IntegrationId, String> =
-        identities.groupBy(ExternalIdentity::provider).mapNotNull { (provider, rows) ->
+        identities.filter(ExternalIdentity::verified).groupBy(ExternalIdentity::provider).mapNotNull { (provider, rows) ->
             rows.map(ExternalIdentity::externalId).distinct().singleOrNull()?.let { IntegrationId(provider) to it }
         }.toMap()
 
