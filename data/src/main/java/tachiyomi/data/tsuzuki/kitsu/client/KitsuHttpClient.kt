@@ -128,10 +128,14 @@ class KitsuHttpClient(
         val url = baseUrl.newBuilder()
             .addPathSegment("manga")
             .addPathSegment(kitsuId)
-            .addQueryParameter("include", "mappings")
+            .addQueryParameter("include", "mappings,mangaStaff.person")
             .build()
-
-        return executeRequest(url)
+        val enriched = executeRequest<KitsuSingleMangaResponse>(url)
+        // Older deployments may reject the nested include. Preserve the normal
+        // detail route; do not retry rate limits or transport failures.
+        val error = enriched.exceptionOrNull()
+        if (error !is CatalogError.HttpError || error.statusCode !in setOf(400, 422)) return enriched
+        return executeRequest(url.newBuilder().setQueryParameter("include", "mappings").build())
     }
 
     override suspend fun getMangaById(id: String): Result<KitsuSingleMangaResponse> = getMangaDetails(id)
