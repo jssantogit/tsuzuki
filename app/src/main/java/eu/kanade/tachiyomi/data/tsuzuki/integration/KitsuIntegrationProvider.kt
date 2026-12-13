@@ -143,6 +143,8 @@ class KitsuIntegrationProvider private constructor(
         }
 
     override suspend fun ratingFor(item: CatalogItem): Result<CatalogRatingMatch?> {
+        if (item.hasIdentityConflict) return Result.success(null)
+
         val knownKitsuId = when {
             item.provider == integrationId.value -> item.providerId
             else -> item.externalIds[integrationId.value]
@@ -167,15 +169,14 @@ class KitsuIntegrationProvider private constructor(
                 limit = RATING_IDENTITY_SEARCH_LIMIT,
             ),
         ).map { page ->
-            val knownMalId = when {
-                item.provider == "mal" -> item.providerId
-                else -> item.externalIds["mal"]
-            }?.takeIf(String::isNotBlank)
-
-            val verified = knownMalId?.let { malId ->
-                page.items.firstOrNull { candidate ->
-                    candidate.externalIds["mal"] == malId
-                }
+            val publishedIds = item.kitsuPublishedIdentityIds()
+            val verified = if (publishedIds.isEmpty()) {
+                null
+            } else {
+                page.items.filter { candidate ->
+                    candidate.provider == integrationId.value &&
+                        publishedIds.any { (provider, id) -> candidate.externalIds[provider] == id }
+                }.singleOrNull()
             }
             val candidate = verified ?: matchRatingOnlyCandidate(item, page.items)
                 ?: return@map null
@@ -195,6 +196,8 @@ class KitsuIntegrationProvider private constructor(
     }
 
     override suspend fun resolveExternalIds(item: CatalogItem): Result<Map<String, String>> {
+        if (item.hasIdentityConflict) return Result.success(emptyMap())
+
         val knownKitsuId = when {
             item.provider == integrationId.value -> item.providerId
             else -> item.externalIds[integrationId.value]
@@ -205,9 +208,12 @@ class KitsuIntegrationProvider private constructor(
                 put(integrationId.value, knownKitsuId)
                 putAll(item.externalIds)
             }
-            if ("mal" in known) return Result.success(known)
+            if (item.provider == integrationId.value) return Result.success(known)
 
             return delegate.getDetails(knownKitsuId).map { details ->
+                if (details.provider != integrationId.value || details.providerId != knownKitsuId) {
+                    return@map emptyMap()
+                }
                 buildMap {
                     putAll(known)
                     putAll(details.externalIds)
@@ -215,10 +221,8 @@ class KitsuIntegrationProvider private constructor(
             }
         }
 
-        val malId = when {
-            item.provider == "mal" -> item.providerId
-            else -> item.externalIds["mal"]
-        }?.takeIf(String::isNotBlank) ?: return Result.success(emptyMap())
+        val publishedIds = item.kitsuPublishedIdentityIds()
+        if (publishedIds.isEmpty()) return Result.success(emptyMap())
 
         return delegate.search(
             CatalogQuery(
@@ -227,15 +231,33 @@ class KitsuIntegrationProvider private constructor(
                 limit = RATING_IDENTITY_SEARCH_LIMIT,
             ),
         ).map { page ->
-            val exact = page.items.firstOrNull { candidate ->
-                candidate.externalIds["mal"] == malId
-            } ?: return@map emptyMap()
+            val exact = page.items.filter { candidate ->
+                candidate.provider == integrationId.value &&
+                    publishedIds.any { (provider, id) -> candidate.externalIds[provider] == id }
+            }.singleOrNull() ?: return@map emptyMap()
 
             buildMap {
                 put(integrationId.value, exact.providerId)
                 putAll(exact.externalIds)
+                putAll(publishedIds)
             }
         }
+    }
+
+    private fun CatalogItem.kitsuPublishedIdentityIds(): Map<String, String> {
+        val entries = buildList {
+            if (provider in KITSU_PUBLISHED_ID_PROVIDERS && providerId.isNotBlank()) {
+                add(provider to providerId)
+            }
+            externalIds.forEach { (key, value) ->
+                if (key in KITSU_PUBLISHED_ID_PROVIDERS && value.isNotBlank()) {
+                    add(key to value)
+                }
+            }
+        }
+        val grouped = entries.groupBy({ it.first }, { it.second })
+        if (grouped.values.any { values -> values.distinct().size != 1 }) return emptyMap()
+        return grouped.mapValues { (_, values) -> values.first() }
     }
 
     override suspend fun authenticatedOwnerSubject(): Result<String> =
@@ -335,6 +357,7 @@ class KitsuIntegrationProvider private constructor(
     companion object {
         private const val KITSU_SCORE_MAX = 100.0
         private const val RATING_IDENTITY_SEARCH_LIMIT = 10
+        private val KITSU_PUBLISHED_ID_PROVIDERS = setOf("mal", "anilist", "mangaupdates")
         private const val KITSU_STATUS_SELECTION_GROUP = "kitsu:status"
 
         private val KITSU_USER_LISTS = listOf(
