@@ -384,6 +384,40 @@ class MangaAllSmokeProbe(
                     else -> "No final chapter inventory outcome was captured; completeness remains unknown."
                 },
             )
+            // Do not require an existing canonical chapter to diagnose persistence and projection.
+            // A failure in the diagnostic read must not change the production smoke stages.
+            val workInventory = try {
+                withTimeoutOrNull(READER_LIMIT_MS) {
+                    resolveReading.auditMangaAllWorkInventory(
+                        title.id,
+                        observed.mapTo(hashSetOf()) { it.chapter.id },
+                    )
+                }?.let { audit ->
+                    SmokeWorkInventory(
+                        outcome = "CAPTURED",
+                        facets = audit.facets.map { (facet, counts) ->
+                            SmokeWorkInventoryFacet(
+                                source = facet.source.name,
+                                language = facet.language,
+                                knownWorks = counts.knownWorks,
+                                persistedRows = counts.persistedRows,
+                                unmappedRows = counts.unmappedRows,
+                                mappedMissingChapter = counts.mappedMissingChapter,
+                                mappedNotPresented = counts.mappedNotPresented,
+                                mappedPresented = counts.mappedPresented,
+                            )
+                        },
+                        unattributedProviderRows = audit.unattributedProviderRows,
+                        persistedCanonicalChapters = audit.persistedCanonicalChapters,
+                    )
+                } ?: SmokeWorkInventory("TIMEOUT")
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                SmokeWorkInventory("FAILED")
+            }
+            report = report.copy(workInventory = workInventory)
+            checkpoint()
             if (observed.isEmpty()) {
                 finish("reader", SmokeOutcome.NOT_RUN, TimeSource.Monotonic.markNow())
                 return@withContext report
@@ -425,6 +459,7 @@ class MangaAllSmokeProbe(
                         knownWorks = counts.knownWorks,
                         eligibleWorks = counts.eligibleWorks,
                         mappedRows = counts.mappedRows,
+                        observedRows = counts.observedRows,
                         matchingUnmapped = counts.matchingUnmapped,
                         matchingOtherChapter = counts.matchingOtherChapter,
                         preDedup = counts.preDedup,
