@@ -334,6 +334,51 @@ class MangaAllTraceSummaryTest {
         transport.getValue("redirectReasons").jsonArray.single().jsonPrimitive.content shouldBe "ORIGIN_HOST_CHANGED"
     }
 
+    @Test
+    fun `cursor termination is attributed to its exact source work and not aggregate publication`() {
+        val summary = MangaAllTraceSummary()
+        fun cursor(work: String, outcome: String, more: Boolean, page: Int) = event(
+            "provider_reading_cursor_state",
+            "session",
+            "target",
+            outcome,
+            buildJsonObject {
+                put("provider_id", value("app.tsuzuki.mangaall"))
+                put("canonical_title_ref", value("opaque-title"))
+                put("mangaall_network_source", value("MANGAFIRE"))
+                put("requested_language", value("en"))
+                put("catalog_item_ref", value(work))
+                put("provider_coverage_has_more", value(more.toString()))
+                put("page_index", value(page.toString()))
+            },
+        )
+        summary.record(cursor("work-one", "succeeded", false, 1))
+        summary.record(cursor("work-two", "partial", true, 2))
+        summary.record(cursor("work-two", "failed", false, 3))
+        summary.record(
+            event(
+                "provider_reading_target_publication",
+                "session",
+                "target",
+                "partial",
+                buildJsonObject {
+                    put("provider_id", value("app.tsuzuki.mangaall"))
+                    put("canonical_title_ref", value("opaque-title"))
+                },
+            ),
+        )
+        val report = Json.parseToJsonElement(summary.encode("export_complete=true")).jsonObject
+        val rows = report.getValue("hostEvidence").jsonArray.map { it.jsonObject }
+        val cursors = rows.filter { it.getValue("event").jsonPrimitive.content == "provider_reading_cursor_state" }
+            .associateBy { it.getValue("sourceWorkRef").jsonPrimitive.content }
+        cursors.size shouldBe 2
+        cursors.getValue("work-one").getValue("terminalPageObserved").jsonPrimitive.content shouldBe "true"
+        cursors.getValue("work-two").getValue("terminalPageObserved").jsonPrimitive.content shouldBe "false"
+        cursors.getValue("work-two").getValue("continuationPageObserved").jsonPrimitive.content shouldBe "true"
+        val publication = rows.single { it.getValue("event").jsonPrimitive.content == "provider_reading_target_publication" }
+        publication.containsKey("terminalPageObserved") shouldBe false
+    }
+
     private fun http(session: String, id: String, parent: String, outcome: String, status: Int) =
         buildJsonObject {
             put("name", "provider_http_request")
