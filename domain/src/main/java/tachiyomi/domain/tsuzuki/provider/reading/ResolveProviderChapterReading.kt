@@ -316,8 +316,10 @@ class ResolveProviderChapterReading(
             .filter { it.ref.evidenceProducerId() !in foreignOwned }
             .filter { binding ->
                 binding.verification == ProviderBindingVerification.USER_CONFIRMED ||
-                    (binding.ref.evidenceProducerId() !in attestedVariantProducers &&
-                        !binding.needsBibliographicRevalidation(associationsByRef[binding.ref]))
+                    (
+                        binding.ref.evidenceProducerId() !in attestedVariantProducers &&
+                            !binding.needsBibliographicRevalidation(associationsByRef[binding.ref])
+                        )
             }
             .filter { binding ->
                 registrations[binding.ref.providerId]?.isEligibleForReading(binding.ref.facetId) == true
@@ -636,8 +638,10 @@ class ResolveProviderChapterReading(
                 .filter { it.ref.evidenceProducerId() !in foreignOwned }
                 .filter { binding ->
                     binding.verification == ProviderBindingVerification.USER_CONFIRMED ||
-                        (binding.ref.evidenceProducerId() !in attestedVariantProducers &&
-                        !binding.needsBibliographicRevalidation(associationsByRef[binding.ref]))
+                        (
+                            binding.ref.evidenceProducerId() !in attestedVariantProducers &&
+                                !binding.needsBibliographicRevalidation(associationsByRef[binding.ref])
+                            )
                 }
                 .filter { registrations[it.ref.providerId]?.isEligibleForReading(it.ref.facetId) == true }
                 .forEach { add(it.ref.evidenceProducerId()) }
