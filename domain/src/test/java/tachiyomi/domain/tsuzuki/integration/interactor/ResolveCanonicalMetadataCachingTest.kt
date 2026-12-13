@@ -144,10 +144,11 @@ class ResolveCanonicalMetadataCachingTest {
                 metadata = ResolvedMetadata(
                     startDate = ProvenancedMetadata(
                         value = "2020-06-12",
-                        providerId = IntegrationId("mal"),
-                        externalId = "m1",
-                        attribution = "MAL",
+                        providerId = IntegrationId("kitsu"),
+                        externalId = "k1",
+                        attribution = "Kitsu",
                     ),
+                    externalIds = mapOf(IntegrationId("kitsu") to "k1"),
                 ),
                 refreshedAt = 1_000L,
             ),
@@ -174,13 +175,49 @@ class ResolveCanonicalMetadataCachingTest {
         val cached = resolver.cached(listOf(TITLE_ID, "missing-title", "stale-title"))
 
         cached[TITLE_ID]?.startDate?.value shouldBe "2020-06-12"
-        cached[TITLE_ID]?.startDate?.providerId shouldBe IntegrationId("mal")
+        cached[TITLE_ID]?.startDate?.providerId shouldBe IntegrationId("kitsu")
         cached.containsKey("missing-title") shouldBe false
         cached.containsKey("stale-title") shouldBe false
         snapshots.batchReadCount shouldBe 1
         snapshots.lastBatchIds shouldBe listOf(TITLE_ID, "missing-title", "stale-title")
         registry.configurationFingerprintCalls shouldBe 1
         provider.calls shouldBe 0
+    }
+
+    @Test
+    fun `batch cache and observer drop obsolete identities without remote requests`() = runTest {
+        val provider = CountingMetadataProvider()
+        val titles = FakeCanonicalTitleRepository()
+        val snapshots = FakeSnapshotRepository(
+            CanonicalMetadataSnapshot(
+                TITLE_ID,
+                "cfg",
+                ResolvedMetadata(externalIds = mapOf(IntegrationId("kitsu") to "k1")),
+                1000L,
+            ),
+        )
+        val resolver = resolver(
+            provider, snapshots, clock = { 1000L }, scope = backgroundScope, titleRepository = titles,
+        )
+        val observed = mutableListOf<Map<String, ResolvedMetadata>>()
+        backgroundScope.launch { resolver.observeCached(listOf(TITLE_ID)).collect { observed += it } }
+        runCurrent()
+        observed.last().keys shouldBe setOf(TITLE_ID)
+        titles.linkedIds = mapOf("kitsu" to "k1", "mal" to "m1")
+        runCurrent()
+        observed.last() shouldBe emptyMap()
+        resolver.cached(listOf(TITLE_ID)) shouldBe emptyMap()
+        provider.calls shouldBe 0
+        snapshots.upsertIfNewer(
+            CanonicalMetadataSnapshot(
+                TITLE_ID,
+                "cfg",
+                ResolvedMetadata(externalIds = mapOf(IntegrationId("kitsu") to "k1", IntegrationId("mal") to "m1")),
+                1001L,
+            ),
+        )
+        runCurrent()
+        observed.last().keys shouldBe setOf(TITLE_ID)
     }
 
     @Test
@@ -414,7 +451,10 @@ class ResolveCanonicalMetadataCachingTest {
         val snapshot = CanonicalMetadataSnapshot(
             TITLE_ID,
             "cfg",
-            ResolvedMetadata(startDate = ProvenancedMetadata("2022-05-04", IntegrationId("mal"), "m1")),
+            ResolvedMetadata(
+                startDate = ProvenancedMetadata("2022-05-04", IntegrationId("kitsu"), "k1"),
+                externalIds = mapOf(IntegrationId("kitsu") to "k1"),
+            ),
             1000L,
         )
         snapshots.upsertIfNewer(snapshot)
@@ -583,7 +623,20 @@ class ResolveCanonicalMetadataCachingTest {
     }
 
     private class FakeCanonicalTitleRepository : CanonicalTitleRepository {
-        var linkedIds = mapOf("kitsu" to "k1")
+        private val links = MutableStateFlow(mapOf("kitsu" to "k1"))
+        var linkedIds: Map<String, String>
+            get() = links.value
+            set(value) { links.value = value }
+
+        override fun observeExternalIdentitiesByTitles(
+            canonicalTitleIds: Collection<String>,
+        ): Flow<Map<String, List<ExternalIdentity>>> = links.map { current ->
+            canonicalTitleIds.distinct().associateWith { titleId ->
+                current.map { (provider, externalId) ->
+                    ExternalIdentity(titleId, provider, externalId, true, 1L)
+                }
+            }
+        }
         override suspend fun getById(id: String): CanonicalTitle? = null
         override fun getByIdAsFlow(id: String): Flow<CanonicalTitle?> = emptyFlow()
         override suspend fun getByExternalIdentity(provider: String, externalId: String): CanonicalTitle? = null
