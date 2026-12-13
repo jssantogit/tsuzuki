@@ -34,10 +34,12 @@ internal data class KitsuRestCreatorDocument(
             if (type !in setOf("mediaStaff", "mangaStaff", "manga-staff") || !seen.add(type to id)) return null
             val credit = resources[type to id]?.singleOrNull() ?: return null
             val role = credit.attributes?.string("role") ?: return null
-            val owner = (credit.relationships?.get("manga") as? JsonObject)?.get("data")
-            if (owner != null && owner != JsonNull) {
-                val ownerRef = owner as? JsonObject ?: return null
-                if (ownerRef.string("type") != "manga" || ownerRef.string("id") != expectedId) return null
+            for (relationship in listOf("manga", "media")) {
+                val owner = (credit.relationships?.get(relationship) as? JsonObject)?.get("data")
+                if (owner != null && owner != JsonNull) {
+                    val ownerRef = owner as? JsonObject ?: return null
+                    if (ownerRef.string("type") != "manga" || ownerRef.string("id") != expectedId) return null
+                }
             }
             val personRef = (credit.relationships?.get("person") as? JsonObject)?.get("data") as? JsonObject
                 ?: return null
