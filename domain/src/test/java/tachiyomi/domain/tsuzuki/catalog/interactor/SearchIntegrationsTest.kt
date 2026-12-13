@@ -83,19 +83,15 @@ class SearchIntegrationsTest {
             format = CatalogItemFormat.MANGA,
         )
         var detailCalls = 0
+        val nativeTitles = mutableMapOf(sparse.providerId to sparse.title)
         val metadata = object : MetadataProvider {
             override val integrationId = IntegrationId("kitsu")
             override suspend fun getDetails(externalId: String): Result<CatalogItem> {
                 detailCalls++
-                val title = if (externalId == sparse.providerId) {
-                    sparse.title
-                } else {
-                    "Cheolsu " + externalId.substringAfterLast('-')
-                }
                 return Result.success(
                     sparse.copy(
                         providerId = externalId,
-                        title = title,
+                        title = nativeTitles[externalId] ?: sparse.title,
                         authors = listOf("Fixture Author"),
                         startDate = "2024",
                     ),
@@ -113,9 +109,11 @@ class SearchIntegrationsTest {
         evidence.details.keys shouldBe setOf(sparse.provider to sparse.providerId)
 
         detailCalls = 0
-        val sparseRows = (1..5).map { index ->
-            sparse.copy(providerId = "fixture-k-$index", title = "Cheolsu $index", startDate = "2024")
-        }
+        val sparseRows = listOf("Steel Garden", "Blue Summer", "Moonlit Road", "Winter Orchard", "Amber Rain")
+            .mapIndexed { index, title ->
+                sparse.copy(providerId = "fixture-k-$index", title = title, startDate = "2024")
+            }
+        sparseRows.forEach { nativeTitles[it.providerId] = it.title }
         search.fetchSearchDuplicateEvidence(sparseRows)
         detailCalls shouldBe 2
 
