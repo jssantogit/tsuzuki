@@ -174,15 +174,20 @@ class SearchIntegrations(
         coroutineScope {
             val providers = registry.metadataProviders().associateBy { it.integrationId.value }
             val groups = searchDuplicateCandidateGroups(items)
-            // Shikimori exposes an explicit MAL mapping on native detail responses.
-            // Even a metadata-rich or visually corroborated pair may lack that evidence.
+            // These adapters expose explicit MAL mappings on native detail responses.
+            // Rich or visually corroborated records can still lack a crosswalk on search.
+            // Smoke4 confirmed late native MAL mappings for Hikka and Kitsu as well.
+            val mappingProviders = setOf("shikimori", "hikka", "kitsu")
             val mappingCandidates = groups.flatMap { indices ->
                 val rows = indices.map { items[it] }
-                if (rows.none { it.provider == "mal" }) {
+                if (rows.none {
+                        !it.hasIdentityConflict && (it.provider == "mal" || !it.externalIds["mal"].isNullOrBlank())
+                    }
+                ) {
                     emptyList()
                 } else {
                     rows.filter {
-                        it.provider == "shikimori" && !it.hasIdentityConflict &&
+                        it.provider in mappingProviders && !it.hasIdentityConflict &&
                             it.externalIds["mal"].isNullOrBlank()
                     }
                 }

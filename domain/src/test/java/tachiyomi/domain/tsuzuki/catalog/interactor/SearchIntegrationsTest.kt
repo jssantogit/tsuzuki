@@ -83,6 +83,47 @@ class SearchIntegrationsTest {
     }
 
     @Test
+    fun `rich Hikka and Kitsu rows acquire missing published MAL mappings only alongside a MAL anchor`() = runTest {
+        val mal = CatalogItem(
+            "mal",
+            "75243",
+            "The Royal Tutor",
+            format = CatalogItemFormat.MANGA,
+            authors = listOf("Higasa Akai"),
+            startDate = "2013-11-18",
+            chapterCount = 103,
+        )
+        val nativeRows = listOf(
+            mal.copy(provider = "hikka", providerId = "royal-tutor"),
+            mal.copy(provider = "kitsu", providerId = "27639"),
+        )
+        val calls = mutableListOf<String>()
+        val metadata = nativeRows.map { native ->
+            object : MetadataProvider {
+                override val integrationId = IntegrationId(native.provider)
+                override suspend fun getDetails(externalId: String): Result<CatalogItem> {
+                    calls += externalId
+                    return Result.success(native.copy(externalIds = mapOf("mal" to mal.providerId)))
+                }
+            }
+        }
+        val search = SearchIntegrations(registry(metadataProviders = metadata))
+        val rows = listOf(mal) + nativeRows
+        val evidence = search.fetchSearchDuplicateEvidence(rows)
+        calls.toSet() shouldBe setOf("royal-tutor", "27639")
+        val merged = search.consolidateEnrichedResults(rows, evidence.details).single()
+        merged.externalIds shouldBe mapOf("mal" to "75243", "hikka" to "royal-tutor", "kitsu" to "27639")
+
+        calls.clear()
+        search.fetchSearchDuplicateEvidence(nativeRows)
+        calls shouldBe emptyList()
+        search.fetchSearchDuplicateEvidence(rows.map { row ->
+            if (row.provider == "mal") row else row.copy(externalIds = mapOf("mal" to mal.providerId))
+        })
+        calls shouldBe emptyList()
+    }
+
+    @Test
     fun `single sparse search row acquires native details when ratings need corroboration`() = runTest {
         val sparse = CatalogItem(
             provider = "kitsu",
