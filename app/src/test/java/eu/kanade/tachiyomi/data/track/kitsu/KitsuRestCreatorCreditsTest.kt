@@ -36,6 +36,11 @@ class KitsuRestCreatorCreditsTest {
         Json.decodeFromString<KitsuRestCreatorDocument>(missingTitle).toPublicCredits("35") shouldBe null
         val wrongOwner = fixture.replace("\"manga\",\"id\":\"35\"", "\"manga\",\"id\":\"99\"")
         Json.decodeFromString<KitsuRestCreatorDocument>(wrongOwner).toPublicCredits("35") shouldBe null
+        val modern = fixture.replace("\"manga\":{\"data\"", "\"media\":{\"data\"")
+        Json.decodeFromString<KitsuRestCreatorDocument>(modern).toPublicCredits("35")
+            ?.staff?.nodes?.single()?.person?.name shouldBe "Masashi Kishimoto"
+        val foreignMedia = modern.replace("\"manga\",\"id\":\"35\"", "\"manga\",\"id\":\"99\"")
+        Json.decodeFromString<KitsuRestCreatorDocument>(foreignMedia).toPublicCredits("35") shouldBe null
         val wrongPerson = fixture.replace("\"people\",\"id\":\"b\"}}", "\"people\",\"id\":\"missing\"}}")
         Json.decodeFromString<KitsuRestCreatorDocument>(wrongPerson).toPublicCredits("35") shouldBe null
     }
