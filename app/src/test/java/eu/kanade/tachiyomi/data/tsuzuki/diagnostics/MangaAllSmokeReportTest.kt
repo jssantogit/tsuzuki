@@ -6,6 +6,8 @@ import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogPresentationProjection
+import tachiyomi.domain.tsuzuki.catalog.model.collapseCorroboratedSearchDuplicatesWithGroups
 import tachiyomi.domain.tsuzuki.chapter.diagnostics.ChapterInventoryDiagnosticEvent
 import tachiyomi.domain.tsuzuki.chapter.diagnostics.ChapterInventoryDiagnosticOutcome
 import tachiyomi.domain.tsuzuki.chapter.diagnostics.ChapterInventoryDiagnosticStage
@@ -101,6 +103,52 @@ class MangaAllSmokeReportTest {
         val selection = selectMangaAllSmokeCandidates("The Fable", listOf(first, second))
 
         selection.eligible shouldBe listOf(first, second)
+    }
+
+    @Test
+    fun `corroborated native rows allow one smoke selection without inferred IDs`() {
+        val mal = CatalogItem(
+            "mal",
+            "107931",
+            "Blue Period",
+            format = CatalogItemFormat.MANGA,
+            authors = listOf("Tsubasa Yamaguchi"),
+            startDate = "2017-06-24",
+            externalIds = mapOf("mal" to "107931"),
+        )
+        val shikimori = mal.copy(
+            provider = "shikimori",
+            externalIds = mapOf("shikimori" to "107931"),
+        )
+        val eligible = listOf(mal, shikimori)
+        val projection = collapseCorroboratedSearchDuplicatesWithGroups(eligible)
+
+        selectCorroboratedSmokeCandidate(eligible, projection) shouldBe mal
+        selectCorroboratedSmokeCandidate(
+            eligible,
+            CatalogPresentationProjection(listOf(mal), emptyList()),
+        ) shouldBe null
+        val rival = mal.copy(providerId = "2", externalIds = mapOf("mal" to "2"), startDate = "2020-01-01")
+        val rivals = eligible + rival
+        selectCorroboratedSmokeCandidate(
+            rivals,
+            collapseCorroboratedSearchDuplicatesWithGroups(rivals),
+        ) shouldBe null
+        selectCorroboratedSmokeCandidate(
+            eligible + shikimori.copy(hasIdentityConflict = true),
+            projection,
+        ) shouldBe null
+    }
+
+    @Test
+    fun `numeric ID alone does not establish cross catalog identity`() {
+        val mal = CatalogItem("mal", "107931", "Blue Period", format = CatalogItemFormat.MANGA)
+        val shikimori = mal.copy(provider = "shikimori")
+        val eligible = listOf(mal, shikimori)
+        selectCorroboratedSmokeCandidate(
+            eligible,
+            collapseCorroboratedSearchDuplicatesWithGroups(eligible),
+        ) shouldBe null
     }
 
     @Test
