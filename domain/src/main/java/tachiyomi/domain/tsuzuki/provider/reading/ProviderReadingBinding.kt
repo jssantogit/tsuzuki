@@ -22,6 +22,8 @@ data class ProviderReadingBinding(
     val availability: ProviderBindingAvailability,
     val createdAt: Long,
     val updatedAt: Long,
+    /** Read-side legacy protection: a verified anchor was attached after this automatic binding. */
+    val newerBibliographicAnchorAt: Long? = null,
 ) {
     init {
         require(id.isNotBlank()) { "Provider reading binding ID must not be blank" }
@@ -29,6 +31,17 @@ data class ProviderReadingBinding(
         require(createdAt >= 0L) { "Provider binding creation time must not be negative" }
         require(updatedAt >= createdAt) { "Provider binding update time cannot precede creation" }
     }
+}
+
+internal fun ProviderReadingBinding.needsBibliographicRevalidation(
+    association: ProviderWorkSourceAssociation?,
+): Boolean {
+    if (verification == ProviderBindingVerification.USER_CONFIRMED) return false
+    if (association?.requiresBibliographicRevalidation == true) return true
+    val newerAnchor = newerBibliographicAnchorAt ?: return false
+    return association == null ||
+        association.workVerification != ProviderWorkVerification.AUTHOR_CORROBORATED ||
+        association.observedAt < newerAnchor
 }
 
 interface ProviderReadingBindingRepository {
