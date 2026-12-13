@@ -362,16 +362,38 @@ class ResolveCanonicalMetadata private constructor(
         if (!stillCurrent()) {
             return Result.failure(IllegalStateException("Reading identity changed"))
         }
-        persistTitleNames(canonicalTitleId, candidates)
+        // Historical identities do not retain the origin of the crosswalk.
+        // When Kitsu and MangaUpdates coexist, a successful decimal MU lookup
+        // alone cannot distinguish a migrated native ID from a legacy collision.
+        // Require a current independent published bridge before using MU staff.
+        val mu = identities.singleOrNull { it.provider == "mangaupdates" }
+        val accepted = if ("kitsu" in groups && mu != null) {
+            val corroborated = candidates.any {
+                it.providerId.value != "mangaupdates" && it.item.externalIds["mangaupdates"] == mu.externalId
+            } || candidates.any { candidate ->
+                candidate.providerId.value == "mangaupdates" && candidate.item.externalIds.any { (provider, id) ->
+                    provider != "mangaupdates" && verifiedIds[provider] == setOf(id)
+                }
+            }
+            if (corroborated) {
+                candidates
+            } else {
+                recordMetadataRejection(trace, "mangaupdates", "reading_legacy_crosswalk_unconfirmed")
+                candidates.filterNot { it.providerId.value == "mangaupdates" }
+            }
+        } else {
+            candidates
+        }
+        persistTitleNames(canonicalTitleId, accepted)
         if (!stillCurrent()) {
             return Result.failure(IllegalStateException("Reading identity changed"))
         }
         return Result.success(
             ResolvedMetadata(
-                authors = select(candidates, IntegrationCapability.METADATA_STAFF, STAFF_PRECEDENCE) {
+                authors = select(accepted, IntegrationCapability.METADATA_STAFF, STAFF_PRECEDENCE) {
                     it.authors.takeIf { authors -> authors.isNotEmpty() }
                 },
-                artists = select(candidates, IntegrationCapability.METADATA_STAFF, STAFF_PRECEDENCE) {
+                artists = select(accepted, IntegrationCapability.METADATA_STAFF, STAFF_PRECEDENCE) {
                     it.artists.takeIf { artists -> artists.isNotEmpty() }
                 },
                 externalIds = identities.associate { IntegrationId(it.provider) to it.externalId },
