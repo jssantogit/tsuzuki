@@ -225,7 +225,20 @@ class SearchIntegrations(
                     (if (missingCreator) 1 else 0) + (if (missingYear) 1 else 0)
                 }.take(2)
             }
-            val candidates = (mappingCandidates + sparseCandidates + ratingCandidates)
+            // Recovery requires a complete fresh set, including rich native rows.
+            // Reserve complete quarantined groups before spending the existing
+            // eight-request budget on individual sparse or rating-only candidates.
+            val recoveryCandidates = mutableListOf<CatalogItem>()
+            groups.forEach { indices ->
+                val rows = indices.map(items::get).distinctBy { it.provider to it.providerId }
+                if (rows.any(CatalogItem::hasIdentityConflict) &&
+                    rows.size <= 8 - recoveryCandidates.size &&
+                    rows.all { it.provider in providers }
+                ) {
+                    recoveryCandidates.addAll(rows)
+                }
+            }
+            val candidates = (recoveryCandidates + mappingCandidates + sparseCandidates + ratingCandidates)
                 .distinctBy { it.provider to it.providerId }.take(8)
             val gate = Semaphore(3)
             val details = candidates.map { item ->

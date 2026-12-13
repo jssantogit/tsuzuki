@@ -48,6 +48,41 @@ import tachiyomi.domain.tsuzuki.integration.model.RatingIdentityEvidence
 class SearchIntegrationsTest {
 
     @Test
+    fun `complete quarantined groups acquire even rich native rows before individual sparse candidates`() = runTest {
+        val mal = CatalogItem(
+            "mal",
+            "42",
+            "Work",
+            format = CatalogItemFormat.MANGA,
+            authors = listOf("Creator"),
+            startDate = "2024",
+            chapterCount = 10,
+        )
+        val peer = mal.copy(provider = "shikimori", providerId = "99", externalIds = mapOf("mal" to "42"))
+        val native = listOf(mal, peer)
+        val calls = mutableListOf<Pair<String, String>>()
+        val providers = native.map { item ->
+            object : MetadataProvider {
+                override val integrationId = IntegrationId(item.provider)
+                override suspend fun getDetails(externalId: String): Result<CatalogItem> {
+                    calls += item.provider to externalId
+                    return Result.success(item)
+                }
+            }
+        }
+        val search = SearchIntegrations(registry(metadataProviders = providers))
+        val rows = native.map {
+            it.copy(hasIdentityConflict = true, externalIds = mapOf(it.provider to it.providerId))
+        }
+        val evidence = search.fetchSearchDuplicateEvidence(rows)
+        calls.toSet() shouldBe setOf("mal" to "42", "shikimori" to "99")
+        search.consolidateEnrichedResults(rows, evidence.details).single().let {
+            it.hasIdentityConflict shouldBe false
+            it.externalIds shouldBe mapOf("mal" to "42", "shikimori" to "99")
+        }
+    }
+
+    @Test
     fun `metadata rich Shikimori peers still acquire explicit MAL mappings within the detail budget`() = runTest {
         val mal = CatalogItem(
             "mal",
