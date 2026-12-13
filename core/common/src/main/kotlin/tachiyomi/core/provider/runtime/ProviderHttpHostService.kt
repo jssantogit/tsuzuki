@@ -407,13 +407,24 @@ class DefaultProviderHttpHostService(
             ?.value
             ?.toMediaTypeOrNull()
 
+        // OkHttp's String.toRequestBody adds a charset parameter when absent.
+        // JSON is UTF-8; preserve an explicitly declared bare application/json
+        // media type on the wire (MangaBall rejects the appended parameter).
+        fun encodeBody(value: String) = if (
+            contentType?.toString()?.equals("application/json", ignoreCase = true) == true
+        ) {
+            value.encodeToByteArray().toRequestBody(contentType)
+        } else {
+            value.toRequestBody(contentType)
+        }
+
         val requestBody = when (method) {
             ProviderHttpMethod.GET -> null
-            ProviderHttpMethod.DELETE -> body?.toRequestBody(contentType)
+            ProviderHttpMethod.DELETE -> body?.let(::encodeBody)
             ProviderHttpMethod.POST,
             ProviderHttpMethod.PUT,
             ProviderHttpMethod.PATCH,
-            -> body.orEmpty().toRequestBody(contentType)
+            -> encodeBody(body.orEmpty())
         }
 
         return Request.Builder()
