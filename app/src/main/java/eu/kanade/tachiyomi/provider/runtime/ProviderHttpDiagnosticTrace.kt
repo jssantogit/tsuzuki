@@ -37,7 +37,10 @@ internal fun ProviderHttpDiagnostic.toStructuredDiagnosticEvent(
                 put("mangaall_network_source", DiagnosticAttributeValue.Code(source))
                 if (source == DiagnosticMangaAllNetworkSource.MANGABALL && host == "mangaball.net") {
                     mangaBallOperation?.let {
-                        put("provider_http_operation", DiagnosticAttributeValue.Code(DiagnosticRouterHttpOperation.valueOf(it.name)))
+                        put(
+                            "provider_http_operation",
+                            DiagnosticAttributeValue.Code(DiagnosticRouterHttpOperation.valueOf(it.name)),
+                        )
                     }
                 }
             }
