@@ -1117,6 +1117,7 @@ class CollectProviderReadingEvidence private constructor(
                             title,
                             target.facetId,
                             timeoutMillis = MAX_CODE14_LOOKUP_MILLIS.takeIf { boundedDiscovery },
+                            diagnosticTitleVariants = titles.takeIf { diagnostics.detailedCaptureActive }.orEmpty(),
                         )
                     }
                 ) {
@@ -2501,14 +2502,15 @@ class CollectProviderReadingEvidence private constructor(
         maxPages: Int = MAX_LOOKUP_PAGES,
         stopWhen: ((List<ProviderWorkCandidate>) -> Boolean)? = null,
         timeoutMillis: Long? = null,
+        diagnosticTitleVariants: List<String> = emptyList(),
     ): ProviderCallResult<LookupSnapshot> {
         val items = mutableListOf<ProviderWorkCandidate>()
         if (timeoutMillis == null) {
-            return collectLookupPages(providerId, title, requestedLanguage, maxPages, stopWhen, items)
+            return collectLookupPages(providerId, title, requestedLanguage, maxPages, stopWhen, items, diagnosticTitleVariants)
         }
         require(providerId.value == "app.tsuzuki.mangaall")
         return withTimeoutOrNull(timeoutMillis) {
-            collectLookupPages(providerId, title, requestedLanguage, maxPages, stopWhen, items)
+            collectLookupPages(providerId, title, requestedLanguage, maxPages, stopWhen, items, diagnosticTitleVariants)
         } ?: if (items.isNotEmpty()) {
             ProviderCallResult.Success(
                 LookupSnapshot(items.toList(), complete = false, partialErrorCode = ProviderErrorCode.TIMEOUT),
@@ -2525,6 +2527,7 @@ class CollectProviderReadingEvidence private constructor(
         maxPages: Int,
         stopWhen: ((List<ProviderWorkCandidate>) -> Boolean)?,
         items: MutableList<ProviderWorkCandidate>,
+        diagnosticTitleVariants: List<String>,
     ): ProviderCallResult<LookupSnapshot> {
         val mangaAll = providerId.value == "app.tsuzuki.mangaall"
         val seenWorks = mutableMapOf<String, ProviderWorkCandidate>()
@@ -2544,6 +2547,7 @@ class CollectProviderReadingEvidence private constructor(
                     providerId = providerId,
                     request = ProviderReadingLookupRequest(
                         titles = listOf(title),
+                        diagnosticTitleVariants = diagnosticTitleVariants,
                         cursor = cursor,
                         requestedLanguage = requestedLanguage,
                         coverageEvidenceVersion = if (
