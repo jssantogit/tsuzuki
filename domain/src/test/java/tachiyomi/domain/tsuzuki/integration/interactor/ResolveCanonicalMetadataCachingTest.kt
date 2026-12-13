@@ -221,6 +221,38 @@ class ResolveCanonicalMetadataCachingTest {
     }
 
     @Test
+    fun `ambiguous verified identities invalidate matching lossy snapshot in every cache path`() = runTest {
+        val provider = CountingMetadataProvider()
+        val titles = FakeCanonicalTitleRepository()
+        val snapshots = FakeSnapshotRepository(
+            CanonicalMetadataSnapshot(
+                TITLE_ID,
+                "cfg",
+                ResolvedMetadata(externalIds = mapOf(IntegrationId("kitsu") to "k1")),
+                1000L,
+            ),
+        )
+        val resolver = resolver(
+            provider, snapshots, clock = { 1001L }, scope = backgroundScope, titleRepository = titles,
+        )
+        val observed = mutableListOf<Map<String, ResolvedMetadata>>()
+        backgroundScope.launch { resolver.observeCached(listOf(TITLE_ID)).collect { observed += it } }
+        runCurrent()
+        resolver.cached(TITLE_ID)?.externalIds shouldBe mapOf(IntegrationId("kitsu") to "k1")
+        observed.last().keys shouldBe setOf(TITLE_ID)
+
+        titles.linkedRows = listOf("kitsu" to "k1", "mal" to "m1", "mal" to "m2")
+        runCurrent()
+        resolver.cached(TITLE_ID) shouldBe null
+        resolver.cached(listOf(TITLE_ID)) shouldBe emptyMap()
+        observed.last() shouldBe emptyMap()
+        provider.calls shouldBe 0
+
+        resolver.execute(TITLE_ID).getOrThrow().title?.value shouldBe "Live"
+        provider.calls shouldBe 1
+    }
+
+    @Test
     fun `simultaneous metadata resolution shares one provider request`() = runTest {
         val gate = CompletableDeferred<Unit>()
         val provider = CountingMetadataProvider(gate)
@@ -623,8 +655,11 @@ class ResolveCanonicalMetadataCachingTest {
     }
 
     private class FakeCanonicalTitleRepository : CanonicalTitleRepository {
-        private val links = MutableStateFlow(mapOf("kitsu" to "k1"))
+        private val links = MutableStateFlow(listOf("kitsu" to "k1"))
         var linkedIds: Map<String, String>
+            get() = links.value.toMap()
+            set(value) { links.value = value.toList() }
+        var linkedRows: List<Pair<String, String>>
             get() = links.value
             set(value) { links.value = value }
 
@@ -641,7 +676,7 @@ class ResolveCanonicalMetadataCachingTest {
         override fun getByIdAsFlow(id: String): Flow<CanonicalTitle?> = emptyFlow()
         override suspend fun getByExternalIdentity(provider: String, externalId: String): CanonicalTitle? = null
         override suspend fun getExternalIdentities(canonicalTitleId: String): List<ExternalIdentity> =
-            linkedIds.map { (provider, externalId) ->
+            linkedRows.map { (provider, externalId) ->
                 ExternalIdentity(canonicalTitleId, provider, externalId, true, 1L)
             }
         override suspend fun getOrCreateByExternalIdentity(
