@@ -199,17 +199,29 @@ class ProviderReadingBindingRepositoryImplTest {
         val portfolio = ProviderWorkSourceAssociationRepositoryImpl(database)
         val source = workSource("same-hid")
         database.tsuzuki_external_identitiesQueries.insertTsuzukiExternalIdentity(
-            "title", "mal", "original", true, 1L,
+            "title",
+            "mal",
+            "original",
+            true,
+            1L,
         )
         portfolio.observe(source) shouldBe true
         portfolio.get(source.ref) shouldBe source
 
         database.tsuzuki_external_identitiesQueries.insertTsuzukiExternalIdentity(
-            "title", "app.tsuzuki.mangaall", "self", true, 110L,
+            "title",
+            "app.tsuzuki.mangaall",
+            "self",
+            true,
+            110L,
         )
         portfolio.get(source.ref) shouldBe source
         database.tsuzuki_external_identitiesQueries.insertTsuzukiExternalIdentity(
-            "title", "kitsu", "new", true, 120L,
+            "title",
+            "kitsu",
+            "new",
+            true,
+            120L,
         )
         val stale = source.copy(
             workVerification = ProviderWorkVerification.CANONICAL_METADATA_UNVERIFIED,
@@ -218,10 +230,12 @@ class ProviderReadingBindingRepositoryImplTest {
         portfolio.get(source.ref) shouldBe stale
         portfolio.getByTitle("title") shouldBe listOf(stale)
 
-        portfolio.observe(source.copy(
-            workVerification = ProviderWorkVerification.MISSING_AUTHOR_EVIDENCE,
-            observedAt = 130L,
-        )) shouldBe true
+        portfolio.observe(
+            source.copy(
+                workVerification = ProviderWorkVerification.MISSING_AUTHOR_EVIDENCE,
+                observedAt = 130L,
+            ),
+        ) shouldBe true
         portfolio.get(source.ref) shouldBe stale
 
         val renewed = source.copy(observedAt = 140L)
@@ -245,10 +259,12 @@ class ProviderReadingBindingRepositoryImplTest {
         )
         portfolio.get(source.ref)?.workVerification shouldBe ProviderWorkVerification.TITLE_UNVERIFIED
 
-        portfolio.observe(source.copy(
-            workVerification = ProviderWorkVerification.MISSING_AUTHOR_EVIDENCE,
-            observedAt = 110L,
-        )) shouldBe true
+        portfolio.observe(
+            source.copy(
+                workVerification = ProviderWorkVerification.MISSING_AUTHOR_EVIDENCE,
+                observedAt = 110L,
+            ),
+        ) shouldBe true
         portfolio.get(source.ref)?.workVerification shouldBe ProviderWorkVerification.TITLE_UNVERIFIED
 
         val renewed = source.copy(observedAt = 120L)
@@ -363,21 +379,31 @@ class ProviderReadingBindingRepositoryImplTest {
         val choice = MangaAllSourceSelection("title", ref, 110L)
         val next = MangaAllSourceSelection("title", alternate.ref, 150L)
         database.tsuzuki_external_identitiesQueries.insertTsuzukiExternalIdentity(
-            "title", "mal", "m1", true, 1L,
+            "title",
+            "mal",
+            "m1",
+            true,
+            1L,
         )
         portfolio.observe(first) shouldBe true
         portfolio.observe(alternate) shouldBe true
         selections.select(choice) shouldBe true
 
         database.tsuzuki_external_identitiesQueries.insertTsuzukiExternalIdentity(
-            "title", "kitsu", "k1", true, 120L,
+            "title",
+            "kitsu",
+            "k1",
+            true,
+            120L,
         )
         selections.select(next) shouldBe false
         selections.get("title", "en") shouldBe choice
-        portfolio.observe(alternate.copy(
-            workVerification = ProviderWorkVerification.MISSING_AUTHOR_EVIDENCE,
-            observedAt = 130L,
-        )) shouldBe true
+        portfolio.observe(
+            alternate.copy(
+                workVerification = ProviderWorkVerification.MISSING_AUTHOR_EVIDENCE,
+                observedAt = 130L,
+            ),
+        ) shouldBe true
         selections.select(next) shouldBe false
 
         portfolio.observe(alternate.copy(observedAt = 140L)) shouldBe true
@@ -394,11 +420,19 @@ class ProviderReadingBindingRepositoryImplTest {
         repository.insertIfAbsent(saved) shouldBe true
         repository.getByTitle("title") shouldBe listOf(saved)
         database.tsuzuki_external_identitiesQueries.insertTsuzukiExternalIdentity(
-            "title", "app.tsuzuki.mangaall", "source", true, 110L,
+            "title",
+            "app.tsuzuki.mangaall",
+            "source",
+            true,
+            110L,
         )
         repository.getByTitle("title") shouldBe listOf(saved)
         database.tsuzuki_external_identitiesQueries.insertTsuzukiExternalIdentity(
-            "title", "mal", "m1", true, 120L,
+            "title",
+            "mal",
+            "m1",
+            true,
+            120L,
         )
         repository.getByTitle("title") shouldBe listOf(saved.copy(newerBibliographicAnchorAt = 120L))
         repository.get("title", saved.ref.providerId, "en")?.newerBibliographicAnchorAt shouldBe 120L
@@ -408,7 +442,8 @@ class ProviderReadingBindingRepositoryImplTest {
         repository.upsert(restored)
         repository.getByTitle("title") shouldBe listOf(restored.copy(newerBibliographicAnchorAt = 120L))
         repository.upsert(saved.copy(verification = ProviderBindingVerification.USER_CONFIRMED))
-        repository.getByTitle("title") shouldBe listOf(saved.copy(verification = ProviderBindingVerification.USER_CONFIRMED))
+        repository.getByTitle("title") shouldBe
+            listOf(saved.copy(verification = ProviderBindingVerification.USER_CONFIRMED))
     }
 
     @Test
@@ -416,7 +451,11 @@ class ProviderReadingBindingRepositoryImplTest {
         val cursors = ProviderProvisionalCursorRepositoryImpl(database)
         val ref = ProviderBindingRef(ProviderId("app.tsuzuki.mangaall"), "en", "mangafire:zk12")
         database.tsuzuki_external_identitiesQueries.insertTsuzukiExternalIdentity(
-            "title", "mal", "m1", true, 1L,
+            "title",
+            "mal",
+            "m1",
+            true,
+            1L,
         )
         val first = ProviderProvisionalCursorProgress(
             canonicalTitleId = "title",
@@ -431,15 +470,21 @@ class ProviderReadingBindingRepositoryImplTest {
         cursors.commit(first)
         cursors.get("title", ref, 14, "config-a")?.nextCursor shouldBe first.nextCursor
         database.tsuzuki_external_identitiesQueries.insertTsuzukiExternalIdentity(
-            "title", "kitsu", "k1", true, 120L,
+            "title",
+            "kitsu",
+            "k1",
+            true,
+            120L,
         )
         cursors.get("title", ref, 14, "config-a") shouldBe null
-        cursors.commit(first.copy(
-            expectedCursor = first.nextCursor,
-            nextCursor = ProviderCursor("stale-advance"),
-            completedPages = 2,
-            recordedAt = 130,
-        ))
+        cursors.commit(
+            first.copy(
+                expectedCursor = first.nextCursor,
+                nextCursor = ProviderCursor("stale-advance"),
+                completedPages = 2,
+                recordedAt = 130,
+            ),
+        )
         cursors.get("title", ref, 14, "config-a") shouldBe null
         val renewed = first.copy(nextCursor = ProviderCursor("new-page"), recordedAt = 140)
         cursors.commit(renewed)
