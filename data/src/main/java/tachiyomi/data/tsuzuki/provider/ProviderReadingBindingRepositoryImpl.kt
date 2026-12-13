@@ -80,6 +80,7 @@ class ProviderReadingBindingRepositoryImpl(
 
     override suspend fun insertIfAbsent(binding: ProviderReadingBinding): Boolean = database.transactionWithResult {
         requireProviderCollectionIdentityCurrent(binding.canonicalTitleId)
+        if (!associationOwnerMatches(binding)) return@transactionWithResult false
         database.tsuzuki_provider_bindingsQueries.insertTsuzukiProviderBindingIfAbsent(
             id = binding.id,
             canonicalTitleId = binding.canonicalTitleId,
@@ -102,7 +103,9 @@ class ProviderReadingBindingRepositoryImpl(
         inserted
     }
 
-    override suspend fun upsert(binding: ProviderReadingBinding) {
+    override suspend fun upsert(binding: ProviderReadingBinding) = database.transaction {
+        requireProviderCollectionIdentityCurrent(binding.canonicalTitleId)
+        require(associationOwnerMatches(binding)) { "Provider work is associated to another canonical title" }
         database.tsuzuki_provider_bindingsQueries.upsertTsuzukiProviderBinding(
             id = binding.id,
             canonicalTitleId = binding.canonicalTitleId,
@@ -114,6 +117,19 @@ class ProviderReadingBindingRepositoryImpl(
             createdAt = binding.createdAt,
             updatedAt = binding.updatedAt,
         )
+        requireProviderCollectionIdentityCurrent(binding.canonicalTitleId)
+    }
+
+    // The portfolio enforces ownership against existing bindings. Enforce the
+    // inverse in the same SQLite transaction before creating or updating a binding.
+    private suspend fun associationOwnerMatches(binding: ProviderReadingBinding): Boolean {
+        val owner = database.tsuzuki_provider_work_sourcesQueries.getTsuzukiProviderWorkSource(
+            providerId = binding.ref.providerId.value,
+            facetId = binding.ref.facetId.orEmpty(),
+            externalWorkId = binding.ref.externalWorkId,
+            mapper = { titleId, _, _, _, _, _, _, _ -> titleId },
+        ).awaitAsOneOrNull()
+        return owner == null || owner == binding.canonicalTitleId
     }
 
     override suspend fun markUnavailable(bindingId: String, updatedAt: Long) {
