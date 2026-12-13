@@ -130,9 +130,8 @@ class SearchIntegrationsTest {
         detailEvent.attributes["creator_count"] shouldBe DiagnosticAttributeValue.Number(1)
         detailEvent.attributes["artist_count"] shouldBe DiagnosticAttributeValue.Number(0)
         detailEvent.attributes["catalog_item_ref"] shouldBe DiagnosticAttributeValue.Text("a".repeat(32))
-        StructuredDiagnosticSanitizer.sanitize(detailEvent) shouldBe detailEvent.let {
-            StructuredDiagnosticSanitizer.sanitize(it)
-        }
+        checkNotNull(StructuredDiagnosticSanitizer.sanitize(detailEvent)).name shouldBe
+            DiagnosticEventName.CATALOG_DETAIL_RESULT
 
         foreignDetail = true
         search.fetchSearchDuplicateEvidence(listOf(sparse), trace = trace)
