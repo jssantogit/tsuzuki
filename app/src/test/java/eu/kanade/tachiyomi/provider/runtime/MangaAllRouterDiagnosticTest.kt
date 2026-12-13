@@ -45,7 +45,12 @@ class MangaAllRouterDiagnosticTest {
 
     @Test
     fun `HTTP operation is closed source specific failure metadata`() {
-        val row = """{"stage":"lookup","source":"kagane","outcome":"failed","code":"CHALLENGE_BLOCKED","httpStatus":403,"sourceHttpOperation":"SEARCH"}"""
+        val row = """
+            {
+              "stage":"lookup","source":"kagane","outcome":"failed","code":"CHALLENGE_BLOCKED",
+              "httpStatus":403,"sourceHttpOperation":"SEARCH"
+            }
+        """.trimIndent()
         val event = checkNotNull(StructuredDiagnosticSanitizer.sanitize(checkNotNull(decode(row))))
         event.attributes[DiagnosticAttribute.ROUTER_HTTP_OPERATION] shouldBe
             DiagnosticAttributeValue.Code(DiagnosticRouterHttpOperation.SEARCH)
@@ -53,7 +58,7 @@ class MangaAllRouterDiagnosticTest {
         decode(row.replace("kagane", "mangaball")) shouldBe null
         decode(row.replace("SEARCH", "CHAPTER_SELECTION")) shouldBe null
         decode(row.replace("failed", "started")) shouldBe null
-        decode(row.replace(",\"httpStatus\":403", "")) shouldBe null
+        decode(row.replace("\"httpStatus\":403,", "")) shouldBe null
     }
 
     @Test
