@@ -19,6 +19,79 @@ interface CanonicalTitleRepository {
         title: CanonicalTitle,
         identity: ExternalIdentity,
     ): CanonicalTitle
+    /**
+     * Materialize a native catalog identity and attach its compatible published mappings.
+     * Persistent implementations must run the complete operation in one transaction.
+     * Never merge existing canonical titles or add a second external ID for the same provider.
+     */
+    suspend fun materializeCatalogIdentities(
+        candidate: () -> CanonicalTitle,
+        provider: String,
+        externalId: String,
+        externalIds: Map<String, String>,
+        observedAt: Long,
+    ): CanonicalTitle {
+        require(provider.isNotBlank() && externalId.isNotBlank())
+        val primary = provider to externalId
+        val mappings = externalIds.filter { (key, value) -> key.isNotBlank() && value.isNotBlank() }
+        val claims = if (mappings[provider]?.let { it != externalId } == true) {
+            mapOf(primary)
+        } else {
+            mappings + primary
+        }
+        val owners = claims.entries.mapNotNull { (key, value) ->
+            getByExternalIdentity(key, value)?.let { (key to value) to it }
+        }.toMap()
+        val primaryOwner = owners[primary]
+        val distinctOwners = owners.values.distinctBy(CanonicalTitle::id)
+
+        suspend fun compatible(title: CanonicalTitle): Boolean {
+            val links = getExternalIdentities(title.id)
+            val ownedClaims = owners.filterValues { it.id == title.id }.keys
+            // An unverified existing link cannot authorize new mappings.
+            if (ownedClaims.any { (key, value) ->
+                    links.none { it.provider == key && it.externalId == value && it.verified }
+                }
+            ) {
+                return false
+            }
+            return links.none { link -> claims[link.provider]?.let { it != link.externalId } == true }
+        }
+
+        val reusable = distinctOwners.singleOrNull()?.takeIf { compatible(it) }
+        val resolved = when {
+            primaryOwner != null -> primaryOwner
+            reusable != null -> {
+                addExternalIdentity(ExternalIdentity(reusable.id, provider, externalId, true, observedAt))
+                reusable
+            }
+            else -> {
+                val title = candidate()
+                getOrCreateByExternalIdentity(
+                    title,
+                    ExternalIdentity(title.id, provider, externalId, true, observedAt),
+                )
+            }
+        }
+
+        // A bridge between already materialized works is unresolved. Keep native
+        // ownership, without attaching even the previously unowned remainder.
+        if (owners.values.any { it.id != resolved.id } || !compatible(resolved)) return resolved
+        val current = getExternalIdentities(resolved.id)
+        if (current.none { it.provider == provider && it.externalId == externalId && it.verified }) return resolved
+        for ((key, value) in claims) {
+            if (key == provider) continue
+            val owner = getByExternalIdentity(key, value)
+            if (owner != null && owner.id != resolved.id) return resolved
+        }
+        for ((key, value) in claims) {
+            if (key != provider && getByExternalIdentity(key, value) == null) {
+                addExternalIdentity(ExternalIdentity(resolved.id, key, value, true, observedAt))
+            }
+        }
+        return resolved
+    }
+
     suspend fun insert(title: CanonicalTitle)
 
     suspend fun upsert(title: CanonicalTitle) {
