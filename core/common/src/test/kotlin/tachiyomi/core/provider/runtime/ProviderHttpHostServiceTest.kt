@@ -574,4 +574,38 @@ class ProviderHttpHostServiceTest {
             blocked.close()
         }
     }
+
+    @Test
+    fun `response limit diagnostics retain only bounded body size observations`() = runBlocking {
+        val server = MockWebServer()
+        server.enqueue(MockResponse(body = "12345678"))
+        server.start()
+
+        try {
+            val owner = ProviderResourceOwner("org.example.diagnostics", "response-size")
+            val origin = server.url("/").let { "${it.scheme}://${it.host}:${it.port}" }
+            val diagnostics = mutableListOf<ProviderHttpDiagnostic>()
+            DefaultProviderHttpHostService(
+                owner = owner,
+                resources = ProviderResourceStore(),
+                policy = ProviderNetworkPolicy(allowedOrigins = setOf(origin), allowLocalNetwork = true),
+                cookieJar = ProviderHttpSessionStore().cookieJar(owner.providerId),
+                maxTextChars = 4,
+                diagnosticSink = diagnostics::add,
+            ).use { http ->
+                runCatching { http.getText(server.url("/inventory").toString()) }.isFailure shouldBe true
+            }
+
+            diagnostics.last().let { failed ->
+                failed.statusCode shouldBe 200
+                failed.failureFamily shouldBe ProviderHttpFailureFamily.RESPONSE_LIMIT
+                failed.responseContentLengthBytes shouldBe 8L
+                failed.responseCharsObserved shouldBe 8L
+            }
+            diagnostics.joinToString().contains("12345678") shouldBe false
+        } finally {
+            server.close()
+        }
+    }
+
 }
