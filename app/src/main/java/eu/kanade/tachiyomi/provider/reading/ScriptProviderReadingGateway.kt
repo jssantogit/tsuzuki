@@ -578,7 +578,7 @@ class ScriptProviderReadingGateway internal constructor(
         val invocationLimits = if (
             nativeChapterStart &&
             providerId.value == "app.tsuzuki.mangaall" &&
-            active.versionCode in setOf(11L, 12L, 13L, 14L, 15L, 16L) &&
+            active.versionCode in setOf(11L, 12L, 13L, 14L, 15L, 16L, 17L) &&
             ProviderHostModule.MANGAALL_CHAPTER_SNAPSHOT in hostPolicy.allowedHostModules() &&
             limits == ProviderRuntimeLimitsDto()
         ) {
