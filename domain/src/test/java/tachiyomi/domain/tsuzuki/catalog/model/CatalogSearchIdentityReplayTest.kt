@@ -165,6 +165,22 @@ class CatalogSearchIdentityReplayTest {
     }
 
     @Test
+    fun `adjacent date exception requires shared MAL and preserves Kitsu extent requirement with Hikka`() {
+        val hikka = CatalogItem(
+            "hikka", "h1", "Example Work", format = CatalogItemFormat.MANHWA,
+            startDate = "2020-01-01", externalIds = mapOf("mal" to "m1"),
+        )
+        val kitsu = hikka.copy(provider = "kitsu", providerId = "k1", startDate = "2020-01-02")
+        listOf(hikka to kitsu, kitsu to hikka).forEach { (a, b) ->
+            conflictsVerifiedPublicationDate(a, b) shouldBe true
+            conflictsVerifiedPublicationDate(a.copy(chapterCount = 10), b.copy(chapterCount = 10)) shouldBe false
+        }
+        val mappedHikka = hikka.copy(externalIds = mapOf("anilist" to "a1"), chapterCount = 10)
+        val mappedKitsu = kitsu.copy(externalIds = mapOf("anilist" to "a1"), chapterCount = 10)
+        conflictsVerifiedPublicationDate(mappedHikka, mappedKitsu) shouldBe true
+    }
+
+    @Test
     fun `Hikka one day publication variants require its exact MAL crosswalk and compatible work evidence`() {
         val mal = CatalogItem(
             "mal",
