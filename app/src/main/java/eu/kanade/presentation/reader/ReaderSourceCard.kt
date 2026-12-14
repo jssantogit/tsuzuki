@@ -157,6 +157,10 @@ fun ColumnScope.ReaderSourceCard(
                 color = colors.secondary,
             )
             val groups = remember(providerOptions) { readerReleaseGroups(providerOptions) }
+            val workGroupCounts = groups.groupingBy { releases ->
+                releases.first().contentSourceId to releases.first().facetId
+            }.eachCount()
+            val workGroupIndexes = mutableMapOf<Pair<String?, String?>, Int>()
             var expansion by remember(providerOptions.firstOrNull()?.canonicalChapterId) {
                 mutableStateOf(emptyMap<Triple<String?, String?, String>, Boolean>())
             }
@@ -164,11 +168,19 @@ fun ColumnScope.ReaderSourceCard(
                 groups.forEach { releases ->
                     val first = releases.first()
                     val sourceName = readerProviderSourceName(first.contentSourceId) ?: return@forEach
+                    val sourceFacet = first.contentSourceId to first.facetId
+                    val workCandidateIndex = (workGroupIndexes[sourceFacet] ?: 0) + 1
+                    workGroupIndexes[sourceFacet] = workCandidateIndex
+                    val displaySourceName = if ((workGroupCounts[sourceFacet] ?: 0) > 1) {
+                        "$sourceName · ${stringResource(MR.strings.tsuzuki_reader_work_candidate, workCandidateIndex)}"
+                    } else {
+                        sourceName
+                    }
                     val language = readerLanguageLabel(first.facetId, displayLocale)
                     if (releases.size == 1) {
                         item(key = first.readerSourceKey) {
                             ReaderSourceOptionRow(
-                                name = sourceName,
+                                name = displaySourceName,
                                 language = language,
                                 group = first.scanlationGroup,
                                 active = activeProviderSourceKey == first.readerSourceKey,
@@ -189,7 +201,7 @@ fun ColumnScope.ReaderSourceCard(
                                     .padding(horizontal = 8.dp, vertical = 10.dp),
                                 verticalArrangement = Arrangement.spacedBy(2.dp),
                             ) {
-                                Text(sourceName, style = MaterialTheme.typography.bodyLarge, color = colors.foreground)
+                                Text(displaySourceName, style = MaterialTheme.typography.bodyLarge, color = colors.foreground)
                                 Text(
                                     listOfNotNull(
                                         language,
