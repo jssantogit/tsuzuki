@@ -1239,6 +1239,8 @@ class CollectProviderReadingEvidence private constructor(
                             elapsedMillis = (System.nanoTime() - queryStarted) / 1_000_000L,
                             candidateCount = result.value.items.size,
                             errorCode = result.value.partialErrorCode,
+                            sourceFailureCode = result.value.partialSourceFailure?.sourceFailureCode,
+                            httpStatus = result.value.partialSourceFailure?.httpStatus,
                         )
                         result.value
                     }
@@ -2139,6 +2141,8 @@ class CollectProviderReadingEvidence private constructor(
                 elapsedMillis = (System.nanoTime() - started) / 1_000_000L,
                 candidateCount = lookup.items.size,
                 errorCode = lookup.partialErrorCode,
+                sourceFailureCode = lookup.partialSourceFailure?.sourceFailureCode,
+                httpStatus = lookup.partialSourceFailure?.httpStatus,
             )
             val matches = exactFacetMatches(target.registration.descriptor.id, title, target.facetId, lookup.items)
             traceLookupCandidates(
@@ -2791,6 +2795,9 @@ class CollectProviderReadingEvidence private constructor(
         diagnosticTitleVariants: List<String>,
     ): ProviderCallResult<LookupSnapshot> {
         val mangaAll = providerId.value == "app.tsuzuki.mangaall"
+        val registration = providerRegistry.registration(providerId)
+        val reviewedDeferredFailure = mangaAll &&
+            registration?.descriptor?.version?.code?.let { it in 17L..18L } == true
         val seenWorks = mutableMapOf<String, ProviderWorkCandidate>()
         val seenCursors = mutableSetOf<String>()
         var cursor: ProviderCursor? = null
@@ -2827,14 +2834,22 @@ class CollectProviderReadingEvidence private constructor(
                     // decoded and bounded source candidates. MangaAll may retain
                     // them only as an INCOMPLETE work lookup: never auto-bind
                     // an edition or publish a canonical chapter snapshot.
-                    // Malformed/schema/policy failures still fail closed.
-                    if (
-                        providerId.value == "app.tsuzuki.mangaall" &&
-                        items.isNotEmpty() &&
-                        isRecoverableTransportFailure(result.error)
-                    ) {
+                    // A reviewed v2 terminal cursor explicitly defers a
+                    // different source's closed failure until healthy pages
+                    // are delivered. Require the actual matching failure and
+                    // unchanged registration; never salvage an arbitrary
+                    // malformed page, challenge response or forged cursor.
+                    val deferred = reviewedDeferredFailure &&
+                        providerRegistry.registration(providerId) == registration &&
+                        MangaAllDeferredLookupFailure.matches(cursor, requestedLanguage, result.error)
+                    if (mangaAll && items.isNotEmpty() && (isRecoverableTransportFailure(result.error) || deferred)) {
                         return ProviderCallResult.Success(
-                            LookupSnapshot(items.toList(), complete = false, partialErrorCode = result.error.code),
+                            LookupSnapshot(
+                                items = items.toList(),
+                                complete = false,
+                                partialErrorCode = result.error.code,
+                                partialSourceFailure = result.error.takeIf { deferred },
+                            ),
                         )
                     }
                     return result
@@ -3752,6 +3767,7 @@ class CollectProviderReadingEvidence private constructor(
         val complete: Boolean,
         // Closed transport failure type for partial diagnostics; no upstream text.
         val partialErrorCode: ProviderErrorCode? = null,
+        val partialSourceFailure: ProviderError? = null,
     )
 
     private data class BindingDiscovery(
