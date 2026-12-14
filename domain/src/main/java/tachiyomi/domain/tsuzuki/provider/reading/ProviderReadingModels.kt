@@ -49,10 +49,15 @@ fun ProviderBindingRef.evidenceProducerId(): String {
         append('\u0000')
         append(externalWorkId)
     }
-    val digest = MessageDigest.getInstance("SHA-256")
-        .digest(identity.encodeToByteArray())
-        .joinToString("") { byte -> "%02x".format(byte.toInt() and 0xFF) }
-    return "provider-binding:$digest"
+    val digest = MessageDigest.getInstance("SHA-256").digest(identity.encodeToByteArray())
+    val hex = CharArray(digest.size * 2)
+    val digits = "0123456789abcdef"
+    digest.forEachIndexed { index, byte ->
+        val unsigned = byte.toInt() and 0xFF
+        hex[index * 2] = digits[unsigned ushr 4]
+        hex[index * 2 + 1] = digits[unsigned and 0x0F]
+    }
+    return "provider-binding:${String(hex)}"
 }
 
 /**
