@@ -35,7 +35,6 @@ import tachiyomi.core.provider.runtime.ProviderBrowserHostService
 import tachiyomi.core.provider.runtime.ProviderHostServiceException
 import tachiyomi.core.provider.runtime.ProviderNetworkPolicy
 import java.io.ByteArrayInputStream
-import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
@@ -77,7 +76,7 @@ class AndroidProviderBrowserHostService(
         if (closed.get()) {
             throw ProviderHostServiceException("Provider browser broker is closed")
         }
-        val initialUrl = policy.validate(url)
+        val initialUrl = policy.validate(url, resolveAddress = false)
         return try {
             withTimeoutOrNull(TimeUnit.SECONDS.toMillis(timeoutSeconds)) {
                 coroutineScope {
@@ -87,7 +86,11 @@ class AndroidProviderBrowserHostService(
                                 if (closed.get()) {
                                     throw ProviderHostServiceException("Provider browser broker is closed")
                                 }
-                                readTextWithinDeadline(initialUrl.toString(), cssSelector)
+                                val validatedUrl = policy.validate(initialUrl.toString())
+                                if (closed.get()) {
+                                    throw ProviderHostServiceException("Provider browser broker is closed")
+                                }
+                                readTextWithinDeadline(validatedUrl.toString(), cssSelector)
                             }
                         }
                     }
@@ -380,7 +383,7 @@ class AndroidProviderBrowserHostService(
         val value = try {
             JSONTokener(rawValue).nextValue() as? JSONObject
         } catch (error: Exception) {
-            throw IOException("Provider browser result could not be decoded", error)
+            throw ProviderHostServiceException("Provider browser result could not be decoded", error)
         } ?: throw ProviderHostServiceException("Provider browser result is not an object")
 
         return when (value.optString("kind")) {
