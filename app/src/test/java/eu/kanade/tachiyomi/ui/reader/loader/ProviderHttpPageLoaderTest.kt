@@ -393,6 +393,70 @@ class ProviderHttpPageLoaderTest {
     }
 
     @Test
+    fun `successful HTML and JSON responses never become ready pages`() = runTest {
+        val server = MockWebServer()
+        server.start()
+        server.enqueue(
+            MockResponse.Builder()
+                .addHeader("Content-Type", "text/html; charset=utf-8")
+                .body("<html>not a page</html>")
+                .build(),
+        )
+        server.enqueue(
+            MockResponse.Builder()
+                .addHeader("Content-Type", "image/jpeg")
+                .body("""{"error":"not a page"}""")
+                .build(),
+        )
+        val loader = ProviderHttpPageLoader(
+            requests = listOf(
+                PreparedHttpPage(
+                    url = server.url("/first.jpg").toString(),
+                    allowedOrigins = setOf(server.origin()),
+                    allowLocalNetwork = true,
+                ),
+                PreparedHttpPage(
+                    url = server.url("/second.jpg").toString(),
+                    allowedOrigins = setOf(server.origin()),
+                    allowLocalNetwork = true,
+                ),
+            ),
+            cacheRoot = tempDir.toFile(),
+        )
+        try {
+            for (page in loader.getPages()) {
+                loader.loadPage(page)
+                (page.status is Page.State.Error) shouldBe true
+            }
+            tempDir.toFile().walkTopDown().none { it.isFile } shouldBe true
+            server.requestCount shouldBe 2
+        } finally {
+            loader.recycle()
+            server.close()
+        }
+    }
+
+    @Test
+    fun `image response guard preserves ordinary binary formats`() {
+        isProviderReaderNonImageResponse(
+            "application/octet-stream",
+            byteArrayOf(0xff.toByte(), 0xd8.toByte(), 0xff.toByte(), 0xe0.toByte()),
+        ) shouldBe false
+        isProviderReaderNonImageResponse(
+            "image/png",
+            byteArrayOf(0x89.toByte(), 0x50, 0x4e, 0x47),
+        ) shouldBe false
+        isProviderReaderNonImageResponse(
+            "application/problem+json",
+            byteArrayOf(),
+        ) shouldBe true
+        isProviderReaderNonImageResponse(
+            null,
+            "  <!DOCTYPE HTML>".encodeToByteArray(),
+        ) shouldBe true
+    }
+
+    @Test
     fun `concurrent requests for one page share the completed file`() = runTest {
         val server = MockWebServer()
         server.start()
