@@ -200,6 +200,32 @@ class AnilistCatalogProviderTest {
     }
 
     @Test
+    fun `rating-only MAL lookup checks known origin even when format is unknown`() = runTest {
+        val client = FakeAnilistGraphqlClient(mediaResponse(media()))
+        val provider = AnilistCatalogProvider(client, json)
+        val item = CatalogItem("mal", "202", "Solo Leveling", country = "JP")
+
+        provider.ratingFor(item).getOrThrow() shouldBe null
+        provider.ratingFor(item.copy(country = "South Korea")).getOrThrow()?.externalId shouldBe "101"
+        provider.ratingFor(item.copy(country = null)).getOrThrow()?.externalId shouldBe "101"
+        client.callCount shouldBe 3
+    }
+
+    @Test
+    fun `null native media is missing while malformed native media is a serialization failure`() = runTest {
+        val item = CatalogItem("mal", "202", "Solo Leveling")
+        val missing = AnilistCatalogProvider(FakeAnilistGraphqlClient(mediaResponse("null")), json)
+        val malformed = AnilistCatalogProvider(FakeAnilistGraphqlClient(mediaResponse("[]")), json)
+
+        (missing.getDetails("101").exceptionOrNull() is CatalogError.ItemNotFound) shouldBe true
+        (missing.ratings("101").exceptionOrNull() is CatalogError.ItemNotFound) shouldBe true
+        missing.ratingFor(item).getOrThrow() shouldBe null
+        (malformed.getDetails("101").exceptionOrNull() is CatalogError.SerializationError) shouldBe true
+        (malformed.ratings("101").exceptionOrNull() is CatalogError.SerializationError) shouldBe true
+        (malformed.ratingFor(item).exceptionOrNull() is CatalogError.SerializationError) shouldBe true
+    }
+
+    @Test
     fun `ratings reject an adult response even when the server ignores the query filter`() = runTest {
         val client = FakeAnilistGraphqlClient(
             mediaResponse("""{"id":101,"type":"MANGA","isAdult":true,"averageScore":84}"""),
