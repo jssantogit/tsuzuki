@@ -46,6 +46,21 @@ data class CatalogItem(
     val metadataEvidence: List<CatalogMetadataEvidence> = emptyList(),
 )
 
+/** Normalize recognized publication origins; missing or unfamiliar labels are not contradictions. */
+fun String?.knownCatalogOriginCode(): String? = when (this?.trim()?.lowercase()) {
+    "jp", "jpn", "japan" -> "JP"
+    "kr", "kor", "korea", "south korea" -> "KR"
+    "cn", "chn", "china" -> "CN"
+    "tw", "twn", "taiwan" -> "TW"
+    else -> null
+}
+
+internal fun conflictsCatalogOrigin(left: CatalogItem, right: CatalogItem): Boolean {
+    val leftOrigin = left.country.knownCatalogOriginCode()
+    val rightOrigin = right.country.knownCatalogOriginCode()
+    return leftOrigin != null && rightOrigin != null && leftOrigin != rightOrigin
+}
+
 /** Provider-native format and origin evidence retained when metadata is harmonized. */
 data class CatalogMetadataEvidence(
     val provider: String,
@@ -239,7 +254,10 @@ internal fun mergeCatalogItemsByVerifiedIdentity(
         val quarantined = group.any {
             it.hasIdentityConflict || it.identityConflict || it.hasDisconnectedIdentityEvidence()
         }
-        if (conflicting || publicationConflict || quarantined) {
+        // A shared ID cannot bridge explicitly contradictory origins, even
+        // in the generic merge used by Discover.
+        val originConflict = group.mapNotNull { it.country.knownCatalogOriginCode() }.distinct().size > 1
+        if (conflicting || publicationConflict || quarantined || originConflict) {
             val evidence = group.flatMap(CatalogItem::sourceIdentityEvidence).distinct()
             group.groupBy { it.provider to it.providerId }.values.map { nativeRows ->
                 mergeVerifiedCatalogGroup(nativeRows.map { it.withQuarantinedIdentity() })
