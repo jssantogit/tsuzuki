@@ -5,7 +5,9 @@ import tachiyomi.domain.tsuzuki.artwork.model.TitleArtworkObservation
 import tachiyomi.domain.tsuzuki.artwork.repository.TitleArtworkRepository
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
+import tachiyomi.domain.tsuzuki.catalog.model.allowsPersistentCatalogContent
 import tachiyomi.domain.tsuzuki.catalog.model.preferredDisplayTitle
+import tachiyomi.domain.tsuzuki.catalog.model.safeExternalIdsOrNull
 import tachiyomi.domain.tsuzuki.library.model.TitleFormatObservation
 import tachiyomi.domain.tsuzuki.metadata.ReportedChapterCount
 import tachiyomi.domain.tsuzuki.metadata.repository.ReportedChapterCountRepository
@@ -62,12 +64,24 @@ class MaterializeCanonicalTitleFromCatalog internal constructor(
     )
 
     suspend fun execute(catalogItem: CatalogItem): CanonicalTitle {
-        val title = materializeCanonicalTitle.fromCatalog(
+        require(catalogItem.allowsPersistentCatalogContent()) {
+            "Catalog item requires valid provider provenance"
+        }
+        val safeIds = catalogItem.safeExternalIdsOrNull()
+        val materialized = materializeCanonicalTitle.fromCatalog(
             displayTitle = catalogItem.preferredDisplayTitle(),
             provider = catalogItem.provider,
             externalId = catalogItem.providerId,
-            externalIds = if (catalogItem.hasIdentityConflict) emptyMap() else catalogItem.externalIds,
+            externalIds = safeIds.orEmpty(),
         )
+        val title = if (safeIds != null && titleNameObservationRepository != null) {
+            materializeCanonicalTitle.replaceLegacyAniListDisplayTitleIfUnchanged(
+                materialized,
+                catalogItem.preferredDisplayTitle(),
+            )
+        } else {
+            materialized
+        }
         val now = clock()
         // Search rows can omit an extent already acquired from native details.
         // Absence is not a correction of a previously reported positive count.
@@ -81,12 +95,18 @@ class MaterializeCanonicalTitleFromCatalog internal constructor(
                 ),
             )
         }
-        if (catalogItem.format != CatalogItemFormat.UNKNOWN) {
+        val nativeFormat = catalogItem.metadataEvidence.firstOrNull {
+            it.provider == catalogItem.provider && it.providerWorkId == catalogItem.providerId
+        }?.format ?: catalogItem.format.takeIf {
+            catalogItem.metadataEvidence.isEmpty() && safeIds != null &&
+                catalogItem.titles.keys.none { key -> key.startsWith("source:") }
+        }
+        if (nativeFormat != null && nativeFormat != CatalogItemFormat.UNKNOWN) {
             titleFormatObservationRepository?.upsert(
                 TitleFormatObservation(
                     canonicalTitleId = title.id,
                     provider = catalogItem.provider,
-                    format = catalogItem.format,
+                    format = nativeFormat,
                     updatedAt = now,
                 ),
             )
@@ -119,8 +139,20 @@ class MaterializeCanonicalTitleFromCatalog internal constructor(
     ) {
         val repository = titleNameObservationRepository ?: return
         val seen = linkedSetOf(normalizeForDiscovery(title.displayTitle))
-        val observedNames = sequenceOf("primary" to catalogItem.title) +
-            catalogItem.titles.asSequence().map { it.key to it.value }
+        val nativeEvidence = catalogItem.titleEvidence.filter {
+            it.provider == catalogItem.provider && it.providerWorkId == catalogItem.providerId
+        }
+        val primary = nativeEvidence.firstOrNull { it.sourceKey == "primary" }?.value ?: catalogItem.title
+        val observedNames = when {
+            nativeEvidence.isNotEmpty() -> sequenceOf("primary" to primary) +
+                nativeEvidence.asSequence()
+                    .filterNot { it.sourceKey == "primary" }
+                    .map { it.sourceKey to it.value }
+            catalogItem.safeExternalIdsOrNull() == null ||
+                catalogItem.titles.keys.any { it.startsWith("source:") } -> sequenceOf("primary" to catalogItem.title)
+            else -> sequenceOf("primary" to catalogItem.title) +
+                catalogItem.titles.asSequence().map { it.key to it.value }
+        }
         observedNames.forEach { (rawSourceKey, rawValue) ->
             val sourceKey = rawSourceKey.trim()
             val value = rawValue.trim()
