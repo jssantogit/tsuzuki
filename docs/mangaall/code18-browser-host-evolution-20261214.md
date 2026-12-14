@@ -76,6 +76,12 @@ The code17 package pin, publication gate and production source permissions remai
 - Recheck the captured provider registration and bibliographic identity after waiting for facet/global admission and again after releasing network permits, before handing the batch to reconciliation. Obsolete targets return incomplete empty evidence, with sanitized rejection diagnostics. Existing grant and binding checks remain unchanged; this does not make authorization changes atomic with the consumer's persistence transaction.
 - Added a fixed digest regression using an independently calculated SHA-256 reference (including Unicode and a null facet) and a queued-facet registration revocation regression. No JVM/Android tests executed and no latency improvement measured yet.
 
+## Preferred inventory reuse and binding consistency
+
+- Reuse the already materialized, ordered evidence from accepted preferred pages, rather than accumulating a redundant observation list and hashing every chapter again on completion. Promote a fresh snapshot only on successful execution with an explicitly accepted terminal cursor (including a valid zero-row terminal page); resumed native snapshots retain the existing durable-prefix proof requirement.
+- Check that the selected preferred binding is still exactly the available persisted binding before starting chapter collection, after transport returns, and before retaining results from supplementary collection. A changed/unavailable binding invalidates both pending snapshots and timeout salvage. Supplementary failures may retain the primary only if its binding, identity, registration and native grant still permit it.
+- Two regressions cover ordered evidence and unchanged observation age across a terminal scan, and a binding made unavailable during a chapter request. Independently confirmed all four digest fixtures from the preceding batch using Python hashlib. Kotlin compilation, test execution, transaction-level concurrency and physical performance remain unverified.
+
 ## Deferred until physical validation
 
 - Evaluate measured lifecycle and cache costs using authorized local fixtures. Existing isolated profiles are retained.
