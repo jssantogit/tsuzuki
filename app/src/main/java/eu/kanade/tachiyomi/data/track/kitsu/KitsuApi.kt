@@ -125,7 +125,8 @@ internal fun selectKitsuPublicCreatorCredits(
     val sameWork = graphql.id == rest.id &&
         graphql.subtype.equals(rest.subtype, ignoreCase = true) &&
         !graphql.staff.pageInfo.hasNextPage && !rest.staff.pageInfo.hasNextPage &&
-        graphql.titles?.preferred?.trim()?.equals(rest.titles?.preferred?.trim(), ignoreCase = true) == true
+        !graphql.titles?.preferred.isNullOrBlank() &&
+        !rest.titles?.preferred.isNullOrBlank()
     if (!sameWork) return null
 
     val storyRoles = setOf("story", "story & art", "author")

@@ -85,7 +85,12 @@ class KitsuRestCreatorCreditsTest {
         val romanizedMerge = requireNotNull(selectKitsuPublicCreatorCredits(romanizedGraph, romanizedRest))
         romanizedMerge.hasStoryCredit() shouldBe true
         romanizedMerge.hasArtistCredit() shouldBe true
-        val differentWork = both.copy(titles = KitsuPublicMangaTitles("Another manga"))
+        val differentPreferredTitle = both.copy(titles = KitsuPublicMangaTitles("Another manga"))
+        val localizedMerge = requireNotNull(selectKitsuPublicCreatorCredits(author, differentPreferredTitle))
+        localizedMerge.hasStoryCredit() shouldBe true
+        localizedMerge.hasArtistCredit() shouldBe true
+
+        val differentWork = both.copy(id = "999")
         selectKitsuPublicCreatorCredits(author, differentWork) shouldBe null
     }
 
