@@ -1292,8 +1292,17 @@ class SearchIntegrationsTest {
             authors = listOf("尾田栄一郎"),
         )
         val rows = listOf(kitsu, updates, bangumi)
-        fun provider(item: CatalogItem, aliases: List<String>, workId: String = item.providerId): CreatorAliasProvider =
-            object : CreatorAliasProvider {
+        fun provider(
+            item: CatalogItem,
+            aliases: List<String>,
+            workId: String = item.providerId,
+            role: CreatorCreditRole = CreatorCreditRole.AUTHOR,
+        ): CreatorAliasProvider {
+            val creditedName = when (role) {
+                CreatorCreditRole.AUTHOR -> item.authors.single()
+                CreatorCreditRole.ARTIST -> item.artists.single()
+            }
+            return object : CreatorAliasProvider {
                 override val integrationId = IntegrationId(item.provider)
                 override suspend fun getDetails(externalId: String): Result<CatalogItem> = Result.success(item)
                 override suspend fun creatorAliases(externalId: String): Result<List<CatalogCreatorAliasEvidence>> =
@@ -1302,14 +1311,15 @@ class SearchIntegrationsTest {
                             CatalogCreatorAliasEvidence(
                                 workExternalId = workId,
                                 creatorExternalId = "person",
-                                role = CreatorCreditRole.AUTHOR,
-                                creditedName = item.authors.single(),
-                                primaryName = item.authors.single(),
+                                role = role,
+                                creditedName = creditedName,
+                                primaryName = creditedName,
                                 aliases = aliases,
                             ),
                         ),
                     )
             }
+        }
         val mu = provider(updates, listOf("ODA Eiichirou"))
         val bgm = provider(bangumi, listOf("Oda Eiichirou"))
         val search = SearchIntegrations(registry(metadataProviders = listOf(mu, bgm)))
@@ -1329,6 +1339,15 @@ class SearchIntegrationsTest {
         val wrong = provider(bangumi, listOf("Oda Eiichirou"), workId = "other")
         val rejected = SearchIntegrations(registry(metadataProviders = listOf(mu, wrong)))
         rejected.projectSearchResults(rows, rejected.fetchSearchDuplicateEvidence(rows)) shouldBe rows
+
+        val artistItem = bangumi.copy(authors = emptyList(), artists = listOf("尾田栄一郎"))
+        val artistProvider = provider(artistItem, listOf("Oda Eiichirou"), role = CreatorCreditRole.ARTIST)
+        val roleAware = SearchIntegrations(registry(metadataProviders = listOf(mu, artistProvider)))
+        val roleRows = listOf(kitsu, updates, artistItem)
+        val roleEvidence = roleAware.fetchSearchDuplicateEvidence(roleRows)
+        roleEvidence.creatorAliases[artistItem.provider to artistItem.providerId]?.map { it.role } shouldBe
+            listOf(CreatorCreditRole.ARTIST)
+        roleAware.projectSearchResults(roleRows, roleEvidence) shouldBe listOf(kitsu, artistItem)
     }
 
     @Test
