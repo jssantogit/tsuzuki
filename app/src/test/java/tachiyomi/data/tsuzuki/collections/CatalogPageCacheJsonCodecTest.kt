@@ -12,6 +12,7 @@ import tachiyomi.domain.tsuzuki.catalog.model.CatalogPage
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogScore
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogTagEvidence
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogTitleEvidence
+import tachiyomi.domain.tsuzuki.catalog.model.safeExternalIdsOrNull
 
 class CatalogPageCacheJsonCodecTest {
 
@@ -74,7 +75,9 @@ class CatalogPageCacheJsonCodecTest {
 
         CatalogPageCacheJsonCodec.decode(
             CatalogPageCacheJsonCodec.encode(page),
-        ) shouldBe page
+        ) shouldBe page.copy(
+            items = page.items.map { it.copy(hasIdentityConflict = it.identityConflict) },
+        )
     }
 
     @Test
@@ -156,7 +159,32 @@ class CatalogPageCacheJsonCodecTest {
             .replace(",\"externalIds\":{}", "")
             .replace(",\"identityEvidence\":[]", "")
             .replace(",\"metadataEvidence\":[]", "")
-        CatalogPageCacheJsonCodec.decode(legacy) shouldBe page
+        val decoded = CatalogPageCacheJsonCodec.decode(legacy)
+        decoded shouldBe page.copy(
+            items = page.items.map { it.copy(hasIdentityConflict = true) },
+        )
+        decoded.items.single().safeExternalIdsOrNull() shouldBe null
+    }
+
+    @Test
+    fun `either quarantine marker survives cache reload and blocks external mappings`() {
+        val original = CatalogItem(
+            provider = "kitsu",
+            providerId = "42",
+            title = "Title",
+            externalIds = mapOf("mal" to "13"),
+        )
+        listOf(
+            original.copy(hasIdentityConflict = true),
+            original.copy(identityConflict = true),
+        ).forEach { quarantined ->
+            val decoded = CatalogPageCacheJsonCodec.decode(
+                CatalogPageCacheJsonCodec.encode(CatalogPage(listOf(quarantined), false)),
+            ).items.single()
+            decoded.hasIdentityConflict shouldBe true
+            decoded.identityConflict shouldBe true
+            decoded.safeExternalIdsOrNull() shouldBe null
+        }
     }
 
     @Test

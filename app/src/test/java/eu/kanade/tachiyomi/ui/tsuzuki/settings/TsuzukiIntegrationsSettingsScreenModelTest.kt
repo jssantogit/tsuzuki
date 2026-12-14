@@ -93,6 +93,7 @@ class TsuzukiIntegrationsSettingsScreenModelTest {
             .shouldBeInstanceOf<TsuzukiIntegrationsSettingsState.Loaded>()
         state.items.map { it.id.value } shouldContainExactly listOf(
             "tsuzuki",
+            "anilist",
             "kitsu",
             "mal",
             "mangaupdates",
@@ -105,6 +106,11 @@ class TsuzukiIntegrationsSettingsScreenModelTest {
             "suwayomi",
         )
         state.items.all { !it.enabled } shouldBe true
+        val anilist = state.items.single { it.id.value == "anilist" }
+        anilist.supportsTracking shouldBe false
+        (IntegrationCapability.CHAPTER_INVENTORY in anilist.capabilities) shouldBe false
+        (IntegrationCapability.USER_LISTS in anilist.capabilities) shouldBe false
+        (IntegrationCapability.SEARCH in anilist.configurableCapabilities) shouldBe true
     }
 
     @Test
