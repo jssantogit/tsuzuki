@@ -8,34 +8,13 @@ pluginManagement {
     }
     includeBuild("gradle/build-logic")
     repositories {
-        gradlePluginPortal()
         google()
-        exclusiveContent {
-            forRepository {
-                maven {
-                    name = "MavenCentralMirror"
-                    url = uri("https://maven-central.storage-download.googleapis.com/maven2/")
-                }
-            }
-            filter {
-                includeGroupByRegex("org\\.jetbrains\\.kotlin.*")
-                includeGroupByRegex("com\\.diffplug\\.durian.*")
-                includeGroup("com.diffplug.spotless")
-                includeGroup("org.eclipse.jgit")
-                includeGroup("commons-codec")
-                includeGroupByRegex("com\\.googlecode\\..*")
-                includeGroup("org.slf4j")
-                includeGroup("org.junit")
-                includeGroup("com.google.code.gson")
-                includeGroup("org.tukaani")
-                includeGroupByRegex("com\\.squareup\\.okhttp3(\\..*)?")
-                includeGroupByRegex("com\\.squareup\\.okio(\\..*)?")
-                includeGroupByRegex("org\\.sonatype\\.oss.*")
-                includeGroupByRegex("org\\.apache(\\..*)?")
-                includeGroupByRegex("org\\.eclipse\\.platform.*")
-                includeGroupByRegex("dev\\.equo\\.ide.*")
-            }
+        // Resolve Maven Central artifacts directly before the plugin portal's redirects.
+        maven {
+            name = "MavenCentralMirror"
+            url = uri("https://maven-central.storage-download.googleapis.com/maven2/")
         }
+        gradlePluginPortal()
         mavenCentral()
         maven(url = "https://www.jitpack.io")
     }
@@ -54,31 +33,10 @@ dependencyResolutionManagement {
     @Suppress("UnstableApiUsage")
     repositories {
         google()
-        exclusiveContent {
-            forRepository {
-                maven {
-                    name = "MavenCentralMirror"
-                    url = uri("https://maven-central.storage-download.googleapis.com/maven2/")
-                }
-            }
-            filter {
-                includeGroupByRegex("org\\.jetbrains\\.kotlin.*")
-                includeGroupByRegex("com\\.diffplug\\.durian.*")
-                includeGroup("com.diffplug.spotless")
-                includeGroup("org.eclipse.jgit")
-                includeGroup("commons-codec")
-                includeGroupByRegex("com\\.googlecode\\..*")
-                includeGroup("org.slf4j")
-                includeGroup("org.junit")
-                includeGroup("com.google.code.gson")
-                includeGroup("org.tukaani")
-                includeGroupByRegex("com\\.squareup\\.okhttp3(\\..*)?")
-                includeGroupByRegex("com\\.squareup\\.okio(\\..*)?")
-                includeGroupByRegex("org\\.sonatype\\.oss.*")
-                includeGroupByRegex("org\\.apache(\\..*)?")
-                includeGroupByRegex("org\\.eclipse\\.platform.*")
-                includeGroupByRegex("dev\\.equo\\.ide.*")
-            }
+        // Resolve Maven Central artifacts directly before the plugin portal's redirects.
+        maven {
+            name = "MavenCentralMirror"
+            url = uri("https://maven-central.storage-download.googleapis.com/maven2/")
         }
         mavenCentral()
         maven(url = "https://www.jitpack.io")
