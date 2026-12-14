@@ -2204,9 +2204,17 @@ class CollectProviderReadingEvidence private constructor(
                     return@collectSourceLanes
                 }
                 val preview = nativePreviews[source.ref]
-                if (preview != null &&
-                    (preview.checkpoint != saved || !nativeCoverageStillAuthorized(target, source.ref))
-                ) {
+                val requiresNativeGrant = MangaAllNativeChapterCoverage.supports(versionCode, source.ref)
+                if (requiresNativeGrant && !nativeCoverageStillAuthorized(target, source.ref)) {
+                    traceSourceSchedule(
+                        canonicalTitleId,
+                        source.ref,
+                        DiagnosticSourceScheduleReason.AUTHORIZATION_CHANGED,
+                        DiagnosticOutcome.REJECTED,
+                    )
+                    return@collectSourceLanes
+                }
+                if (preview != null && preview.checkpoint != saved) {
                     traceSourceSchedule(
                         canonicalTitleId,
                         source.ref,
@@ -2289,7 +2297,8 @@ class CollectProviderReadingEvidence private constructor(
                 suspend fun publishAcceptedPages() = publicationMutex.withLock {
                     // Revalidate after waiting for another source's publication.
                     // Revoked identity may not advance the cursor or leak evidence.
-                    if ((preview != null && !nativeCoverageStillAuthorized(target, source.ref)) ||
+                    if (providerRegistry.registration(source.ref.providerId) != target.registration ||
+                        (requiresNativeGrant && !nativeCoverageStillAuthorized(target, source.ref)) ||
                         !provisionalAssociationAuthorized(canonicalTitleId, source.ref)
                     ) {
                         traceSourceSchedule(
