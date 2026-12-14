@@ -198,6 +198,47 @@ class SearchIntegrationsTest {
     }
 
     @Test
+    fun `unknown search format can acquire a crosswalk after native details verify its format`() = runTest {
+        val mal = CatalogItem(
+            provider = "mal",
+            providerId = "75243",
+            title = "The Royal Tutor",
+            format = CatalogItemFormat.MANGA,
+            authors = listOf("Higasa Akai"),
+            startDate = "2013-11-18",
+            chapterCount = 103,
+        )
+        val hikka = CatalogItem(
+            provider = "hikka",
+            providerId = "royal-tutor",
+            title = "Koshaku no Kyoju",
+            format = CatalogItemFormat.UNKNOWN,
+            authors = listOf("Higasa Akai"),
+            startDate = "2013-11-18",
+            chapterCount = 103,
+        )
+        val metadata = object : MetadataProvider {
+            override val integrationId = IntegrationId("hikka")
+            override suspend fun getDetails(externalId: String): Result<CatalogItem> =
+                Result.success(
+                    hikka.copy(
+                        format = CatalogItemFormat.MANGA,
+                        externalIds = mapOf("mal" to mal.providerId),
+                    ),
+                )
+        }
+        val search = SearchIntegrations(registry(metadataProviders = listOf(metadata)))
+        val rows = listOf(mal, hikka)
+
+        collapseCorroboratedSearchDuplicates(rows).size shouldBe 2
+        val evidence = search.fetchSearchDuplicateEvidence(rows)
+        val merged = search.consolidateEnrichedResults(rows, evidence.details).single()
+
+        merged.format shouldBe CatalogItemFormat.MANGA
+        merged.externalIds shouldBe mapOf("mal" to "75243", "hikka" to "royal-tutor")
+    }
+
+    @Test
     fun `published MAL mappings do not override conflicting creator roles across translated titles`() = runTest {
         val mal = CatalogItem(
             provider = "mal",

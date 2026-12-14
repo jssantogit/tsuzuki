@@ -212,9 +212,12 @@ class SearchIntegrations(
                         candidate.providerId.isNotBlank() &&
                         candidate.externalIds[candidate.provider]?.let { it != candidate.providerId } != true &&
                         candidate.externalIds["mal"].isNullOrBlank() &&
-                        candidate.format != CatalogItemFormat.UNKNOWN &&
                         malAnchors.any { anchor ->
-                            if (anchor.format != candidate.format) {
+                            if (
+                                anchor.format != CatalogItemFormat.UNKNOWN &&
+                                candidate.format != CatalogItemFormat.UNKNOWN &&
+                                anchor.format != candidate.format
+                            ) {
                                 false
                             } else {
                                 val candidateIds = candidate.externalIds + (candidate.provider to candidate.providerId)
