@@ -18,6 +18,7 @@ import tachiyomi.domain.tsuzuki.catalog.diagnostics.recordCatalogProviderResult
 import tachiyomi.domain.tsuzuki.catalog.diagnostics.recordCatalogProviderSet
 import tachiyomi.domain.tsuzuki.catalog.diagnostics.toCatalogDiagnosticOutcome
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogPage
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogPresentationProjection
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogQuery
