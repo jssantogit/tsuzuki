@@ -942,7 +942,7 @@ class CollectProviderReadingEvidence private constructor(
                     // A transport failure after verified pages is not an empty
                     // inventory. Keep those pages additive, never authoritative.
                     // Structural limits and malformed results still fail closed.
-                    val recoverable = result.error.code in RECOVERABLE_LOOKUP_ERRORS &&
+                    val recoverable = isRecoverableInventoryFailure(result.error) &&
                         !blocksCollection(binding)
                     if (saved != null && acceptedPages == 0 &&
                         result.error.code == ProviderErrorCode.SOURCE_READ_ERROR &&
@@ -2431,7 +2431,7 @@ class CollectProviderReadingEvidence private constructor(
                     throw error
                 }
                 if (result is ProviderCallResult.Failure &&
-                    result.error.code !in RECOVERABLE_LOOKUP_ERRORS
+                    !isRecoverableInventoryFailure(result.error)
                 ) {
                     // Apply the same fail-closed rule as preferred inventory collection.
                     // Permission, identity, policy and structural failures invalidate this
@@ -3566,6 +3566,15 @@ class CollectProviderReadingEvidence private constructor(
             ProviderErrorCode.SOURCE_READ_ERROR,
             ProviderErrorCode.HOST_ERROR,
         )
+        // Typed identity/access failures must not be mistaken for transient
+        // SOURCE_READ_ERROR or NETWORK_ERROR solely because of the outer code.
+        private fun isRecoverableInventoryFailure(error: ProviderError): Boolean =
+            error.code in RECOVERABLE_LOOKUP_ERRORS &&
+                error.sourceFailureCode != ProviderLookupFailureCode.CHALLENGE_BLOCKED &&
+                error.sourceFailureCode != ProviderLookupFailureCode.INVALID_RESPONSE &&
+                error.httpStatus?.let { it !in 400..499 || it == 408 } != false &&
+                error.pageFailureStage == null
+
         const val MAX_LOOKUP_PAGES = 8
         const val MAX_EMPTY_BINDING_FALLBACK_LOOKUP_PAGES = 2
         const val MAX_EMPTY_BINDING_FALLBACK_QUERIES = 3
