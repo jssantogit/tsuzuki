@@ -90,6 +90,7 @@ class ResolveCanonicalMetadataTest {
             includeKitsu: Boolean = true,
             muTitle: String = "Verified title",
             muDate: String = "2024",
+            kitsuAuthors: List<String> = emptyList(),
             reverseMapping: Map<String, String> = emptyMap(),
             recorder: StructuredDiagnosticRecorder = NoOpStructuredDiagnosticRecorder,
         ): ResolvedMetadata {
@@ -102,7 +103,7 @@ class ResolveCanonicalMetadataTest {
                     "kitsu",
                     "40740",
                     "Verified title",
-                    authors = listOf("Kitsu writer"),
+                    authors = kitsuAuthors,
                     startDate = "2024",
                     externalIds = kitsuMapping,
                 ),
@@ -126,19 +127,22 @@ class ResolveCanonicalMetadataTest {
             ).resolveReadingIdentity(TITLE_ID).getOrThrow()
         }
 
-        resolve(emptyMap()).authors?.value shouldBe listOf("Kitsu writer")
+        val kitsuCredit = listOf("Kitsu writer")
+        resolve(emptyMap(), kitsuAuthors = kitsuCredit).authors?.value shouldBe kitsuCredit
         resolve(emptyMap(), includeKitsu = false).authors shouldBe null
         val mapping = mapOf("mangaupdates" to "145982")
         resolve(mapping).authors?.value shouldBe listOf("MU writer")
-        resolve(mapping, muTitle = "Other title").authors?.value shouldBe listOf("Kitsu writer")
-        resolve(mapping, muTitle = "Verified title Extras").authors?.value shouldBe listOf("Kitsu writer")
-        resolve(mapping, muDate = "2020").authors?.value shouldBe listOf("Kitsu writer")
+        resolve(mapping, muTitle = "Other title", kitsuAuthors = kitsuCredit).authors?.value shouldBe kitsuCredit
+        resolve(mapping, muTitle = "Verified title Extras", kitsuAuthors = kitsuCredit).authors?.value shouldBe kitsuCredit
+        resolve(mapping, muDate = "2020", kitsuAuthors = kitsuCredit).authors?.value shouldBe kitsuCredit
+        resolve(mapping, kitsuAuthors = kitsuCredit).authors?.value shouldBe kitsuCredit
+        resolve(mapping, kitsuAuthors = listOf("MU writer")).authors?.providerId?.value shouldBe "mangaupdates"
         val reverse = mapOf("kitsu" to "40740")
         resolve(emptyMap(), reverseMapping = reverse).authors?.value shouldBe listOf("MU writer")
         resolve(emptyMap(), includeKitsu = false, reverseMapping = reverse).authors shouldBe null
 
         val recorder = RecordingDiagnosticRecorder(detailedCaptureActive = true)
-        resolve(mapping, muTitle = "Other title", recorder = recorder)
+        resolve(mapping, muTitle = "Other title", kitsuAuthors = kitsuCredit, recorder = recorder)
         val rejected = recorder.events.single { it.outcome == DiagnosticOutcome.REJECTED }
         StructuredDiagnosticSanitizer.sanitize(
             rejected,
@@ -151,6 +155,35 @@ class ResolveCanonicalMetadataTest {
         attributes[DiagnosticAttribute.PROVIDER_ID] shouldBe DiagnosticAttributeValue.Text("kitsu")
         attributes[DiagnosticAttribute.CREATOR_COUNT] shouldBe DiagnosticAttributeValue.Number(1)
         attributes[DiagnosticAttribute.ARTIST_COUNT] shouldBe DiagnosticAttributeValue.Number(0)
+    }
+
+    @Test
+    fun `blank higher priority staff does not mask valid lower priority credits`() = runTest {
+        val repository = FakeCanonicalTitleRepository(
+            identities = listOf(identity("mal", "m1"), identity("kitsu", "k1")),
+        )
+        val mal = FakeMetadataProvider(
+            "mal",
+            CatalogItem("mal", "m1", "Verified title", authors = listOf(" "), artists = listOf("", " ")),
+        )
+        val kitsu = FakeMetadataProvider(
+            "kitsu",
+            CatalogItem("kitsu", "k1", "Verified title", authors = listOf("Writer", ""), artists = listOf("Artist")),
+        )
+        val resolver = ResolveCanonicalMetadata(
+            repository,
+            FakeRegistry(listOf(mal, kitsu)),
+            mockk(relaxed = true),
+            NoOpStructuredDiagnosticRecorder,
+        )
+        val reading = resolver.resolveReadingIdentity(TITLE_ID).getOrThrow()
+        val details = resolver.execute(TITLE_ID).getOrThrow()
+        listOf(reading, details).forEach { resolved ->
+            resolved.authors?.value shouldBe listOf("Writer")
+            resolved.artists?.value shouldBe listOf("Artist")
+            resolved.authors?.externalId shouldBe "k1"
+            resolved.artists?.providerId?.value shouldBe "kitsu"
+        }
     }
 
     @Test
