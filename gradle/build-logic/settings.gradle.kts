@@ -22,8 +22,12 @@ pluginManagement {
                 includeGroup("com.diffplug.spotless")
                 includeGroup("org.eclipse.jgit")
                 includeGroup("commons-codec")
-                includeGroup("com.googlecode.javaewah")
+                includeGroupByRegex("com\\.googlecode\\..*")
                 includeGroup("org.slf4j")
+                includeGroupByRegex("org\\.sonatype\\.oss.*")
+                includeGroupByRegex("org\\.apache\\.commons.*")
+                includeGroupByRegex("org\\.eclipse\\.platform.*")
+                includeGroupByRegex("dev\\.equo\\.ide.*")
             }
         }
     }
@@ -46,8 +50,12 @@ dependencyResolutionManagement {
                 includeGroup("com.diffplug.spotless")
                 includeGroup("org.eclipse.jgit")
                 includeGroup("commons-codec")
-                includeGroup("com.googlecode.javaewah")
+                includeGroupByRegex("com\\.googlecode\\..*")
                 includeGroup("org.slf4j")
+                includeGroupByRegex("org\\.sonatype\\.oss.*")
+                includeGroupByRegex("org\\.apache\\.commons.*")
+                includeGroupByRegex("org\\.eclipse\\.platform.*")
+                includeGroupByRegex("dev\\.equo\\.ide.*")
             }
         }
         mavenCentral()
