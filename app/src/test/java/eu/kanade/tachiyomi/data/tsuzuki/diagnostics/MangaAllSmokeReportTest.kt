@@ -246,6 +246,69 @@ class MangaAllSmokeReportTest {
     }
 
     @Test
+    fun `smoke selects the Fable principal only after every native candidate is covered`() {
+        val mal = CatalogItem(
+            "mal",
+            "87844",
+            "The Fable",
+            format = CatalogItemFormat.MANGA,
+            startDate = "2014-11-01",
+            chapterCount = 240,
+            volumeCount = 22,
+            authors = listOf("Katsuhisa Minami"),
+            artists = listOf("Katsuhisa Minami"),
+            externalIds = mapOf("mal" to "87844"),
+        )
+        val shikimori = mal.copy(
+            provider = "shikimori",
+            externalIds = mapOf("shikimori" to "87844", "mal" to "87844"),
+            volumeCount = null,
+        )
+        val kitsu = mal.copy(
+            provider = "kitsu",
+            providerId = "35659",
+            externalIds = mapOf("kitsu" to "35659", "mal" to "87844", "anilist" to "94490"),
+        )
+        val extras = mal.copy(
+            providerId = "161696",
+            startDate = "2018-03-06",
+            chapterCount = 16,
+            volumeCount = 1,
+            titles = mapOf("en" to "The Fable Extras", "alias" to "The Fable Omakes"),
+            externalIds = mapOf("mal" to "161696", "shikimori" to "161696"),
+        )
+        val updates = mal.copy(
+            provider = "mangaupdates",
+            providerId = "67109595079",
+            startDate = "2014",
+            chapterCount = null,
+            volumeCount = null,
+            authors = listOf("MINAMI Katsuhisa"),
+            artists = listOf("MINAMI Katsuhisa"),
+            externalIds = mapOf("mangaupdates" to "67109595079"),
+        )
+        val eligible = listOf(mal, shikimori, extras, kitsu, updates)
+        val consolidatedMain = mal.copy(
+            externalIds = mapOf(
+                "mal" to "87844",
+                "shikimori" to "87844",
+                "kitsu" to "35659",
+                "anilist" to "94490",
+            ),
+        )
+        val consolidated = listOf(consolidatedMain, extras, updates)
+
+        selectSmokePrincipalEdition("The Fable", eligible, consolidated) shouldBe consolidatedMain
+        selectSmokePrincipalEdition("The Fable", eligible, listOf(consolidatedMain, extras)) shouldBe null
+        val conflictingExtras = extras.copy(externalIds = mapOf("mal" to "87844"))
+        selectSmokePrincipalEdition(
+            "The Fable",
+            eligible,
+            listOf(consolidatedMain, conflictingExtras, updates),
+        ) shouldBe null
+    }
+
+    @Test
     fun `fully verified identity selection is independent of the presentation representative`() {
         val mal = CatalogItem("mal", "42", "English title", format = CatalogItemFormat.MANGA)
         val peer = mal.copy(provider = "kitsu", providerId = "99", title = "Native spelling")
