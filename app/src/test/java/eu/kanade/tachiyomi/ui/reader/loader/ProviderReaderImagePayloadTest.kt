@@ -1,7 +1,9 @@
 package eu.kanade.tachiyomi.ui.reader.loader
 
 import io.kotest.matchers.shouldBe
+import kotlinx.coroutines.CancellationException
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.io.TempDir
 import java.io.File
 import java.util.Base64
@@ -75,6 +77,23 @@ class ProviderReaderImagePayloadTest {
 
         file.writeBytes(png + byteArrayOf(0))
         ProviderReaderImagePayload.hasValidContainer(file) shouldBe false
+    }
+
+    @Test
+    fun `container traversal propagates cancellation rather than invalid-image status`() {
+        val png = Base64.getDecoder().decode(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4//8/AAX+Av4N70a4AAAAAElFTkSuQmCC",
+        )
+        val file = File(tempDir, "cancelled.png").apply { writeBytes(png) }
+        var checks = 0
+        assertThrows<CancellationException> {
+            ProviderReaderImagePayload.hasValidContainer(file) {
+                if (++checks == 3) throw CancellationException("fixture cancellation")
+            }
+        }
+        checks shouldBe 3
+        // The interrupted validation closes its file and does not poison retry.
+        ProviderReaderImagePayload.hasValidContainer(file) shouldBe true
     }
 
     @Test
