@@ -12,6 +12,7 @@ import kotlinx.coroutines.withTimeout
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.tsuzuki.catalog.cache.BaseCatalogSearchCache
 import tachiyomi.domain.tsuzuki.catalog.cache.RatingEnrichmentCache
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogIdentityEvidence
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogPage
@@ -256,6 +257,58 @@ class SearchIntegrationsTest {
         verifiesNativeCatalogDetail(quarantined, native.copy(authors = listOf("Creator B"))) shouldBe false
         verifiesNativeCatalogDetail(quarantined, native.copy(hasIdentityConflict = true)) shouldBe false
         quarantined.hasIdentityConflict shouldBe true
+    }
+
+    @Test
+    fun `quarantine recovery follows retained claims across translated titles and unknown formats`() = runTest {
+        val mal = CatalogItem(
+            "mal",
+            "42",
+            "A Japanese Title",
+            format = CatalogItemFormat.MANGA,
+            authors = listOf("Creator A"),
+            startDate = "2024",
+        )
+        val kitsu = mal.copy(
+            provider = "kitsu",
+            providerId = "77",
+            title = "Different English Name",
+            externalIds = mapOf("mal" to "42"),
+        )
+        val calls = mutableListOf<Pair<String, String>>()
+        val providers = listOf(mal, kitsu).map { item ->
+            object : MetadataProvider {
+                override val integrationId = IntegrationId(item.provider)
+                override suspend fun getDetails(externalId: String): Result<CatalogItem> {
+                    calls += item.provider to externalId
+                    return Result.success(item)
+                }
+            }
+        }
+        val search = SearchIntegrations(registry(metadataProviders = providers))
+        val retained = listOf(CatalogIdentityEvidence("kitsu", "77", "mal", "42"))
+        val rows = listOf(mal, kitsu.copy(format = CatalogItemFormat.UNKNOWN)).map {
+            it.copy(
+                hasIdentityConflict = true,
+                identityConflict = true,
+                externalIds = mapOf(it.provider to it.providerId),
+                identityEvidence = retained,
+            )
+        }
+        val evidence = search.fetchSearchDuplicateEvidence(rows)
+        calls.toSet() shouldBe setOf("mal" to "42", "kitsu" to "77")
+        val recovered = search.consolidateEnrichedResults(rows, evidence.details).single()
+        recovered.hasIdentityConflict shouldBe false
+        recovered.externalIds shouldBe mapOf("mal" to "42", "kitsu" to "77")
+        recovered.format shouldBe CatalogItemFormat.MANGA
+
+        // Historical claims are not enough when the fresh detail disagrees.
+        val conflicting = kitsu.copy(externalIds = mapOf("mal" to "43"))
+        val rejected = search.consolidateEnrichedResults(rows, evidence.details + (("kitsu" to "77") to conflicting))
+        rejected.size shouldBe 2
+        rejected.all(CatalogItem::hasIdentityConflict) shouldBe true
+        search.consolidateEnrichedResults(rows, evidence.details - ("kitsu" to "77"))
+            .size shouldBe 2
     }
 
     @Test
