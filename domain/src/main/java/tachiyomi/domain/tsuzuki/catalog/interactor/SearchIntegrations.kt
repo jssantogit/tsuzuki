@@ -36,6 +36,7 @@ import tachiyomi.domain.tsuzuki.catalog.model.mergeVerifiedNativeRatingMetadata
 import tachiyomi.domain.tsuzuki.catalog.model.prioritizeCatalogSearchResults
 import tachiyomi.domain.tsuzuki.catalog.model.reconcileSearchIdentityGroupsAfterDetails
 import tachiyomi.domain.tsuzuki.catalog.model.safeExternalIdsOrNull
+import tachiyomi.domain.tsuzuki.catalog.model.safeScores
 import tachiyomi.domain.tsuzuki.catalog.model.searchDuplicateCandidateGroups
 import tachiyomi.domain.tsuzuki.catalog.model.verifiesNativeCatalogDetail
 import tachiyomi.domain.tsuzuki.catalog.model.withQuarantinedIdentity
@@ -118,6 +119,10 @@ class SearchIntegrations(
         val fingerprint = registry.configurationFingerprint()
         val activeProviderIds = registry.ratingsProviders().map { it.integrationId.value }.toSet()
         return items.map { item ->
+            if (ratingEnrichmentCache.hasBlockedTransfers(item, fingerprint)) {
+                val native = item.safeScores().filter { it.provider == item.provider && it.provider in activeProviderIds }
+                return@map item.copy(score = native.firstOrNull(), scores = native, tsuzukiRating = null)
+            }
             val scores = ratingEnrichmentCache.detailRatingsFor(item, fingerprint) ?: return@map item
             val updated = item.copy(score = scores.firstOrNull(), scores = scores)
             updated.withRatingScores(updated.activeScores(activeProviderIds))
