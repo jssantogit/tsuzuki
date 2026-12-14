@@ -246,7 +246,10 @@ internal class ProviderHttpPageLoader(
                     return
                 }
                 if (!ProviderReaderImagePayload.hasRecognizedHeader(staging)) {
-                    throw ProviderHttpPageException("Provider Reader page has an unrecognized image format")
+                    throw ProviderHttpPageException(
+                        "Provider Reader page has an unrecognized image format",
+                        diagnosticFailure = DiagnosticProviderHttpFailure.INVALID_IMAGE,
+                    )
                 }
                 // A cancelled callback may finish after the next attempt starts.
                 // Its private staging file must never be the new attempt's ready file.
@@ -457,6 +460,7 @@ internal class ProviderHttpPageLoader(
                                 if (isProviderReaderNonImageResponse(contentType, value.peekBody(512L).bytes())) {
                                     throw ProviderHttpPageException(
                                         "Provider Reader received a non-image response",
+                                        diagnosticFailure = DiagnosticProviderHttpFailure.INVALID_IMAGE,
                                         responseContentType = contentType,
                                     )
                                 }
@@ -482,7 +486,10 @@ internal class ProviderHttpPageLoader(
                                             output.write(buffer, 0, read)
                                         }
                                         if (total == 0L) {
-                                            throw ProviderHttpPageException("Provider Reader page body was empty")
+                                            throw ProviderHttpPageException(
+                                                "Provider Reader page body was empty",
+                                                diagnosticFailure = DiagnosticProviderHttpFailure.INVALID_IMAGE,
+                                            )
                                         }
                                         output.flush()
                                         output.fd.sync()
