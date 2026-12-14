@@ -13,7 +13,8 @@ internal object DefaultIntegrationManifests {
         policy: IntegrationPolicy,
         vararg capabilities: IntegrationCapability,
         attribution: String? = null,
-    ) = capabilities.associateWith { CapabilityPolicy(policy, attribution = attribution) }
+        notes: String? = null,
+    ) = capabilities.associateWith { CapabilityPolicy(policy, attribution = attribution, notes = notes) }
 
     val all = listOf(
         IntegrationManifest(
@@ -23,6 +24,27 @@ internal object DefaultIntegrationManifests {
             capabilities = policies(
                 IntegrationPolicy.ALLOWED,
                 IntegrationCapability.RATINGS,
+            ),
+        ),
+        // Private, user-opt-in, read-only bibliographic integration. Attribution is retained;
+        // tracking, user lists and chapter inventory are intentionally not declared.
+        IntegrationManifest(
+            integrationId = IntegrationId("anilist"),
+            displayName = "AniList",
+            category = IntegrationCategory.METADATA_SERVICE,
+            capabilities = policies(
+                IntegrationPolicy.ALLOWED_WITH_ATTRIBUTION,
+                IntegrationCapability.SEARCH,
+                IntegrationCapability.DISCOVERY,
+                IntegrationCapability.METADATA_BASIC,
+                IntegrationCapability.METADATA_ARTWORK,
+                IntegrationCapability.METADATA_EDITORIAL,
+                IntegrationCapability.METADATA_STAFF,
+                IntegrationCapability.RATINGS,
+                IntegrationCapability.RELATIONS,
+                IntegrationCapability.CROSSWALK,
+                attribution = "AniList",
+                notes = "Private read-only bibliographic catalog; source attribution required.",
             ),
         ),
         IntegrationManifest(
