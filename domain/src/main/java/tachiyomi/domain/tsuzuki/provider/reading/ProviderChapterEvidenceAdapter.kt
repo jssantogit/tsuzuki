@@ -19,6 +19,10 @@ class ProviderChapterEvidenceAdapter(
         require(canonicalTitleId.isNotBlank()) { "Canonical title ID must not be blank" }
         require(observedAt >= 0L) { "Provider evidence timestamp must not be negative" }
 
+        // All rows in this page share the exact binding. Compute its opaque
+        // producer ID once, rather than hashing and formatting it per chapter.
+        if (observations.isEmpty()) return emptyList()
+        val producerId = binding.evidenceProducerId()
         return observations.map { observation ->
             ChapterEvidence(
                 id = evidenceId(
@@ -28,7 +32,7 @@ class ProviderChapterEvidenceAdapter(
                 ),
                 canonicalTitleId = canonicalTitleId,
                 producerKind = ProducerKind.PROVIDER,
-                producerId = binding.evidenceProducerId(),
+                producerId = producerId,
                 externalChapterKey = observation.providerChapterId,
                 rawLabel = observation.rawLabel,
                 rawNumber = observation.rawNumber,
