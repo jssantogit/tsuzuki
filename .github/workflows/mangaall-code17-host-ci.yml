@@ -2,7 +2,7 @@ name: MangaALL code17 cumulative Host CI
 
 on:
   push:
-    branches: ['feat/mangaall-code17-webtoon-20261214']
+    branches: ['feat/mangaall-code17-webtoon-20261214', 'feat/code17-anilist-consolidation-20261214']
     paths-ignore:
       - 'docs/**'
   workflow_dispatch:
