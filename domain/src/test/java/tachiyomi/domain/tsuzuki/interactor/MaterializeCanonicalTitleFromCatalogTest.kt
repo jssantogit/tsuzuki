@@ -157,7 +157,7 @@ class MaterializeCanonicalTitleFromCatalogTest {
     }
 
     @Test
-    fun `verified native detail aliases and counts survive materialization without transferring mapping claims`() = runTest {
+    fun `verified detail aliases and counts survive materialization without transferring mappings`() = runTest {
         val repository = FakeCanonicalTitleRepository()
         val counts = FakeReportedChapterCountRepository()
         val names = mutableListOf<TitleNameObservation>()

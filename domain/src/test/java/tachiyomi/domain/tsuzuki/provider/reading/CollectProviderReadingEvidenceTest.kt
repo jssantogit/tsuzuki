@@ -3965,7 +3965,7 @@ class CollectProviderReadingEvidenceTest {
     }
 
     @Test
-    fun `provisional native resume preserves its witness and rejects repeated durable chapter keys`() = runBlocking<Unit> {
+    fun `native resume preserves witness and rejects repeated durable chapter keys`() = runBlocking<Unit> {
         val provider = ProviderId("app.tsuzuki.mangaall")
         val ref = ProviderBindingRef(provider, "en", "mangadot:317")
         val owner = IntegrationId("mal")
