@@ -55,11 +55,15 @@ fun String?.knownCatalogOriginCode(): String? = when (this?.trim()?.lowercase())
     else -> null
 }
 
-internal fun conflictsCatalogOrigin(left: CatalogItem, right: CatalogItem): Boolean {
-    val leftOrigin = left.country.knownCatalogOriginCode()
-    val rightOrigin = right.country.knownCatalogOriginCode()
-    return leftOrigin != null && rightOrigin != null && leftOrigin != rightOrigin
+private fun CatalogItem.knownCatalogOrigins(): Set<String> = buildSet {
+    country.knownCatalogOriginCode()?.let(::add)
+    metadataEvidence.forEach { evidence ->
+        evidence.country.knownCatalogOriginCode()?.let(::add)
+    }
 }
+
+internal fun conflictsCatalogOrigin(left: CatalogItem, right: CatalogItem): Boolean =
+    (left.knownCatalogOrigins() + right.knownCatalogOrigins()).size > 1
 
 /** Provider-native format and origin evidence retained when metadata is harmonized. */
 data class CatalogMetadataEvidence(
@@ -256,7 +260,7 @@ internal fun mergeCatalogItemsByVerifiedIdentity(
         }
         // A shared ID cannot bridge explicitly contradictory origins, even
         // in the generic merge used by Discover.
-        val originConflict = group.mapNotNull { it.country.knownCatalogOriginCode() }.distinct().size > 1
+        val originConflict = group.flatMap { it.knownCatalogOrigins() }.distinct().size > 1
         if (conflicting || publicationConflict || quarantined || originConflict) {
             val evidence = group.flatMap(CatalogItem::sourceIdentityEvidence).distinct()
             group.groupBy { it.provider to it.providerId }.values.map { nativeRows ->
@@ -614,6 +618,7 @@ private fun CatalogItem.sourceTitleEvidence(): List<CatalogTitleEvidence> = titl
 fun CatalogItem.safeExternalIdsOrNull(): Map<String, String>? {
     if (
         identityConflict || hasIdentityConflict ||
+        knownCatalogOrigins().size > 1 ||
         hasDisconnectedIdentityEvidence() ||
         (identityEvidence.isEmpty() && titles.keys.any { it.startsWith("source:") && it != "source:$provider" })
     ) {
