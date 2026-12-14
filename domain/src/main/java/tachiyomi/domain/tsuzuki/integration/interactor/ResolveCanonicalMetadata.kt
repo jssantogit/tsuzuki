@@ -46,6 +46,7 @@ import tachiyomi.domain.tsuzuki.integration.model.RatingIdentityEvidence
 import tachiyomi.domain.tsuzuki.integration.model.ResolvedMetadata
 import tachiyomi.domain.tsuzuki.integration.model.ResolvedRating
 import tachiyomi.domain.tsuzuki.integration.model.TsuzukiRatingSource
+import tachiyomi.domain.tsuzuki.integration.model.allowsPersistentSnapshot
 import tachiyomi.domain.tsuzuki.integration.repository.CanonicalMetadataSnapshot
 import tachiyomi.domain.tsuzuki.integration.repository.CanonicalMetadataSnapshotRepository
 import tachiyomi.domain.tsuzuki.metadata.ReportedChapterCount
@@ -500,6 +501,9 @@ class ResolveCanonicalMetadata private constructor(
 
         val metadata = result.getOrNull()
         if (metadata != null) {
+            if (!metadata.allowsPersistentSnapshot()) {
+                return Result.failure(IllegalStateException("Metadata contains invalid provider provenance"))
+            }
             val snapshot = CanonicalMetadataSnapshot(
                 canonicalTitleId = canonicalTitleId,
                 configurationFingerprint = configurationFingerprint,
@@ -552,7 +556,8 @@ class ResolveCanonicalMetadata private constructor(
     // The persisted ID map cannot represent two competing IDs for one provider.
     // Do not reuse a snapshot whose apparent identity equality hides that ambiguity.
     private fun snapshotMatchesIdentities(metadata: ResolvedMetadata, identities: List<ExternalIdentity>): Boolean =
-        identities.filter(ExternalIdentity::verified).groupBy(ExternalIdentity::provider).values.none { rows ->
+        metadata.allowsPersistentSnapshot() &&
+            identities.filter(ExternalIdentity::verified).groupBy(ExternalIdentity::provider).values.none { rows ->
             rows.map(ExternalIdentity::externalId).distinct().size > 1
         } && metadata.externalIds == uniqueIdentityMap(identities)
 
