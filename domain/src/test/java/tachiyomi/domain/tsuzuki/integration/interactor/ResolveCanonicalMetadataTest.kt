@@ -557,7 +557,11 @@ class ResolveCanonicalMetadataTest {
             NoOpStructuredDiagnosticRecorder,
         )
 
-        resolver.execute(TITLE_ID).getOrThrow().ratings shouldBe emptyList()
+        val metadata = resolver.execute(TITLE_ID).getOrThrow()
+        metadata.ratings shouldBe emptyList()
+        metadata.publicationOrigins shouldBe mapOf(IntegrationId("kitsu") to "JP", IntegrationId("mal") to "KR")
+        metadata.hasConflictingPublicationOrigins shouldBe true
+        resolver.resolveReadingIdentity(TITLE_ID).isFailure shouldBe true
         calls shouldBe 0
     }
 
