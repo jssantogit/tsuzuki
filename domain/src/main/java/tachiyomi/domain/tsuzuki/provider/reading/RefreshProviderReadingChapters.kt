@@ -116,6 +116,8 @@ class RefreshProviderReadingChapters internal constructor(
             }
             val next = page.nextCursor
             val pageError = when {
+                nativeScan && !MangaAllNativeChapterCoverage.acceptsInventoryPage(binding.ref, page) ->
+                    ProviderErrorCode.MALFORMED_RESULT
                 pageIds.toSet().size != pageIds.size || pageIds.any(seenChapterIds::contains) ->
                     ProviderErrorCode.MALFORMED_RESULT
                 next != null && next.value in seenCursors -> ProviderErrorCode.MALFORMED_RESULT
