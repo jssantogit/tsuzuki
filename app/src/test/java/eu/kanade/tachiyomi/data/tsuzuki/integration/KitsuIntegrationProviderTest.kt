@@ -526,6 +526,7 @@ class KitsuIntegrationProviderTest {
         suspend fun detailWith(
             credits: KitsuPublicMangaCredits?,
             delayMillis: Long = 0,
+            failure: Throwable? = null,
         ): CatalogItem {
             val provider = KitsuIntegrationProvider.forTest(
                 delegate = KitsuCatalogProvider(
@@ -540,6 +541,7 @@ class KitsuIntegrationProviderTest {
                 publicCreatorApi = KitsuPublicCreatorApi { id ->
                     id shouldBe "42"
                     delay(delayMillis)
+                    failure?.let { throw it }
                     credits
                 },
             )
@@ -592,6 +594,16 @@ class KitsuIntegrationProviderTest {
         detailWith(verified.copy(titles = null)).authors shouldBe emptyList()
         detailWith(verified.copy(titles = KitsuPublicMangaTitles("Another work"))).artists shouldBe emptyList()
         detailWith(null).authors shouldBe emptyList()
+        val failedFallback = detailWith(
+            credits = null,
+            failure = IllegalStateException("optional creator endpoint unavailable"),
+        )
+        failedFallback.providerId shouldBe "42"
+        failedFallback.title shouldBe "Work"
+        failedFallback.format shouldBe CatalogItemFormat.MANGA
+        failedFallback.authors shouldBe emptyList()
+        failedFallback.artists shouldBe emptyList()
+
         val timedOut = detailWith(verified, delayMillis = 60_000)
         timedOut.providerId shouldBe "42"
         timedOut.title shouldBe "Work"
