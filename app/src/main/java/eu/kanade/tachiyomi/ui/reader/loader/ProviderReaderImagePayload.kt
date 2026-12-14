@@ -90,12 +90,12 @@ internal object ProviderReaderImagePayload {
         return false
     }
 
-
     private fun hasValidJpegSegments(input: RandomAccessFile): Boolean {
         val length = input.length()
         if (length < 4) return false
         input.seek(0)
         if (input.readUnsignedByte() != 0xff || input.readUnsignedByte() != 0xd8) return false
+        val scanBuffer = ByteArray(8192)
         var hasFrame = false
         var hasScan = false
         var segmentCount = 0
@@ -139,32 +139,42 @@ internal object ProviderReaderImagePayload {
                         val components = input.readUnsignedByte()
                         if (components == 0 || payloadLength < 4 + components * 2) return false
                         input.seek(payloadStart + payloadLength)
-                        var sawEntropyData = false
-                        var foundNextMarker = false
-                        while (input.filePointer < length) {
-                            if (input.readUnsignedByte() != 0xff) {
-                                sawEntropyData = true
-                                continue
-                            }
-                            val markerStart = input.filePointer - 1
-                            if (input.filePointer >= length) return false
-                            var scanMarker = input.readUnsignedByte()
-                            while (scanMarker == 0xff) {
-                                if (input.filePointer >= length) return false
-                                scanMarker = input.readUnsignedByte()
-                            }
-                            if (scanMarker == 0x00 || scanMarker in JPEG_RST0..JPEG_RST7) {
-                                sawEntropyData = true
-                                continue
-                            }
-                            input.seek(markerStart)
-                            foundNextMarker = true
-                            break
-                        }
-                        if (!sawEntropyData || !foundNextMarker) return false
+                        if (!skipJpegEntropyData(input, scanBuffer)) return false
                         hasScan = true
                     } else {
                         input.seek(payloadStart + payloadLength)
+                    }
+                }
+            }
+        }
+        return false
+    }
+
+    // Read entropy bytes in blocks instead of issuing a file read for each byte.
+    // Keep the first marker prefix across buffer boundaries and rewind to it
+    // so the outer segment parser can process the next marker normally.
+    private fun skipJpegEntropyData(input: RandomAccessFile, buffer: ByteArray): Boolean {
+        var sawEntropyData = false
+        var markerStart = -1L
+        while (input.filePointer < input.length()) {
+            val blockStart = input.filePointer
+            val count = input.read(buffer)
+            if (count <= 0) return false
+            for (index in 0 until count) {
+                val value = buffer[index].toInt() and 0xff
+                if (markerStart < 0L) {
+                    if (value == 0xff) {
+                        markerStart = blockStart + index
+                    } else {
+                        sawEntropyData = true
+                    }
+                } else if (value != 0xff) {
+                    if (value == 0x00 || value in JPEG_RST0..JPEG_RST7) {
+                        sawEntropyData = true
+                        markerStart = -1L
+                    } else {
+                        input.seek(markerStart)
+                        return sawEntropyData
                     }
                 }
             }
