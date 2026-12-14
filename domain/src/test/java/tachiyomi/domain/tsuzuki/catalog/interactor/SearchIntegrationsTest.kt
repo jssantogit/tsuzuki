@@ -1639,6 +1639,35 @@ class SearchIntegrationsTest {
     }
 
     @Test
+    fun `rating projection quarantines conflicting raw identity evidence before local enrichment`() = runTest {
+        val mal = object : RatingsProvider {
+            override val integrationId = IntegrationId("mal")
+            override suspend fun resolveExternalIds(item: CatalogItem): Result<Map<String, String>> =
+                error("Conflicting identity must not resolve crosswalks")
+            override suspend fun ratings(externalId: String): Result<List<ExternalRating>> =
+                error("Conflicting identity must not request supplemental ratings")
+        }
+        val search = SearchIntegrations(
+            registry(ratingProviders = listOf(FakeRatingsProvider("kitsu", emptyMap()), mal)),
+        )
+        val native = CatalogScore("kitsu", 80.0, 100.0)
+        val unsafe = CatalogItem(
+            "kitsu",
+            "k1",
+            "Work",
+            externalIds = mapOf("mal" to "m1"),
+            identityEvidence = listOf(CatalogIdentityEvidence("kitsu", "k1", "mal", "m2")),
+            scores = listOf(native, CatalogScore("mal", 9.0, 10.0)),
+        )
+        val projected = search.refreshProjectedRatings(listOf(unsafe)).single()
+        projected.hasIdentityConflict shouldBe true
+        projected.externalIds shouldBe mapOf("kitsu" to "k1")
+        projected.scores shouldBe listOf(native)
+        projected.tsuzukiRating shouldBe null
+        search.enrichRatings(listOf(unsafe)).single() shouldBe projected
+    }
+
+    @Test
     fun `rating selection changed during provider snapshot never invokes obsolete provider`() = runTest {
         var enabled = true
         val revoked = object : RatingsProvider {
