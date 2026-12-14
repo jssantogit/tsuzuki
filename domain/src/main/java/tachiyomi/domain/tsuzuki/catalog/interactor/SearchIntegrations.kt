@@ -187,7 +187,9 @@ class SearchIntegrations(
         trace: DiagnosticTrace? = null,
     ): SearchDuplicateEvidence =
         coroutineScope {
+            val configurationFingerprint = registry.configurationFingerprint()
             val providers = registry.metadataProviders().associateBy { it.integrationId.value }
+            requireSearchConfiguration(configurationFingerprint)
             val groups = searchDuplicateCandidateGroups(items)
             // Only these providers publish explicit cross-catalog IDs on native details.
             // Hikka/Shikimori/AniList publish MAL; Kitsu also publishes AniList and MangaUpdates.
@@ -345,6 +347,7 @@ class SearchIntegrations(
                     val startedAtNanos = System.nanoTime()
                     var thrown: Throwable? = null
                     val result: Result<CatalogItem>? = gate.withPermit {
+                        requireSearchConfiguration(configurationFingerprint)
                         withTimeoutOrNull(8_000L) {
                             try {
                                 providers.getValue(item.provider).getDetails(item.providerId)
@@ -396,11 +399,14 @@ class SearchIntegrations(
                     response?.let { (item.provider to item.providerId) to it }
                 }
             }.awaitAll().filterNotNull().toMap()
+            requireSearchConfiguration(configurationFingerprint)
             // Native details can settle duplicates without waiting for the separate alias phase.
             if (details.isNotEmpty()) {
                 onDetailsReady(SearchDuplicateEvidence(details = details))
             }
+            requireSearchConfiguration(configurationFingerprint)
             val aliases = fetchVerifiedCreatorAliases(items, details)
+            requireSearchConfiguration(configurationFingerprint)
             SearchDuplicateEvidence(details, aliases)
         }
 
@@ -414,7 +420,9 @@ class SearchIntegrations(
         details: Map<Pair<String, String>, CatalogItem>,
         existing: Map<Pair<String, String>, List<SearchCreatorAliasGroup>> = emptyMap(),
     ): Map<Pair<String, String>, List<SearchCreatorAliasGroup>> = coroutineScope {
+        val configurationFingerprint = registry.configurationFingerprint()
         val providers = registry.metadataProviders().associateBy { it.integrationId.value }
+        requireSearchConfiguration(configurationFingerprint)
         val unresolvedGroups = searchDuplicateCandidateGroups(items).filter { indices ->
             applySearchDuplicateEvidence(indices.map { items[it] }, details, collapse = true).size > 1
         }
@@ -433,6 +441,7 @@ class SearchIntegrations(
         aliasCandidates.map { (item, provider) ->
             async {
                 val names = gate.withPermit {
+                    requireSearchConfiguration(configurationFingerprint)
                     withTimeoutOrNull(8_000L) {
                         try {
                             val evidence =
@@ -454,7 +463,7 @@ class SearchIntegrations(
                 }
                 (item.provider to item.providerId) to names
             }
-        }.awaitAll().toMap()
+        }.awaitAll().toMap().also { requireSearchConfiguration(configurationFingerprint) }
     }
 
     fun projectSearchResults(
