@@ -13,6 +13,7 @@ import tachiyomi.data.tsuzuki.anilist.client.AnilistGraphqlClient
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogError
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogMetadataEvidence
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogQuery
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogSort
 
@@ -208,7 +209,12 @@ class AnilistCatalogProviderTest {
         provider.ratingFor(item).getOrThrow() shouldBe null
         provider.ratingFor(item.copy(country = "South Korea")).getOrThrow()?.externalId shouldBe "101"
         provider.ratingFor(item.copy(country = null)).getOrThrow()?.externalId shouldBe "101"
-        client.callCount shouldBe 3
+        val retainedOrigin = item.copy(
+            country = null,
+            metadataEvidence = listOf(CatalogMetadataEvidence("mal", "202", CatalogItemFormat.UNKNOWN, "JP")),
+        )
+        provider.ratingFor(retainedOrigin).getOrThrow() shouldBe null
+        client.callCount shouldBe 4
     }
 
     @Test
