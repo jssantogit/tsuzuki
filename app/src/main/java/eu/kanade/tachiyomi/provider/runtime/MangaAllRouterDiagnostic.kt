@@ -29,6 +29,7 @@ private val sources = setOf(
     "kagane",
     "onisaga",
     "webcomics",
+    "webtoon",
     "comikey",
 )
 private val keys = setOf(
