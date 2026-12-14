@@ -1661,7 +1661,9 @@ class SearchIntegrationsTest {
         val roleEvidence = roleAware.fetchSearchDuplicateEvidence(roleRows)
         roleEvidence.creatorAliases[artistItem.provider to artistItem.providerId]?.map { it.role } shouldBe
             listOf(CreatorCreditRole.ARTIST)
-        roleAware.projectSearchResults(roleRows, roleEvidence) shouldBe listOf(kitsu, artistItem)
+        // An artist-only row does not disprove the identity of an author-only pair.
+        // Preserve all candidates while the third native record is unresolved.
+        roleAware.projectSearchResults(roleRows, roleEvidence) shouldBe roleRows
         aliasCalls shouldBe 2
         roleAware.fetchVerifiedCreatorAliases(
             roleRows,

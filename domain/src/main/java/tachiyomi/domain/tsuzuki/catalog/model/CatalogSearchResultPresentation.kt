@@ -579,8 +579,14 @@ internal fun conflictsVerifiedPublicationDate(left: CatalogItem, right: CatalogI
     ) {
         return true
     }
-    val sharedMal = sourceIds["mal"]?.takeIf(String::isNotBlank)
-    if (sharedMal == null || peerIds["mal"] != sharedMal) return true
+    val includesHikka = source.provider == "hikka" || peer.provider == "hikka"
+    val namespaces = if (includesHikka) setOf("mal") else setOf("mal", "anilist", "mangaupdates")
+    if (namespaces.none { namespace ->
+            sourceIds[namespace]?.takeIf(String::isNotBlank)?.let { it == peerIds[namespace] } == true
+        }
+    ) {
+        return true
+    }
     if (!sharesCorroboratableSearchName(source, peer)) return true
     if (contradictsCreatorRoles(source, peer)) return true
     val conflictingChapters = source.chapterCount?.let { count ->
@@ -1099,18 +1105,23 @@ internal fun mergeSearchCatalogItemsByVerifiedIdentity(items: List<CatalogItem>)
             }
         }
     }
+    fun conflictsClaim(item: CatalogItem, target: CatalogItem): Boolean {
+        val formatConflict = item.format != CatalogItemFormat.UNKNOWN &&
+            target.format != CatalogItemFormat.UNKNOWN && item.format != target.format
+        return formatConflict || conflictsVerifiedPublicationDate(item, target) ||
+            hasDistinctPrimaryEdition(item, target) || contradictsCreatorRoles(item, target)
+    }
     val rejectedClaims = items.map { item ->
         item.externalIds.filter { (provider, id) ->
-            (provider == item.provider && id != item.providerId) ||
-                identityClaimRows[provider to id].orEmpty().any { target ->
-                    (target.provider to target.providerId) != (item.provider to item.providerId) &&
-                        !target.hasIdentityConflict && run {
-                            val formatConflict = item.format != CatalogItemFormat.UNKNOWN &&
-                                target.format != CatalogItemFormat.UNKNOWN && item.format != target.format
-                            formatConflict || conflictsVerifiedPublicationDate(item, target) ||
-                                hasDistinctPrimaryEdition(item, target) || contradictsCreatorRoles(item, target)
-                        }
-                }
+            if (provider == item.provider) return@filter id != item.providerId
+            val peers = identityClaimRows[provider to id].orEmpty().filter { target ->
+                (target.provider to target.providerId) != (item.provider to item.providerId) &&
+                    !target.hasIdentityConflict
+            }
+            val native = peers.filter { it.provider == provider && it.providerId == id }
+            // A compatible native target adjudicates competing third-party claims.
+            // Without that target, incompatible claimants remain quarantined.
+            (native.ifEmpty { peers }).any { conflictsClaim(item, it) }
         }.keys
     }
     // Remove the disputed association and its score before evaluating independent
@@ -1254,6 +1265,16 @@ fun collapseFastCatalogPresentationWithGroups(items: List<CatalogItem>): Catalog
                 val representative = group.maxWithOrNull(
                     compareBy<Int>(
                         { !items[it].hasIdentityConflict },
+                        { index ->
+                            val target = items[index]
+                            group.any { peerIndex ->
+                                val peer = items[peerIndex]
+                                peerIndex != index && !peer.hasIdentityConflict &&
+                                    peer.externalIds[target.provider] == target.providerId &&
+                                    sharesPublishedSearchIdentity(target, peer) &&
+                                    hasConflictingSearchExtent(target, peer)
+                            }
+                        },
                         { !items[it].preferredDisplayTitle().hasCyrillicTitleScript() },
                         { items[it].externalIds.size },
                     ),

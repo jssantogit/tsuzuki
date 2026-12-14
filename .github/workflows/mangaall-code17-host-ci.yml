@@ -69,6 +69,19 @@ jobs:
       - name: Run unit tests
         id: unit_tests
         run: ./gradlew testDebugUnitTest
+      - name: Print failed test assertions
+        if: failure() && steps.unit_tests.outcome == 'failure'
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          for path in sorted(Path(".").glob("**/build/test-results/testDebugUnitTest/TEST-*.xml")):
+              for case in ET.parse(path).getroot().iter("testcase"):
+                  for failure in case.findall("failure") + case.findall("error"):
+                      print(f"{case.get('classname')} :: {case.get('name')}")
+                      print((failure.get("message") or "")[:4000])
+                      print("\\n".join((failure.text or "").splitlines()[:12]))
+          PY
       - name: Upload failed test reports
         if: failure() && steps.unit_tests.outcome == 'failure'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
