@@ -27,6 +27,7 @@ import tachiyomi.domain.tsuzuki.catalog.model.SearchCreatorAliasGroup
 import tachiyomi.domain.tsuzuki.catalog.model.applySearchDuplicateEvidence
 import tachiyomi.domain.tsuzuki.catalog.model.applySearchDuplicateEvidenceWithGroups
 import tachiyomi.domain.tsuzuki.catalog.model.canSeparateUnrefreshedCatalogRecord
+import tachiyomi.domain.tsuzuki.catalog.model.catalogIdentityRecoveryGroups
 import tachiyomi.domain.tsuzuki.catalog.model.collapseCorroboratedSearchDuplicates
 import tachiyomi.domain.tsuzuki.catalog.model.mergeSearchCatalogItemsByVerifiedIdentity
 import tachiyomi.domain.tsuzuki.catalog.model.mergeVerifiedNativeBibliographyMetadata
@@ -299,7 +300,8 @@ class SearchIntegrations(
             // Reserve complete quarantined groups before spending the existing
             // eight-request budget on individual sparse or rating-only candidates.
             val recoveryCandidates = mutableListOf<CatalogItem>()
-            groups.forEach { indices ->
+            val recoveryGroups = catalogIdentityRecoveryGroups(items)
+            recoveryGroups.forEach { indices ->
                 val rows = indices.map(items::get).distinctBy { it.provider to it.providerId }
                 if (rows.any(CatalogItem::hasIdentityConflict) &&
                     rows.size <= 8 - recoveryCandidates.size &&
@@ -311,7 +313,7 @@ class SearchIntegrations(
             // A missing provider or a large title group must not suppress a
             // fully verifiable component that is positively distinct from every
             // outside row. Spend only the remaining original request budget.
-            groups.forEach { indices ->
+            recoveryGroups.forEach { indices ->
                 val rows = indices.map(items::get).distinctBy { it.provider to it.providerId }
                 if (rows.none(CatalogItem::hasIdentityConflict)) return@forEach
                 val reserved = recoveryCandidates.map { it.provider to it.providerId }.toSet()
