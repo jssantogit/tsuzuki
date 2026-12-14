@@ -62,6 +62,9 @@ private fun CatalogItem.knownCatalogOrigins(): Set<String> = buildSet {
     }
 }
 
+/** Returns a single attested origin, including retained metadata if the displayed field is absent. */
+fun CatalogItem.knownCatalogOriginCode(): String? = knownCatalogOrigins().singleOrNull()
+
 internal fun conflictsCatalogOrigin(left: CatalogItem, right: CatalogItem): Boolean =
     (left.knownCatalogOrigins() + right.knownCatalogOrigins()).size > 1
 
