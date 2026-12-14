@@ -1670,12 +1670,17 @@ class SearchIntegrationsTest {
     @Test
     fun `rating selection changed during provider snapshot never invokes obsolete provider`() = runTest {
         var enabled = true
+        var calls = 0
         val revoked = object : RatingsProvider {
             override val integrationId = IntegrationId("anilist")
-            override suspend fun resolveExternalIds(item: CatalogItem): Result<Map<String, String>> =
-                error("Revoked provider must not resolve identity")
-            override suspend fun ratings(externalId: String): Result<List<ExternalRating>> =
-                error("Revoked provider must not request ratings")
+            override suspend fun resolveExternalIds(item: CatalogItem): Result<Map<String, String>> {
+                calls++
+                return Result.success(mapOf("anilist" to "99"))
+            }
+            override suspend fun ratings(externalId: String): Result<List<ExternalRating>> {
+                calls++
+                return Result.success(listOf(ExternalRating("anilist", "AniList", 84.0, 100.0)))
+            }
         }
         val mutableRegistry = object : IntegrationRegistry by registry() {
             override fun configurationFingerprint(): String = if (enabled) "initial" else "revoked"
@@ -1690,6 +1695,7 @@ class SearchIntegrationsTest {
         val published = mutableListOf<CatalogItem>()
         val result = search.enrichRatingsProgressively(listOf(item)) { _, row -> published += row }
         enabled shouldBe false
+        calls shouldBe 0
         result.single().scores shouldBe emptyList()
         result.single().externalIds shouldBe item.externalIds
         published shouldBe result
