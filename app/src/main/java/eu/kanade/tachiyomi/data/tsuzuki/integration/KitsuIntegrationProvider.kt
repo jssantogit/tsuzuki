@@ -52,23 +52,20 @@ internal fun shouldFetchKitsuPublicCreatorCredits(item: CatalogItem): Boolean =
     item.authors.isEmpty() || item.artists.isEmpty()
 
 /**
- * Merge only missing creator roles from the exact native Kitsu record. If two
- * endpoints publish conflicting names for an already-known role, keep the
- * original item untouched rather than mixing contradictory credit sets.
+ * Merge only missing creator roles from the exact native Kitsu record. The
+ * requested native ID and compatible subtype/format establish identity; title
+ * projections may differ across API surfaces. Conflicting overlapping credits
+ * keep the original item untouched rather than mixing contradictory name sets.
  */
 internal fun mergeKitsuPublicCreatorCredits(
     item: CatalogItem,
     externalId: String,
     credits: KitsuPublicMangaCredits,
 ): CatalogItem {
-    val creditTitle = credits.titles?.preferred?.trim()?.takeIf(String::isNotBlank)
-    val exactPublishedTitle = creditTitle != null && (listOf(item.title) + item.titles.values).any {
-        it.trim().equals(creditTitle, ignoreCase = true)
-    }
     if (item.provider != "kitsu" || item.providerId != externalId || item.hasIdentityConflict ||
         credits.id != externalId || credits.subtype.toCatalogFormat() != item.format ||
         item.format == CatalogItemFormat.UNKNOWN || credits.staff.pageInfo.hasNextPage ||
-        !exactPublishedTitle || credits.staff.nodes.size > 32
+        credits.staff.nodes.size > 32
     ) {
         return item
     }

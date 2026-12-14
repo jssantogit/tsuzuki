@@ -502,7 +502,7 @@ class KitsuIntegrationProviderTest {
     }
 
     @Test
-    fun `kitsu public credits require same exact manga id format and terminal staff page`() = runTest {
+    fun `kitsu public credits require exact native id format and terminal staff page, not title equality`() = runTest {
         val detail = KitsuSingleMangaResponse(
             data = KitsuMangaResource(
                 id = "42",
@@ -592,7 +592,7 @@ class KitsuIntegrationProviderTest {
         detailWith(verified.copy(titles = KitsuPublicMangaTitles("Published alternative")))
             .authors shouldBe listOf("Author")
         detailWith(verified.copy(titles = null)).authors shouldBe emptyList()
-        detailWith(verified.copy(titles = KitsuPublicMangaTitles("Another work"))).artists shouldBe emptyList()
+        detailWith(verified.copy(titles = KitsuPublicMangaTitles("Another work"))).artists shouldBe listOf("Artist")
         detailWith(null).authors shouldBe emptyList()
         val failedFallback = detailWith(
             credits = null,
