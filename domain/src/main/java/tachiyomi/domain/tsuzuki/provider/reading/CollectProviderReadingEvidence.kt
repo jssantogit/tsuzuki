@@ -431,7 +431,8 @@ class CollectProviderReadingEvidence private constructor(
                                 registrationUnchanged &&
                                 (
                                     preferredBinding?.let { binding ->
-                                        !blocksCollection(binding) &&
+                                        preferredBindingStillCurrent(binding) &&
+                                            !blocksCollection(binding) &&
                                             (
                                                 !MangaAllNativeChapterCoverage.supports(
                                                     target.registration.descriptor.version.code,
@@ -791,6 +792,13 @@ class CollectProviderReadingEvidence private constructor(
             if (existing == null) {
                 traceBoundWork(canonicalTitleId, target, binding, DiagnosticOutcome.ACCEPTED)
             }
+            if (!preferredBindingStillCurrent(binding) ||
+                providerRegistry.registration(target.registration.descriptor.id) != target.registration ||
+                !providerCollectionIdentityCurrent(canonicalTitleId)
+            ) {
+                trace(canonicalTitleId, target, DiagnosticStage.BINDING, DiagnosticOutcome.REJECTED)
+                return ProviderReadingEvidenceCollection(complete = false)
+            }
             onPreferredBindingSelected(binding)
             diagnosticStage = DiagnosticStage.READ
             onStageChanged(diagnosticStage)
@@ -969,7 +977,7 @@ class CollectProviderReadingEvidence private constructor(
                     // inventory. Keep those pages additive, never authoritative.
                     // Structural limits and malformed results still fail closed.
                     val recoverable = isRecoverableTransportFailure(result.error) &&
-                        !blocksCollection(binding)
+                        preferredBindingStillCurrent(binding) && !blocksCollection(binding)
                     if (saved != null && acceptedPages == 0 &&
                         result.error.code == ProviderErrorCode.SOURCE_READ_ERROR &&
                         result.error.httpStatus == null &&
@@ -989,7 +997,9 @@ class CollectProviderReadingEvidence private constructor(
                     )
                 }
                 is ProviderCallResult.Success -> {
-                    if (blocksCollection(binding)) return ProviderReadingEvidenceCollection(complete = false)
+                    if (!preferredBindingStillCurrent(binding) || blocksCollection(binding)) {
+                        return ProviderReadingEvidenceCollection(complete = false)
+                    }
                     val resumed = if (saved != null && initialPrefix != null &&
                         terminalProof != null && progress?.let { it.nextCursor == null } == true &&
                         canPublishResumedSnapshot(saved)
@@ -1054,6 +1064,10 @@ class CollectProviderReadingEvidence private constructor(
             ProviderReadingEvidenceCollection(complete = false)
         }
     }
+
+    private suspend fun preferredBindingStillCurrent(binding: ProviderReadingBinding): Boolean =
+        binding.availability == ProviderBindingAvailability.AVAILABLE &&
+            bindingRepository.get(binding.canonicalTitleId, binding.ref.providerId, binding.ref.facetId) == binding
 
     private suspend fun blocksCollection(binding: ProviderReadingBinding): Boolean {
         val association = workSourceAssociationRepository?.get(binding.ref)
@@ -1924,11 +1938,17 @@ class CollectProviderReadingEvidence private constructor(
             }.toSet()
             val acceptedEvidence = accepted.filter { it.first in allowed }.map { it.second }
             val acceptedProgress = ready.filter { it.ref in allowed }
-            val primaryStillAuthorized = !blocksCollection(preferred) &&
+            val primaryStillAuthorized = preferredBindingStillCurrent(preferred) && !blocksCollection(preferred) &&
                 (
                     !MangaAllNativeChapterCoverage.supports(descriptor.version.code, preferred.ref) ||
                         nativeCoverageStillAuthorized(target, preferred.ref)
                     )
+            if (providerRegistry.registration(descriptor.id) != target.registration ||
+                !providerCollectionIdentityCurrent(canonicalTitleId) ||
+                !preferredBindingStillCurrent(preferred)
+            ) {
+                return ProviderReadingEvidenceCollection(complete = false)
+            }
             val retainedPrimary = if (primaryStillAuthorized) {
                 primary
             } else {
@@ -1943,7 +1963,18 @@ class CollectProviderReadingEvidence private constructor(
             throw error
         } catch (_: Exception) {
             trace(canonicalTitleId, target, DiagnosticStage.READ, DiagnosticOutcome.FAILED)
-            primary.copy(complete = false)
+            if (providerRegistry.registration(descriptor.id) == target.registration &&
+                providerCollectionIdentityCurrent(canonicalTitleId) &&
+                preferredBindingStillCurrent(selected) && !blocksCollection(selected) &&
+                (
+                    !MangaAllNativeChapterCoverage.supports(descriptor.version.code, selected.ref) ||
+                        nativeCoverageStillAuthorized(target, selected.ref)
+                    )
+            ) {
+                primary.copy(complete = false)
+            } else {
+                ProviderReadingEvidenceCollection(complete = false)
+            }
         }
     }
 
