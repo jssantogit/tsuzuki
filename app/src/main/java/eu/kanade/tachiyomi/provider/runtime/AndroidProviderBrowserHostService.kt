@@ -16,6 +16,10 @@ import android.webkit.WebViewClient
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
@@ -48,6 +52,7 @@ class AndroidProviderBrowserHostService(
     private val activeCancellations = ConcurrentHashMap<String, () -> Unit>()
     private val closed = AtomicBoolean(false)
     private val operationLock = Mutex()
+    private val closedSignal = CompletableDeferred<Unit>()
 
     init {
         require(providerProfileName.isNotBlank()) { "Provider browser profile must not be blank" }
@@ -72,10 +77,23 @@ class AndroidProviderBrowserHostService(
         val initialUrl = policy.validate(url)
         return try {
             withTimeoutOrNull(TimeUnit.SECONDS.toMillis(timeoutSeconds)) {
-                operationLock.withLock {
-                    browserSlots.withPermit {
-                        if (closed.get()) throw ProviderHostServiceException("Provider browser broker is closed")
-                        readTextWithinDeadline(initialUrl.toString(), cssSelector)
+                coroutineScope {
+                    val work = async {
+                        operationLock.withLock {
+                            browserSlots.withPermit {
+                                if (closed.get()) {
+                                    throw ProviderHostServiceException("Provider browser broker is closed")
+                                }
+                                readTextWithinDeadline(initialUrl.toString(), cssSelector)
+                            }
+                        }
+                    }
+                    select {
+                        closedSignal.onAwait {
+                            work.cancel()
+                            throw ProviderHostServiceException("Provider browser broker is closed")
+                        }
+                        work.onAwait { it }
                     }
                 }
             } ?: throw ProviderHostServiceException("Provider browser operation timed out")
@@ -313,6 +331,7 @@ class AndroidProviderBrowserHostService(
 
     override fun close() {
         closed.set(true)
+        closedSignal.complete(Unit)
         activeCancellations.values.toList().forEach { cancel ->
             cancel()
         }
