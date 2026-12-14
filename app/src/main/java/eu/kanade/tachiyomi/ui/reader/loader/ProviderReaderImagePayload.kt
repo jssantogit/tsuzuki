@@ -15,7 +15,10 @@ internal object ProviderReaderImagePayload {
      * a decoded bitmap. Other recognized formats still rely on the presentation
      * decoder after signature checking.
      */
-    fun hasValidContainer(file: File, checkActive: () -> Unit = {}): Boolean = RandomAccessFile(file, "r").use { input ->
+    fun hasValidContainer(
+        file: File,
+        checkActive: () -> Unit = {},
+    ): Boolean = RandomAccessFile(file, "r").use { input ->
         checkActive()
         val header = ByteArray(minOf(64L, input.length()).toInt())
         input.readFully(header)
@@ -332,7 +335,11 @@ internal object ProviderReaderImagePayload {
                     }
                     if (input.filePointer >= input.length()) return false
                     val minimumCodeSize = input.readUnsignedByte()
-                    if (minimumCodeSize !in 1..8 || !skipGifSubBlocks(input, requireData = true, checkActive = checkActive)) return false
+                    if (minimumCodeSize !in 1..8 ||
+                        !skipGifSubBlocks(input, requireData = true, checkActive = checkActive)
+                    ) {
+                        return false
+                    }
                     hasImage = true
                 }
                 else -> return false
