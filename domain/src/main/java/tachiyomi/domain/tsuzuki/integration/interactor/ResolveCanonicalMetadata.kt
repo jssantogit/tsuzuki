@@ -558,8 +558,8 @@ class ResolveCanonicalMetadata private constructor(
     private fun snapshotMatchesIdentities(metadata: ResolvedMetadata, identities: List<ExternalIdentity>): Boolean =
         metadata.allowsPersistentSnapshot() &&
             identities.filter(ExternalIdentity::verified).groupBy(ExternalIdentity::provider).values.none { rows ->
-            rows.map(ExternalIdentity::externalId).distinct().size > 1
-        } && metadata.externalIds == uniqueIdentityMap(identities)
+                rows.map(ExternalIdentity::externalId).distinct().size > 1
+            } && metadata.externalIds == uniqueIdentityMap(identities)
 
     private fun uniqueIdentityMap(identities: List<ExternalIdentity>): Map<IntegrationId, String> =
         identities.filter(

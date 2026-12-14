@@ -54,7 +54,11 @@ class CatalogIdentityConflictTest {
         val b = row("kitsu", "2", mapOf("mal" to "1"))
         val c = row("anilist", "3", mapOf("kitsu" to "2", "mal" to "9"))
         val rows = harmonizeCatalogTitlesAcrossSections(listOf(listOf(a, b), listOf(c)))
-        rows.flatten().all { it.identityConflict && it.titles.isEmpty() && it.externalIds == mapOf(it.provider to it.providerId) } shouldBe true
+        rows.flatten().all {
+            it.identityConflict && it.titles.isEmpty() &&
+                it.externalIds == mapOf(it.provider to it.providerId)
+        } shouldBe
+            true
         val merged = mergeCatalogItemsByVerifiedIdentity(rows.flatten() + b)
         merged.size shouldBe 3
         merged.all { it.identityConflict && it.safeExternalIdsOrNull() == null } shouldBe true
@@ -120,7 +124,10 @@ class CatalogIdentityConflictTest {
         )
 
         result.size shouldBe 3
-        result.all { it.identityConflict && it.externalIds == mapOf(it.provider to it.providerId) && it.safeExternalIdsOrNull() == null } shouldBe
+        result.all {
+            it.identityConflict && it.externalIds == mapOf(it.provider to it.providerId) &&
+                it.safeExternalIdsOrNull() == null
+        } shouldBe
             true
         result.map { it.provider }.toSet() shouldBe setOf("anilist", "mal", "kitsu")
         disconnected.safeExternalIdsOrNull() shouldBe null
