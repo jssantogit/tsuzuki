@@ -5144,6 +5144,14 @@ class CollectProviderReadingEvidenceTest {
                 externalWorkId = "mangafire:zk12",
                 title = "Oyasumi Punpun",
                 language = "en",
+                authors = listOf("Asano Inio"),
+                detailOutcome = ProviderWorkDetailOutcome.DETAIL_FAILED,
+                coverageOutcome = ProviderCoverageOutcome.FAILED,
+            ),
+            ProviderWorkCandidate(
+                externalWorkId = "mangafire:zk12",
+                title = "Oyasumi Punpun",
+                language = "en",
                 url = "https://mangafire.to/title/zk12-oyasumi-punpun-fan-colored",
                 authors = listOf("Asano Inio"),
                 detailOutcome = ProviderWorkDetailOutcome.VERIFIED_NO_ALIASES,
@@ -5190,7 +5198,9 @@ class CollectProviderReadingEvidenceTest {
             result.snapshots.shouldHaveSize(1)
             result.snapshots.single().evidence shouldBe emptyList()
             result.partialEvidence shouldBe emptyList()
-            result.complete shouldBe true
+            // An unverified source is not proven empty; a source-attested
+            // alternate edition is positively excluded from this inventory.
+            result.complete shouldBe (source.url != null)
             chapterWorkIds shouldBe listOf(preferredRef.externalWorkId)
             bindings.getByTitle(title.id) shouldBe listOf(saved)
             val wronglyCorroborated = associations.getByTitle(title.id).any { assessment ->
