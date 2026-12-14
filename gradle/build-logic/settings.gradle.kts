@@ -21,6 +21,9 @@ pluginManagement {
                 includeGroupByRegex("com\\.diffplug\\.durian.*")
                 includeGroup("com.diffplug.spotless")
                 includeGroup("org.eclipse.jgit")
+                includeGroup("commons-codec")
+                includeGroup("com.googlecode.javaewah")
+                includeGroup("org.slf4j")
             }
         }
     }
@@ -42,6 +45,9 @@ dependencyResolutionManagement {
                 includeGroupByRegex("com\\.diffplug\\.durian.*")
                 includeGroup("com.diffplug.spotless")
                 includeGroup("org.eclipse.jgit")
+                includeGroup("commons-codec")
+                includeGroup("com.googlecode.javaewah")
+                includeGroup("org.slf4j")
             }
         }
         mavenCentral()
