@@ -417,9 +417,37 @@ class CatalogSearchIdentityReplayTest {
         recovered.all { !it.hasIdentityConflict } shouldBe true
         recovered.map { it.externalIds["shikimori"] } shouldBe listOf("87844", "161696")
 
-        val partial = reconcileSearchIdentityGroupsAfterDetails(rows, details - (extras.provider to extras.providerId))
-        partial.size shouldBe 4
-        partial.all(CatalogItem::hasIdentityConflict) shouldBe true
+        // The principal has two freshly verified native records. The unavailable
+        // supplement has an explicit edition alias and a different chapter count.
+        // Recover only the principal; neither supplement record is authorized.
+        val partialDetails = details - (extras.provider to extras.providerId)
+        val partial = reconcileSearchIdentityGroupsAfterDetails(rows, partialDetails)
+        partial.size shouldBe 3
+        val principalOnly = partial.single { !it.hasIdentityConflict }
+        principalOnly.externalIds shouldBe mapOf("mal" to "87844", "shikimori" to "87844")
+        val unresolved = partial.filter(CatalogItem::hasIdentityConflict)
+        unresolved.map { it.provider to it.providerId }.toSet() shouldBe
+            setOf("mal" to "161696", "shikimori" to "161696")
+        unresolved.all { it.externalIds == mapOf(it.provider to it.providerId) } shouldBe true
+
+        // A sparse unavailable record is not independently distinguishable.
+        val sparse = extras.copy(chapterCount = null, titles = emptyMap()).withQuarantinedIdentity()
+        val sparseRows = rows.map { row ->
+            if (row.provider == extras.provider && row.providerId == extras.providerId) sparse else row
+        }
+        val sparseResult = reconcileSearchIdentityGroupsAfterDetails(sparseRows, partialDetails)
+        sparseResult.size shouldBe 4
+        sparseResult.all(CatalogItem::hasIdentityConflict) shouldBe true
+
+        // Even a known supplement cannot be excluded when its retained claims
+        // compete with the proposed principal's freshly verified identity.
+        val competing = extras.copy(externalIds = mapOf("shikimori" to "87844")).withQuarantinedIdentity()
+        val competingRows = rows.map { row ->
+            if (row.provider == extras.provider && row.providerId == extras.providerId) competing else row
+        }
+        val competingResult = reconcileSearchIdentityGroupsAfterDetails(competingRows, partialDetails)
+        competingResult.size shouldBe 4
+        competingResult.all(CatalogItem::hasIdentityConflict) shouldBe true
 
         val conflicting = extrasPeer.copy(externalIds = mapOf("mal" to "87844"))
         val changed = details + ((conflicting.provider to conflicting.providerId) to conflicting)
