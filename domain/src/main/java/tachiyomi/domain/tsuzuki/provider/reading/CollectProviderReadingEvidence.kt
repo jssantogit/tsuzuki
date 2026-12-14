@@ -378,6 +378,7 @@ class CollectProviderReadingEvidence private constructor(
                             var activeStage = DiagnosticStage.LOOKUP
                             var preferredBinding: ProviderReadingBinding? = null
                             var blockedPreferredBinding: ProviderReadingBinding? = null
+                            var unresolvedDiscovery: BindingDiscovery? = null
                             var preferredInventoryEmpty = false
                             val finished = withTimeoutOrNull(MAX_PROVIDER_COLLECTION_MILLIS) {
                                 collectTarget(
@@ -388,6 +389,7 @@ class CollectProviderReadingEvidence private constructor(
                                     onStageChanged = { activeStage = it },
                                     onPreferredBindingSelected = { preferredBinding = it },
                                     onBlockedBinding = { blockedPreferredBinding = it },
+                                    onUnresolvedSourcesReady = { unresolvedDiscovery = it },
                                     onPreferredInventoryComplete = { preferredInventoryEmpty = it },
                                     onProvisionalCursorReady = { advance ->
                                         readyCursors.removeAll { it.ref == advance.ref }
@@ -470,7 +472,10 @@ class CollectProviderReadingEvidence private constructor(
                                 target.registration.descriptor.id.value == "app.tsuzuki.mangaall" &&
                                 target.registration.descriptor.version.code in setOf(11L, 12L, 13L, 14L, 15L, 16L, 17L)
                             val selected = preferredBinding ?: blockedPreferredBinding.takeIf { blockedFallback }
-                            if (stillEnabled && targetCreators != null && selected != null &&
+                            val independent = unresolvedDiscovery
+                            if (stillEnabled && finished != null && selected == null && independent != null) {
+                                collectIndependentUnresolvedSources(canonicalTitleId, target, independent)
+                            } else if (stillEnabled && targetCreators != null && selected != null &&
                                 (blockedFallback || !blocksCollection(selected))
                             ) {
                                 collectSupplementarySources(
@@ -705,6 +710,7 @@ class CollectProviderReadingEvidence private constructor(
         onStageChanged: (DiagnosticStage) -> Unit,
         onPreferredBindingSelected: (ProviderReadingBinding) -> Unit,
         onBlockedBinding: (ProviderReadingBinding) -> Unit,
+        onUnresolvedSourcesReady: (BindingDiscovery) -> Unit,
         onPreferredInventoryComplete: (Boolean) -> Unit,
         onProvisionalCursorReady: (ProviderProvisionalCursorProgress) -> Unit,
         onPageCollected: suspend (ProviderBindingRef, List<ProviderChapterObservation>, Long) -> List<ChapterEvidence>,
@@ -743,14 +749,22 @@ class CollectProviderReadingEvidence private constructor(
                     discovery.value.binding ?: return if (discovery.value.workSources.isNotEmpty()) {
                         diagnosticStage = DiagnosticStage.READ
                         onStageChanged(diagnosticStage)
-                        collectUnresolvedWorkSources(
-                            canonicalTitleId = canonicalTitleId,
-                            target = target,
-                            sources = discovery.value.workSources,
-                            nativePreviews = discovery.value.nativePreviews,
-                            onPageCollected = onPageCollected,
-                            onProvisionalCursorReady = onProvisionalCursorReady,
-                        )
+                        val descriptor = target.registration.descriptor
+                        if (descriptor.id.value == "app.tsuzuki.mangaall" && descriptor.version.code == 17L) {
+                            // Keep the independently verified portfolio, but do not spend
+                            // the remaining discovery deadline on its chapter collection.
+                            onUnresolvedSourcesReady(discovery.value)
+                            ProviderReadingEvidenceCollection(complete = false)
+                        } else {
+                            collectUnresolvedWorkSources(
+                                canonicalTitleId = canonicalTitleId,
+                                target = target,
+                                sources = discovery.value.workSources,
+                                nativePreviews = discovery.value.nativePreviews,
+                                onPageCollected = onPageCollected,
+                                onProvisionalCursorReady = onProvisionalCursorReady,
+                            )
+                        }
                     } else {
                         ProviderReadingEvidenceCollection(complete = !discovery.value.unresolved)
                     }
@@ -1914,6 +1928,72 @@ class CollectProviderReadingEvidence private constructor(
         } catch (_: Exception) {
             trace(canonicalTitleId, target, DiagnosticStage.READ, DiagnosticOutcome.FAILED)
             primary.copy(complete = false)
+        }
+    }
+
+    /**
+     * The no-preferred-binding path receives the same bounded independent read
+     * lane as supplementation. Reuse discovery's verified portfolio and exact
+     * native previews; never repeat lookup, create a preferred binding or turn
+     * an independently collected terminal page into a complete inventory.
+     */
+    private suspend fun collectIndependentUnresolvedSources(
+        canonicalTitleId: String,
+        target: ReadingTarget,
+        discovery: BindingDiscovery,
+    ): ProviderReadingEvidenceCollection {
+        val descriptor = target.registration.descriptor
+        val incomplete = ProviderReadingEvidenceCollection(complete = false)
+        suspend fun stillUnbound(): Boolean =
+            providerRegistry.registration(descriptor.id) == target.registration &&
+                providerCollectionIdentityCurrent(canonicalTitleId) &&
+                bindingRepository.get(canonicalTitleId, descriptor.id, target.facetId)
+                    ?.availability != ProviderBindingAvailability.AVAILABLE
+
+        return try {
+            if (!stillUnbound()) return incomplete
+            val accepted = mutableListOf<Pair<ProviderBindingRef, ChapterEvidence>>()
+            val ready = mutableListOf<ProviderProvisionalCursorProgress>()
+            val collected = withTimeoutOrNull(MAX_SUPPLEMENTARY_COLLECTION_MILLIS) {
+                collectUnresolvedWorkSources(
+                    canonicalTitleId = canonicalTitleId,
+                    target = target,
+                    sources = discovery.workSources,
+                    nativePreviews = discovery.nativePreviews,
+                    onPageCollected = { ref, page, observedAt ->
+                        evidenceAdapter.toEvidence(canonicalTitleId, ref, page, observedAt).also { evidence ->
+                            accepted += evidence.map { ref to it }
+                        }
+                    },
+                    onProvisionalCursorReady = { ready += it },
+                )
+            }
+            if (collected == null) {
+                trace(canonicalTitleId, target, DiagnosticStage.READ, DiagnosticOutcome.TIMEOUT)
+            }
+            if (!stillUnbound()) {
+                trace(canonicalTitleId, target, DiagnosticStage.PERSIST, DiagnosticOutcome.REJECTED)
+                return incomplete
+            }
+            val refs = (accepted.map { it.first } + ready.map { it.ref }).distinct()
+            val authorized = refs.filter { ref ->
+                provisionalAssociationAuthorized(canonicalTitleId, ref) &&
+                    (
+                        !MangaAllNativeChapterCoverage.supports(descriptor.version.code, ref) ||
+                            nativeCoverageStillAuthorized(target, ref)
+                        )
+            }.toSet()
+            // Final identity/binding check also covers suspension during grant checks.
+            if (!stillUnbound()) return incomplete
+            incomplete.copy(
+                partialEvidence = accepted.filter { it.first in authorized }.map { it.second },
+                cursorProgress = ready.filter { it.ref in authorized },
+            )
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            trace(canonicalTitleId, target, DiagnosticStage.READ, DiagnosticOutcome.FAILED)
+            incomplete
         }
     }
 
