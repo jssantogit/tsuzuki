@@ -132,10 +132,23 @@ class MaterializeCanonicalTitleTest {
         repository.getExternalIdentities(first.id).map { it.provider to it.externalId } shouldBe
             listOf("mal" to "1")
         repository.addExternalIdentity(ExternalIdentity(first.id, "kitsu", "2", false, 100L))
-        val second = interactor.fromCatalog("Other", "anilist", "3", mapOf("kitsu" to "2"))
+        val second = interactor.fromCatalog("Other", "bangumi", "3", mapOf("kitsu" to "2"))
         (second.id == first.id) shouldBe false
         repository.getExternalIdentities(second.id).map { it.provider to it.externalId } shouldBe
-            listOf("anilist" to "3")
+            listOf("bangumi" to "3")
+    }
+
+    @Test
+    fun `AniList cannot be the native canonical anchor`() = runTest {
+        val repository = FakeCanonicalTitleRepository()
+        val interactor = MaterializeCanonicalTitle(repository, { "unused" }, { 100L })
+
+        val result = runCatching {
+            interactor.fromCatalog("Other", "anilist", "3", mapOf("mal" to "1"))
+        }
+        (result.exceptionOrNull() is IllegalArgumentException) shouldBe true
+        repository.titles.size shouldBe 0
+        repository.identities.size shouldBe 0
     }
 
     @Test
@@ -311,9 +324,6 @@ class MaterializeCanonicalTitleTest {
             titles[title.id] = title
             flow.value = title
         }
-
-        override suspend fun getExternalIdentities(canonicalTitleId: String): List<ExternalIdentity> =
-            identities.filter { it.canonicalTitleId == canonicalTitleId }
 
         override suspend fun addExternalIdentity(identity: ExternalIdentity) {
             identities += identity
