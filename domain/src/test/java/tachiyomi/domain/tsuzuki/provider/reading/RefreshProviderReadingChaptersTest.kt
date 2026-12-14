@@ -375,6 +375,72 @@ class RefreshProviderReadingChaptersTest {
     }
 
     @Test
+    fun `native inventory rejects invalid pages before advancing evidence or cursor`() = runBlocking {
+        val mangaAll = ProviderId("app.tsuzuki.mangaall")
+        val nativeBinding = binding.copy(ref = ProviderBindingRef(mangaAll, "en", "mangadot:317"))
+        val valid = ProviderChapterObservation("mangadot:uploads:1", "Chapter 1", 1.0, language = "en")
+        val next = ProviderCursor("m1:317:en:0123456789abcdef:1")
+        val invalidPages = listOf(
+            ProviderPage(emptyList<ProviderChapterObservation>(), next),
+            ProviderPage(listOf(valid.copy(language = "pt-br")), null),
+            ProviderPage(listOf(valid.copy(providerChapterId = "mangafire:1")), null),
+            ProviderPage(listOf(valid.copy(rawNumber = 1.0001)), null),
+            ProviderPage(
+                (1..257).map { valid.copy(providerChapterId = "mangadot:uploads:$it") },
+                null,
+            ),
+        )
+        for (invalid in invalidPages) {
+            val finished = mutableListOf<ProviderErrorCode?>()
+            var delivered = 0
+            var advanced = 0
+            val refresher = RefreshProviderReadingChapters(
+                gateway = gateway(expectedProviderId = mangaAll, nativeGrant = true) {
+                    ProviderCallResult.Success(invalid)
+                },
+                evidenceAdapter = ProviderChapterEvidenceAdapter(),
+                publishSnapshot = { _, _, _, _ -> error("Invalid native page cannot publish a snapshot") },
+                onPageFinished = { _, _, error, _ -> finished += error },
+                onPageCollected = { _, _ -> delivered++ },
+                onPageAccepted = { advanced++ },
+            )
+            refresher.execute(nativeBinding, nativeSnapshotVersionCode = 17L) shouldBe
+                ProviderCallResult.Failure(ProviderError(ProviderErrorCode.MALFORMED_RESULT, false))
+            finished shouldBe listOf(ProviderErrorCode.MALFORMED_RESULT)
+            delivered shouldBe 0
+            advanced shouldBe 0
+        }
+    }
+
+    @Test
+    fun `native terminal empty page is valid and ordinary providers retain empty continuation behavior`() = runBlocking {
+        val mangaAll = ProviderId("app.tsuzuki.mangaall")
+        val nativeBinding = binding.copy(ref = ProviderBindingRef(mangaAll, "en", "mangadot:317"))
+        val terminal = RefreshProviderReadingChapters(
+            gateway = gateway(expectedProviderId = mangaAll, nativeGrant = true) {
+                ProviderCallResult.Success(ProviderPage(emptyList(), null))
+            },
+            evidenceAdapter = ProviderChapterEvidenceAdapter(),
+            publishSnapshot = null,
+        )
+        terminal.execute(nativeBinding, nativeSnapshotVersionCode = 17L) shouldBe ProviderCallResult.Success(0)
+
+        val accepted = mutableListOf<String?>()
+        val ordinary = RefreshProviderReadingChapters(
+            gateway = gateway { request ->
+                ProviderCallResult.Success(
+                    ProviderPage(emptyList(), if (request.cursor == null) ProviderCursor("next") else null),
+                )
+            },
+            evidenceAdapter = ProviderChapterEvidenceAdapter(),
+            publishSnapshot = null,
+            onPageAccepted = { accepted += it?.value },
+        )
+        ordinary.execute(binding) shouldBe ProviderCallResult.Success(0)
+        accepted shouldBe listOf("next", null)
+    }
+
+    @Test
     fun `resumed scan never exceeds the cumulative checkpoint page budget`() = runBlocking {
         var calls = 0
         val accepted = mutableListOf<String?>()
