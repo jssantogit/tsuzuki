@@ -23,8 +23,13 @@ internal object MangaAllChapterResponseProjection {
         return when {
             url.host == "api.mangadex.org" && url.encodedPath == "/chapter" &&
                 url.queryParameterNames == setOf(
-                    "manga", "translatedLanguage[]", "includes[]", "contentRating[]",
-                    "order[chapter]", "limit", "offset",
+                    "manga",
+                    "translatedLanguage[]",
+                    "includes[]",
+                    "contentRating[]",
+                    "order[chapter]",
+                    "limit",
+                    "offset",
                 ) &&
                 url.queryParameterValues("includes[]") == listOf("scanlation_group") &&
                 url.queryParameterValues("contentRating[]") == listOf("safe", "suggestive") &&
@@ -49,7 +54,9 @@ internal object MangaAllChapterResponseProjection {
         if (body.length > MAX_UPSTREAM_CHARS) responseLimit()
         if (body.length <= maxChars && fitsEnvelope(body, inventoryTransport) &&
             (!inventoryTransport || body.length <= ProviderHttpProtocol.MAX_RESPONSE_BODY_CHARS)
-        ) return body
+        ) {
+            return body
+        }
         requireBoundedNesting(body)
         val root = try {
             Json.parseToJsonElement(body) as? JsonObject
@@ -61,12 +68,16 @@ internal object MangaAllChapterResponseProjection {
         if (rows.size > MAX_ROWS || (shape == Shape.MANGADEX && rows.size > 50)) responseLimit()
         val result = JsonObject(
             root.filterKeys { it in if (shape == Shape.MANGADEX) mangaDexRoot else emptySet() } +
-                (key to JsonArray(rows.map { row ->
-                    when (shape) {
-                        Shape.MANGADEX -> mangaDexRow(row)
-                        Shape.ATSUMARU -> atsumaruRow(row)
-                    }
-                })),
+                (
+                    key to JsonArray(
+                        rows.map { row ->
+                            when (shape) {
+                                Shape.MANGADEX -> mangaDexRow(row)
+                                Shape.ATSUMARU -> atsumaruRow(row)
+                            }
+                        },
+                    )
+                    ),
         ).toString()
         if (result.length > maxChars || !fitsEnvelope(result, inventoryTransport)) responseLimit()
         return result
@@ -82,13 +93,15 @@ internal object MangaAllChapterResponseProjection {
         val relationships = fields["relationships"]
         if (relationships is JsonArray) {
             if (relationships.size > 256) responseLimit()
-            fields["relationships"] = JsonArray(relationships.map { relation ->
-                val item = relation as? JsonObject ?: return@map relation
-                val kept = item.filterKeys { it in relationshipFields }.toMutableMap()
-                val attrs = kept["attributes"]
-                if (attrs is JsonObject) kept["attributes"] = JsonObject(attrs.filterKeys { it == "name" })
-                JsonObject(kept)
-            })
+            fields["relationships"] = JsonArray(
+                relationships.map { relation ->
+                    val item = relation as? JsonObject ?: return@map relation
+                    val kept = item.filterKeys { it in relationshipFields }.toMutableMap()
+                    val attrs = kept["attributes"]
+                    if (attrs is JsonObject) kept["attributes"] = JsonObject(attrs.filterKeys { it == "name" })
+                    JsonObject(kept)
+                },
+            )
         }
         return JsonObject(fields)
     }
@@ -104,7 +117,13 @@ internal object MangaAllChapterResponseProjection {
     private val mangaDexRoot = setOf("result", "offset", "limit", "total")
     private val mangaDexFields = setOf("id", "type", "attributes", "relationships")
     private val mangaDexAttributes = setOf(
-        "translatedLanguage", "externalUrl", "chapter", "title", "publishAt", "readableAt", "createdAt",
+        "translatedLanguage",
+        "externalUrl",
+        "chapter",
+        "title",
+        "publishAt",
+        "readableAt",
+        "createdAt",
     )
     private val relationshipFields = setOf("id", "type", "attributes")
     private val atsumaruFields = setOf("id", "mangaId", "language", "number", "title", "group", "createdAt")

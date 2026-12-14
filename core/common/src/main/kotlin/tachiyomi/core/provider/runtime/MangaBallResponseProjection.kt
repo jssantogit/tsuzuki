@@ -57,7 +57,9 @@ internal object MangaBallResponseProjection {
         if (body.length > MAX_UPSTREAM_CHARS) responseLimit()
         if (body.length <= maxChars && fitsEnvelope(body, inventoryTransport) &&
             (!inventoryTransport || body.length <= ProviderHttpProtocol.MAX_RESPONSE_BODY_CHARS)
-        ) return body
+        ) {
+            return body
+        }
         if (scope != null && scope.workId == null) responseLimit()
         requireBoundedNesting(body)
         val root = try {

@@ -235,7 +235,10 @@ class ResolveCanonicalMetadata private constructor(
                 return@mapNotNull null
             }
             val match = cache.corroboratedFor(
-                anchors, provider.integrationId.value, fingerprint, metadata.publicationOrigin,
+                anchors,
+                provider.integrationId.value,
+                fingerprint,
+                metadata.publicationOrigin,
             )
                 ?: return@mapNotNull null
             ProvenancedMetadata(
@@ -607,7 +610,10 @@ class ResolveCanonicalMetadata private constructor(
             provider.integrationId !in existing &&
                 registry.isGlobalCapabilityActive(provider.integrationId, IntegrationCapability.RATINGS) &&
                 cache.corroboratedFor(
-                    anchors, provider.integrationId.value, configurationFingerprint, metadata.publicationOrigin,
+                    anchors,
+                    provider.integrationId.value,
+                    configurationFingerprint,
+                    metadata.publicationOrigin,
                 ) != null
         }
     }
@@ -695,7 +701,8 @@ class ResolveCanonicalMetadata private constructor(
             val conflictingOrigins = publicationOrigins.values.toSet().size > 1
             if (conflictingOrigins) {
                 ratingEnrichmentCache?.blockConflictingTransfers(
-                    currentIds.mapKeys { it.key.value }, configurationFingerprint,
+                    currentIds.mapKeys { it.key.value },
+                    configurationFingerprint,
                 )
             }
             if (!conflictingOrigins) {

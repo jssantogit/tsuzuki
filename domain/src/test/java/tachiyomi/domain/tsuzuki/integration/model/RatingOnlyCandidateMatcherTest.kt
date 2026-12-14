@@ -105,7 +105,9 @@ class RatingOnlyCandidateMatcherTest {
     @Test
     fun `rating-only matching rejects contradictory origins and creator roles even with a shared title and year`() {
         val item = CatalogItem(
-            "mal", "1", "Work",
+            "mal",
+            "1",
+            "Work",
             country = "Japan",
             startDate = "2020",
             authors = listOf("Author A"),
@@ -116,9 +118,14 @@ class RatingOnlyCandidateMatcherTest {
         matchRatingOnlyCandidate(item, listOf(peer.copy(country = "KR"))) shouldBe null
         matchRatingOnlyCandidate(
             item,
-            listOf(peer.copy(country = null, metadataEvidence = listOf(
-                CatalogMetadataEvidence("anilist", "2", CatalogItemFormat.UNKNOWN, "KR"),
-            ))),
+            listOf(
+                peer.copy(
+                    country = null,
+                    metadataEvidence = listOf(
+                        CatalogMetadataEvidence("anilist", "2", CatalogItemFormat.UNKNOWN, "KR"),
+                    ),
+                ),
+            ),
         ) shouldBe null
         matchRatingOnlyCandidate(item, listOf(peer.copy(authors = listOf("Artist B")))) shouldBe null
         matchRatingOnlyCandidate(item, listOf(peer.copy(country = null))) shouldBe peer.copy(country = null)
@@ -127,7 +134,9 @@ class RatingOnlyCandidateMatcherTest {
     @Test
     fun `rating-only matching uses connected retained identity claims and rejects quarantined evidence`() {
         val item = CatalogItem(
-            "mal", "1", "Work",
+            "mal",
+            "1",
+            "Work",
             startDate = "2020",
             identityEvidence = listOf(CatalogIdentityEvidence("mal", "1", "anilist", "2")),
         )

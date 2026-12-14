@@ -31,8 +31,10 @@ internal object ProviderReaderImagePayload {
             header.size >= 8 && header[0] == 0xff.toByte() && header[1] == 0xd8.toByte() ->
                 hasValidJpegSegments(input, checkActive)
             header.size >= 13 &&
-                (header.copyOfRange(0, 6).decodeToString() == "GIF87a" ||
-                    header.copyOfRange(0, 6).decodeToString() == "GIF89a")
+                (
+                    header.copyOfRange(0, 6).decodeToString() == "GIF87a" ||
+                        header.copyOfRange(0, 6).decodeToString() == "GIF89a"
+                    )
             -> hasValidGifBlocks(input, checkActive)
             else -> true
         }

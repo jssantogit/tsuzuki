@@ -964,7 +964,7 @@ object StructuredDiagnosticSanitizer {
                         DiagnosticAttributeValue.Code(DiagnosticMangaAllNetworkSource.MANGABALL) ||
                         event.attributes["provider_http_operation"] !=
                         DiagnosticAttributeValue.Code(DiagnosticRouterHttpOperation.INVENTORY)
-                )
+                    )
             ) {
                 return@mapNotNull null
             }

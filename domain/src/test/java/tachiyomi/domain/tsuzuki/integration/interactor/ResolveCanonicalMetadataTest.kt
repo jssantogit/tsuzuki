@@ -738,7 +738,9 @@ class ResolveCanonicalMetadataTest {
                 hasIdentityConflict = true,
             ),
             CatalogItem(
-                "kitsu", "k1", "Foreign title",
+                "kitsu",
+                "k1",
+                "Foreign title",
                 identityEvidence = listOf(CatalogIdentityEvidence("kitsu", "k1", "mal", "wrong")),
             ),
             CatalogItem("kitsu", "k1", "Foreign title", identityConflict = true),

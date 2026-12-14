@@ -96,7 +96,9 @@ class CatalogSearchResultPresentationTest {
     @Test
     fun `known origin contradictions prevent native recovery and visual suppression`() {
         val first = CatalogItem(
-            "mal", "m1", "Work",
+            "mal",
+            "m1",
+            "Work",
             format = CatalogItemFormat.MANGA,
             country = "JP",
             authors = listOf("Creator"),
@@ -125,7 +127,9 @@ class CatalogSearchResultPresentationTest {
     fun `origin conflict cannot be hidden by shared IDs or an originless bridge`() {
         val first = CatalogItem("mal", "m1", "Work", country = "JP")
         val bridge = CatalogItem(
-            "kitsu", "k1", "Work",
+            "kitsu",
+            "k1",
+            "Work",
             externalIds = mapOf("mal" to "m1", "anilist" to "a1"),
         )
         val peer = CatalogItem("anilist", "a1", "Work", country = "KR")
@@ -146,7 +150,9 @@ class CatalogSearchResultPresentationTest {
     @Test
     fun `retained origin evidence blocks a conflicting identity even without a displayed origin`() {
         val item = CatalogItem(
-            "mal", "m1", "Work",
+            "mal",
+            "m1",
+            "Work",
             externalIds = mapOf("anilist" to "a1"),
             metadataEvidence = listOf(
                 CatalogMetadataEvidence("mal", "m1", CatalogItemFormat.UNKNOWN, "JP"),

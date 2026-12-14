@@ -607,5 +607,4 @@ class ProviderHttpHostServiceTest {
             server.close()
         }
     }
-
 }

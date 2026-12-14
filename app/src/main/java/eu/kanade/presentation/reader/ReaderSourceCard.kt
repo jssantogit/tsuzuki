@@ -207,7 +207,11 @@ fun ColumnScope.ReaderSourceCard(
                                     .padding(horizontal = 8.dp, vertical = 10.dp),
                                 verticalArrangement = Arrangement.spacedBy(2.dp),
                             ) {
-                                Text(displaySourceName, style = MaterialTheme.typography.bodyLarge, color = colors.foreground)
+                                Text(
+                                    displaySourceName,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = colors.foreground,
+                                )
                                 Text(
                                     listOfNotNull(
                                         language,
@@ -226,7 +230,9 @@ fun ColumnScope.ReaderSourceCard(
                             }
                         }
                         if (expanded) {
-                            itemsIndexed(releases, key = { _, option -> option.readerSourceKey }) { releaseIndex, option ->
+                            itemsIndexed(releases, key = { _, option ->
+                                option.readerSourceKey
+                            }) { releaseIndex, option ->
                                 ReaderSourceOptionRow(
                                     name = stringResource(MR.strings.tsuzuki_reader_release_option, releaseIndex + 1),
                                     language = language,

@@ -229,8 +229,7 @@ class ProviderHttpDiagnosticTraceTest {
                 ("http_response_content_length_bytes" to DiagnosticAttributeValue.Number(Long.MAX_VALUE)),
         )
         requireNotNull(StructuredDiagnosticSanitizer.sanitize(tooLarge)).attributes[
-            DiagnosticAttribute.HTTP_RESPONSE_CONTENT_LENGTH_BYTES
+            DiagnosticAttribute.HTTP_RESPONSE_CONTENT_LENGTH_BYTES,
         ] shouldBe null
     }
-
 }

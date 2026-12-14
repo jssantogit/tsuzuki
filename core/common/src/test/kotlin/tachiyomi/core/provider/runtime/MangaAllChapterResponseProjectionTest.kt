@@ -20,10 +20,16 @@ class MangaAllChapterResponseProjectionTest {
             .build()
         val shape = requireNotNull(MangaAllChapterResponseProjection.shape(ProviderHttpMethod.GET, url))
         shape shouldBe MangaAllChapterResponseProjection.Shape.MANGADEX
-        MangaAllChapterResponseProjection.shape(ProviderHttpMethod.GET, url.newBuilder().host("other.test").build()) shouldBe null
+        MangaAllChapterResponseProjection.shape(
+            ProviderHttpMethod.GET,
+            url.newBuilder().host("other.test").build(),
+        ) shouldBe
+            null
         val body = """
             {"result":"ok","offset":50,"limit":50,"total":100,"data":[{"id":"chapter","type":"chapter",
-            "attributes":{"chapter":"7","translatedLanguage":"en","externalUrl":"other","title":"A","unused":"${"x".repeat(2000)}"},
+            "attributes":{"chapter":"7","translatedLanguage":"en","externalUrl":"other","title":"A","unused":"${"x".repeat(
+            2000,
+        )}"},
             "relationships":[{"type":"manga","id":"foreign"},{"type":"scanlation_group","id":"g","attributes":{"name":"Group","unused":"extra"}}]},null]}
         """.trimIndent()
         val expected = """
@@ -44,6 +50,10 @@ class MangaAllChapterResponseProjectionTest {
         val projected = MangaAllChapterResponseProjection.project(body, 200, shape)
         Json.parseToJsonElement(projected) shouldBe Json.parseToJsonElement("""{"chapters":[$row,null]}""")
         runCatching { MangaAllChapterResponseProjection.project(body, 30, shape) }.isFailure shouldBe true
-        MangaAllChapterResponseProjection.shape(ProviderHttpMethod.GET, url.newBuilder().addQueryParameter("other", "x").build()) shouldBe null
+        MangaAllChapterResponseProjection.shape(
+            ProviderHttpMethod.GET,
+            url.newBuilder().addQueryParameter("other", "x").build(),
+        ) shouldBe
+            null
     }
 }

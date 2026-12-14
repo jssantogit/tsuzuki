@@ -86,7 +86,9 @@ class SearchIntegrationsTest {
     @Test
     fun `contradictory known origins do not spend the mapping-only native detail budget`() = runTest {
         val mal = CatalogItem(
-            "mal", "m1", "Work",
+            "mal",
+            "m1",
+            "Work",
             format = CatalogItemFormat.MANGA,
             country = "JP",
             authors = listOf("Creator"),
@@ -146,8 +148,13 @@ class SearchIntegrationsTest {
         val started = CompletableDeferred<Unit>()
         val release = CompletableDeferred<Unit>()
         val mal = CatalogItem(
-            "mal", "42", "Work", format = CatalogItemFormat.MANGA,
-            authors = listOf("Creator"), startDate = "2020", chapterCount = 10,
+            "mal",
+            "42",
+            "Work",
+            format = CatalogItemFormat.MANGA,
+            authors = listOf("Creator"),
+            startDate = "2020",
+            chapterCount = 10,
         )
         val anilist = mal.copy(provider = "anilist", providerId = "99")
         var enabled = true

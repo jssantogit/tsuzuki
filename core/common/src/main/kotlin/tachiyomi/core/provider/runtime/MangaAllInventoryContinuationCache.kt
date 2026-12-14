@@ -95,7 +95,9 @@ class MangaAllInventoryContinuationCache(
     ): Session? {
         if (request.providerId != "app.tsuzuki.mangaall" || request.artifactVersionCode != 17L ||
             request.capabilityId != "reading.chapters" || request.capabilityVersion != 1
-        ) return null
+        ) {
+            return null
+        }
         val input = parseObject(inputJson) ?: return null
         val binding = input["binding"] as? JsonObject ?: return null
         if (binding.string("providerId") != request.providerId) return null
@@ -138,7 +140,9 @@ class MangaAllInventoryContinuationCache(
         fun cachedEnvelope(request: ProviderHttpRequest): String? {
             if (completed || ambiguous || !scope.matches(request) || cached?.request != request ||
                 nowMillis() - cached.acquiredAt !in 0 until TTL_MILLIS
-            ) return null
+            ) {
+                return null
+            }
             if (acquired != null) {
                 ambiguous = true
                 return null

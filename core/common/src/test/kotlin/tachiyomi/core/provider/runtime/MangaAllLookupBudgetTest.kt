@@ -19,7 +19,10 @@ class MangaAllLookupBudgetTest {
     @Test
     fun `lookup reserves router completion time without increasing wall deadline`() {
         val limits = MangaAllLookupBudget.runtimeLimits(
-            request.providerId, request.artifactVersionCode, request.capabilityId, request.limits,
+            request.providerId,
+            request.artifactVersionCode,
+            request.capabilityId,
+            request.limits,
         )
         limits.wallClockTimeoutMs shouldBe 5_000L
         limits.jsExecutionTimeoutMs shouldBe 4_600L
@@ -36,7 +39,10 @@ class MangaAllLookupBudgetTest {
             request.copy(limits = request.limits.copy(wallClockTimeoutMs = 9_000L)),
         )) {
             MangaAllLookupBudget.runtimeLimits(
-                other.providerId, other.artifactVersionCode, other.capabilityId, other.limits,
+                other.providerId,
+                other.artifactVersionCode,
+                other.capabilityId,
+                other.limits,
             ) shouldBe other.limits
             MangaAllLookupBudget.hostTimeout(other) shouldBe other.limits.wallClockTimeoutMs
         }
