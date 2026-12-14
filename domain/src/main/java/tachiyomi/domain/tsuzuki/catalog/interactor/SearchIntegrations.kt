@@ -125,8 +125,14 @@ class SearchIntegrations(
     private val ratingLookupGate = Semaphore(RATING_LOOKUP_CONCURRENCY)
     private val itemEnrichmentGate = Semaphore(ITEM_ENRICHMENT_CONCURRENCY)
 
-    suspend fun execute(query: CatalogQuery): List<CatalogItem> =
-        consolidateEnrichedResults(enrichRatings(executeBaseNative(query)))
+    suspend fun execute(query: CatalogQuery): List<CatalogItem> {
+        val fingerprint = registry.configurationFingerprint()
+        val base = executeBaseNative(query)
+        requireSearchConfiguration(fingerprint)
+        val enriched = enrichRatings(base)
+        requireSearchConfiguration(fingerprint)
+        return consolidateEnrichedResults(enriched).also { requireSearchConfiguration(fingerprint) }
+    }
 
     /** Reconcile mappings discovered during enrichment and compute the aggregate from merged scores. */
     fun consolidateEnrichedResults(items: List<CatalogItem>): List<CatalogItem> =
@@ -764,7 +770,11 @@ class SearchIntegrations(
         additionalCandidates: List<CatalogItem>,
         onItem: suspend (index: Int, item: CatalogItem) -> Unit,
     ): List<CatalogItem> = coroutineScope {
+        val configurationFingerprint = registry.configurationFingerprint()
         val providers = registry.ratingsProviders()
+        fun configurationCurrent(): Boolean =
+            registry.configurationFingerprint() == configurationFingerprint
+
         val trace = DiagnosticTrace.start(
             recorder = diagnosticRecorder,
             workflow = DiagnosticWorkflow.CATALOG_RATING_ENRICHMENT,
@@ -774,6 +784,22 @@ class SearchIntegrations(
             providerIds = providers.map { it.integrationId.value },
             stage = DiagnosticStage.LOOKUP,
         )
+        suspend fun restoreCurrentRatings(): List<CatalogItem> {
+            // Restore the original native rows, not crosswalks acquired by the
+            // obsolete operation. A subsequent settings change belongs to the
+            // caller's configuration observer.
+            val restored = refreshProjectedRatings(items)
+            restored.forEachIndexed { index, item -> onItem(index, item) }
+            trace.child().event(
+                subsystem = DiagnosticSubsystem.CATALOG,
+                name = DiagnosticEventName.WORKFLOW_COMPLETED,
+                stage = DiagnosticStage.COMPLETE,
+                outcome = DiagnosticOutcome.REJECTED,
+            )
+            return restored
+        }
+
+        if (!configurationCurrent()) return@coroutineScope restoreCurrentRatings()
         if (providers.isEmpty()) {
             val cleared = items.map { item ->
                 val safeItem = if (item.hasIdentityConflict) item.withQuarantinedIdentity() else item
@@ -783,7 +809,11 @@ class SearchIntegrations(
                     tsuzukiRating = null,
                 )
             }
-            cleared.forEachIndexed { index, item -> onItem(index, item) }
+            for ((index, item) in cleared.withIndex()) {
+                if (!configurationCurrent()) return@coroutineScope restoreCurrentRatings()
+                onItem(index, item)
+            }
+            if (!configurationCurrent()) return@coroutineScope restoreCurrentRatings()
             trace.child().event(
                 subsystem = DiagnosticSubsystem.CATALOG,
                 name = DiagnosticEventName.WORKFLOW_COMPLETED,
@@ -797,10 +827,7 @@ class SearchIntegrations(
         }
 
         val activeProviderIds = providers.map { it.integrationId.value }.toSet()
-        val configurationFingerprint = registry.configurationFingerprint()
         val publishMutex = Mutex()
-        fun configurationCurrent(): Boolean =
-            registry.configurationFingerprint() == configurationFingerprint
 
         val preparedItems = items.map { item ->
             val safeItem = if (item.hasIdentityConflict) item.withQuarantinedIdentity() else item
@@ -863,20 +890,7 @@ class SearchIntegrations(
             )
             throw error
         }
-        if (!configurationCurrent()) {
-            // A result obtained under revoked integration settings cannot add
-            // scores or crosswalks. Restore the original native rows and filter
-            // their ratings using the current settings, including earlier partials.
-            val restored = refreshProjectedRatings(items)
-            restored.forEachIndexed { index, item -> onItem(index, item) }
-            trace.child().event(
-                subsystem = DiagnosticSubsystem.CATALOG,
-                name = DiagnosticEventName.WORKFLOW_COMPLETED,
-                stage = DiagnosticStage.COMPLETE,
-                outcome = DiagnosticOutcome.REJECTED,
-            )
-            return@coroutineScope restored
-        }
+        if (!configurationCurrent()) return@coroutineScope restoreCurrentRatings()
         trace.child().event(
             subsystem = DiagnosticSubsystem.CATALOG,
             name = DiagnosticEventName.WORKFLOW_COMPLETED,
