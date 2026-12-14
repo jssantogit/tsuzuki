@@ -348,6 +348,9 @@ class RatingEnrichmentCacheTest {
         cache.corroboratedFor(anchors, "mal", "cfg", "JP") shouldBe null
         cache.detailRatingsFor(work, "cfg") shouldBe null
         (cache.detailRatingChanges.value > previousRevision) shouldBe true
+        val blockedRevision = cache.detailRatingChanges.value
+        cache.blockConflictingTransfers(anchors, "cfg")
+        cache.detailRatingChanges.value shouldBe blockedRevision
         cache.hasBlockedTransfers(work, "other") shouldBe false
 
         cache.rememberCorroborated(work, listOf(match), "other")
