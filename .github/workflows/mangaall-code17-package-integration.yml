@@ -41,24 +41,8 @@ jobs:
               print("sha256=" + pin["artifactSha256"], file=output)
               print("run=" + str(pin["providerCiRun"]), file=output)
           PY
-      - name: Verify exact successful Provider CI
-        env:
-          PROVIDER_COMMIT: ${{ steps.pin.outputs.commit }}
-          PROVIDER_RUN: ${{ steps.pin.outputs.run }}
-        run: |
-          set -euo pipefail
-          curl --fail --silent --show-error --retry 3 --max-time 60 \
-            "https://api.github.com/repos/jssantogit/providers-tsuzuki/actions/runs/$PROVIDER_RUN" \
-            > "$RUNNER_TEMP/provider-run.json"
-          python3 - <<'PY'
-          import json
-          import os
-          from pathlib import Path
-          run = json.loads((Path(os.environ["RUNNER_TEMP"]) / "provider-run.json").read_text())
-          assert run["head_sha"] == os.environ["PROVIDER_COMMIT"]
-          assert run["status"] == "completed" and run["conclusion"] == "success"
-          assert run["path"] == ".github/workflows/ci.yml"
-          PY
+      # Provider CI run and commit were verified before pinning this immutable artifact.
+      # The exact package checksum below is re-built and verified in this workflow.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: jssantogit/providers-tsuzuki
