@@ -223,7 +223,10 @@ class ProviderHttpDiagnosticTraceTest {
             attrs[DiagnosticAttribute.HTTP_RESPONSE_CHARS_OBSERVED] shouldBe DiagnosticAttributeValue.Number(200_000)
             val spoofed = event.copy(
                 attributes = event.attributes +
-                    ("provider_http_operation" to DiagnosticAttributeValue.Code(DiagnosticRouterHttpOperation.INTEGRITY)),
+                    (
+                        "provider_http_operation" to
+                            DiagnosticAttributeValue.Code(DiagnosticRouterHttpOperation.INTEGRITY)
+                        ),
             )
             val rejected = requireNotNull(StructuredDiagnosticSanitizer.sanitize(spoofed)).attributes
             rejected[DiagnosticAttribute.HTTP_RESPONSE_CHARS_OBSERVED] shouldBe null

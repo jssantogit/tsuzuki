@@ -20,6 +20,16 @@ class MangaAllChapterResponseProjectionTest {
             .build()
         val shape = requireNotNull(MangaAllChapterResponseProjection.shape(ProviderHttpMethod.GET, url))
         shape shouldBe MangaAllChapterResponseProjection.Shape.MANGADEX
+        val preview = url.newBuilder()
+            .removeAllQueryParameters("includes[]")
+            .removeAllQueryParameters("order[chapter]")
+            .setQueryParameter("limit", "12")
+            .build()
+        MangaAllChapterResponseProjection.shape(ProviderHttpMethod.GET, preview) shouldBe shape
+        MangaAllChapterResponseProjection.shape(
+            ProviderHttpMethod.GET,
+            preview.newBuilder().setQueryParameter("limit", "13").build(),
+        ) shouldBe null
         MangaAllChapterResponseProjection.shape(
             ProviderHttpMethod.GET,
             url.newBuilder().host("other.test").build(),

@@ -38,6 +38,22 @@ internal object MangaAllChapterResponseProjection {
                 url.queryParameterValues("translatedLanguage[]").size == 1 &&
                 url.queryParameterValues("limit") == listOf("50") &&
                 url.queryParameterValues("offset").size == 1 -> Shape.MANGADEX
+            // The exact lookup coverage preview uses a smaller page, without
+            // the scanlation-group expansion or chapter sort parameters.
+            url.host == "api.mangadex.org" && url.encodedPath == "/chapter" &&
+                url.queryParameterNames == setOf(
+                    "manga",
+                    "translatedLanguage[]",
+                    "contentRating[]",
+                    "limit",
+                    "offset",
+                ) &&
+                url.queryParameterValues("contentRating[]") == listOf("safe", "suggestive") &&
+                url.queryParameterValues("manga").size == 1 &&
+                url.queryParameterValues("translatedLanguage[]").size == 1 &&
+                url.queryParameter("translatedLanguage[]") in setOf("en", "pt-br", "pt", "es") &&
+                url.queryParameterValues("limit") == listOf("12") &&
+                url.queryParameterValues("offset").size == 1 -> Shape.MANGADEX
             url.host == "atsu.moe" && url.encodedPath == "/api/manga/allChapters" &&
                 url.queryParameterNames == setOf("mangaId") &&
                 url.queryParameterValues("mangaId").size == 1 -> Shape.ATSUMARU

@@ -115,6 +115,13 @@ class DefaultProviderHttpHostService(
                 } else {
                     null
                 }
+                val lookupShape = if (
+                    mangaAllCode17InventoryProjection && owner.providerId == "app.tsuzuki.mangaall" && unchanged
+                ) {
+                    MangaAllLookupResponseProjection.shape(request.method, finalUrl)
+                } else {
+                    null
+                }
                 // Production defaults only; deliberately smaller injected test/host limits remain effective.
                 val extended = allowInventoryTransport &&
                     maxTextChars == ProviderHttpProtocol.MAX_RESPONSE_BODY_CHARS &&
@@ -133,6 +140,10 @@ class DefaultProviderHttpHostService(
                         MangaAllChapterResponseProjection.MAX_UPSTREAM_CHARS,
                         onCharsObserved,
                     )?.let { MangaAllChapterResponseProjection.project(it, limit, otherInventory, extended) }.orEmpty()
+                    lookupShape != null -> body?.readBoundedText(
+                        MangaAllLookupResponseProjection.MAX_UPSTREAM_CHARS,
+                        onCharsObserved,
+                    )?.let { MangaAllLookupResponseProjection.project(it, maxTextChars, lookupShape) }.orEmpty()
                     else -> body?.readBoundedText(maxTextChars, onCharsObserved).orEmpty()
                 }
                 if (extended) {
