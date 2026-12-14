@@ -801,6 +801,33 @@ class ProviderWorkSourcePortfolioTest {
     }
 
     @Test
+    fun `code17 Webtoon requires same locale independent creator and observed coverage`() {
+        val provider = ProviderId("app.tsuzuki.mangaall")
+        val candidate = original.copy(
+            externalWorkId = "webtoon:en:action:fixture:1571",
+            language = "en",
+        )
+        fun trusted(item: ProviderWorkCandidate, facet: String = "en", code: Long = 17L) =
+            ProviderWorkSourcePortfolio.trustedCandidates(provider, facet, listOf(item), code)
+        trusted(candidate) shouldBe listOf(candidate)
+        trusted(candidate, code = 16L) shouldBe emptyList()
+        trusted(candidate, facet = "es") shouldBe emptyList()
+        trusted(candidate.copy(language = "es"), facet = "es") shouldBe emptyList()
+        trusted(candidate.copy(externalWorkId = "webtoon:en:action:fixture:0")) shouldBe emptyList()
+        trusted(candidate.copy(authors = emptyList())) shouldBe emptyList()
+        trusted(candidate.copy(detailOutcome = ProviderWorkDetailOutcome.DETAIL_FAILED)) shouldBe emptyList()
+        val verified = ProviderWorkSourcePortfolio.assess(
+            provider,
+            "en",
+            candidate.title,
+            candidate.authors.toSet(),
+            trusted(candidate),
+        ).single()
+        verified.canCollectProvisionalChapters shouldBe true
+        verified.canOpenReader shouldBe false
+    }
+
+    @Test
     fun `code14 Webcomics exposes exact trust rejection reasons without relaxing admission`() {
         val provider = ProviderId("app.tsuzuki.mangaall")
         val candidate = original.copy(externalWorkId = "webcomics:" + "a".repeat(24), language = null)
