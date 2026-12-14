@@ -33,7 +33,7 @@ class CanonicalTitleNameMaterializationTest {
 
         val title = interactor.execute(
             CatalogItem(
-                provider = "anilist",
+                provider = "kitsu",
                 providerId = "154587",
                 title = "Frieren: Beyond Journey's End",
                 titles = linkedMapOf(
@@ -50,9 +50,39 @@ class CanonicalTitleNameMaterializationTest {
         title.identityState shouldBeState CanonicalIdentityState.RESOLVED
         names.values.map { Triple(it.provider, it.sourceKey, it.value) }
             .shouldContainExactly(
-                Triple("anilist", "romaji", "Sousou no Frieren"),
-                Triple("anilist", "native", "葬送のフリーレン"),
+                Triple("kitsu", "romaji", "Sousou no Frieren"),
+                Triple("kitsu", "native", "葬送のフリーレン"),
             )
+    }
+
+    @Test
+    fun `AniList only catalog item cannot persist aliases without independent canonical identity`() = runTest {
+        val canonicalRepository = FakeCanonicalTitleRepository()
+        val names = FakeTitleNameObservationRepository()
+        val interactor = MaterializeCanonicalTitleFromCatalog(
+            materializeCanonicalTitle = MaterializeCanonicalTitle(
+                repository = canonicalRepository,
+                idFactory = { "title-1" },
+                clock = { 1_000L },
+            ),
+            reportedChapterCountRepository = null,
+            clock = { 2_000L },
+            titleNameObservationRepository = names,
+        )
+
+        val result = runCatching {
+            interactor.execute(
+                CatalogItem(
+                    provider = "anilist",
+                    providerId = "154587",
+                    title = "Frieren",
+                    titles = mapOf("romaji" to "Sousou no Frieren"),
+                ),
+            )
+        }
+        check(result.exceptionOrNull() is IllegalArgumentException)
+        check(canonicalRepository.getById("title-1") == null)
+        check(names.values.isEmpty())
     }
 
     @Test
