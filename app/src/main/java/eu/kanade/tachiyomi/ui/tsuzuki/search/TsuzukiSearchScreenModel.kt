@@ -261,7 +261,9 @@ class TsuzukiSearchScreenModel(
                     stage = DiagnosticStage.COMPLETE,
                     outcome = error.toCatalogDiagnosticOutcome(),
                 )
-                if (generation == operationGeneration) {
+                if (generation == operationGeneration &&
+                    registry.configurationFingerprint() == configurationFingerprint
+                ) {
                     _state.value = SearchState.Error(normalized, error)
                 }
             }
@@ -481,6 +483,7 @@ class TsuzukiSearchScreenModel(
                             discoverBlock(
                                 kind = kind,
                                 providers = providers,
+                                configurationFingerprint = configurationFingerprint,
                                 trace = trace,
                                 onPartial = { block ->
                                     if (block.items.isNotEmpty()) {
@@ -508,7 +511,10 @@ class TsuzukiSearchScreenModel(
                         if (block.items.isNotEmpty()) {
                             publishBlock(block)
                             enrichmentJobs += async {
-                                val enriched = searchIntegrations.enrichRatingsProgressively(block.items) { index, item ->
+                                val enriched = searchIntegrations.enrichRatingsProgressively(block.items) {
+                                        index,
+                                        item,
+                                    ->
                                     publishItem(block.kind, index, item)
                                 }
                                 publishBlock(block.copy(items = enriched))
@@ -543,7 +549,9 @@ class TsuzukiSearchScreenModel(
                 stage = DiagnosticStage.COMPLETE,
                 outcome = error.toCatalogDiagnosticOutcome(),
             )
-            if (generation == operationGeneration) {
+            if (generation == operationGeneration &&
+                registry.configurationFingerprint() == configurationFingerprint
+            ) {
                 _state.value = SearchState.Error(
                     query = null,
                     error = error,
@@ -555,6 +563,7 @@ class TsuzukiSearchScreenModel(
     private suspend fun discoverBlock(
         kind: DiscoverKind,
         providers: List<DiscoveryProvider>,
+        configurationFingerprint: String,
         trace: DiagnosticTrace,
         onPartial: suspend (DiscoverBlock) -> Unit = {},
         request: suspend (DiscoveryProvider) -> Result<CatalogPage>,
@@ -565,6 +574,9 @@ class TsuzukiSearchScreenModel(
                 val startedAtNanos = System.nanoTime()
                 val items = try {
                     val result = discoveryRequestGate.withPermit {
+                        if (registry.configurationFingerprint() != configurationFingerprint) {
+                            throw CancellationException("Catalog integration configuration changed")
+                        }
                         request(provider)
                     }
                     val error = result.exceptionOrNull()
@@ -611,6 +623,9 @@ class TsuzukiSearchScreenModel(
         var block = DiscoverBlock(kind = kind, items = emptyList())
         while (pending.isNotEmpty()) {
             val (completed, result) = awaitNext(pending)
+            if (registry.configurationFingerprint() != configurationFingerprint) {
+                throw CancellationException("Catalog integration configuration changed")
+            }
             pending.remove(completed)
             val (index, items) = result
             providerItems[index] = items
