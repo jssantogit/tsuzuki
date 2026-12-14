@@ -22,11 +22,18 @@ The code17 package pin, publication gate and production source permissions remai
 - Distinguish invalid image transfers from ordinary network failures; add header tests and replace successful mocked text bodies with real PNG bytes.
 - Keep the current provider profile isolation and per-operation WebView teardown. Reuse of live WebView instances is deliberately excluded from this batch; preserving policy and isolation takes precedence over speculative latency gains.
 
-## Deferred until implementation review is complete
+## Third implementation batch — offline completion
+
+- Extend PNG validation to bounded chunk traversal, CRC checks, nonempty IDAT and terminal IEND; reject truncated files and trailing data. WebP validates RIFF length, chunk boundaries/padding and presence of an image/frame chunk. This is structural validation, not pixel decode; remaining supported formats retain header recognition.
+- Report safe HTTP status codes in browser diagnostics, distinguish network-policy rejection from DNS resolution failure, and stop rejected navigation/cancelled subresource work without changing source permissions.
+- Add local structural regression fixtures and diagnostic tests. The 1x1 PNG fixture was independently verified with Pillow; the standalone Kotlin CLI attempt timed out, so it does not constitute a passed test.
+- Prepare an isolated offline CI gate for format, Host compile, Android instrumentation **compilation only**, unit tests and SQLDelight migrations. No connected-device or emulator execution, APK, provider publication or Main merge.
+
+## Deferred until physical validation
 
 - Evaluate measured lifecycle and cache costs using authorized local fixtures. Existing isolated profiles are retained.
 - Review concurrency, cancellation and callback races on Android; check slow-render and memory behavior on physical devices.
 - Validate actual image decoding and presentation separately from transfer success.
-- Run the cumulative Host checks and full provider runtime Android instrumentation at the end, followed by physical smoke if applicable.
+- Execute the compiled Android instrumentation and physical smoke when explicitly resumed; verify actual presentation and resource usage. The offline CI result remains separate from these device-dependent gates.
 
-No new source is admitted here. Source-specific access or delivery requires authorization from the service and the applicable rights. The signed code16, code17 candidate, release index and Main are not changed. No cumulative CI, Android instrumentation, physical smoke, release or APK was initiated in these implementation batches. Static review and a valid PNG fixture do not establish application-level correctness.
+No new source is admitted here. Source-specific access or delivery requires authorization from the service and the applicable rights. The signed code16, code17 candidate, release index and Main are not changed. No physical smoke, release or APK was initiated. Static review and a valid PNG fixture do not establish application-level correctness; the isolated offline CI must pass before integration.
