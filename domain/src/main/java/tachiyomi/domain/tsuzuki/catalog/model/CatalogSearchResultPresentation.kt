@@ -682,26 +682,45 @@ internal fun conflictsVerifiedPublicationDateInIdentityGroup(
     val aniId = kitsu.externalIds["anilist"]?.takeIf(String::isNotBlank) ?: return true
     val malId = if (peer.provider == "mal") peer.providerId else peer.externalIds["mal"] ?: return true
     if (kitsu.externalIds["mal"]?.let { it != malId } == true) return true
-    val count = kitsu.chapterCount?.takeIf { it > 0 && it == peer.chapterCount } ?: return true
+    val malAnchor = group.singleOrNull { it.provider == "mal" && it.providerId == malId } ?: return true
+    if (malAnchor.hasIdentityConflict || malAnchor.format != kitsu.format ||
+        !sharesCorroboratableSearchName(malAnchor, kitsu) ||
+        conflictsCatalogOrigin(malAnchor, kitsu) || hasDistinctPrimaryEdition(malAnchor, kitsu)
+    ) {
+        return true
+    }
+    val count = kitsu.chapterCount?.takeIf { it > 0 } ?: return true
+    if (malAnchor.chapterCount?.let { it > 0 && it != count } != false ||
+        peer.chapterCount?.let { it > 0 && it != count } == true
+    ) {
+        return true
+    }
     val kitsuDate = runCatching { LocalDate.parse(kitsu.startDate.orEmpty()) }.getOrNull() ?: return true
-    val peerDate = runCatching { LocalDate.parse(peer.startDate.orEmpty()) }.getOrNull() ?: return true
-    if (kitsuDate.year != peerDate.year || kotlin.math.abs(ChronoUnit.DAYS.between(kitsuDate, peerDate)) != 1L) {
+    val malDate = runCatching { LocalDate.parse(malAnchor.startDate.orEmpty()) }.getOrNull() ?: return true
+    if (kitsuDate.year != malDate.year || kotlin.math.abs(ChronoUnit.DAYS.between(kitsuDate, malDate)) != 1L) {
         return true
     }
     val bridge = group.singleOrNull { it.provider == "anilist" && it.providerId == aniId } ?: return true
     if (bridge.hasIdentityConflict || bridge.externalIds["mal"] != malId ||
         bridge.format != kitsu.format || bridge.chapterCount != count ||
-        !sharesCorroboratableSearchName(kitsu, bridge) || !sharesCorroboratableSearchName(peer, bridge) ||
-        !sharesSameRoleCreator(peer, bridge) || conflictsCatalogOrigin(kitsu, bridge) ||
+        !sharesCorroboratableSearchName(kitsu, bridge) ||
+        !sharesCorroboratableSearchName(malAnchor, bridge) ||
+        !sharesCorroboratableSearchName(peer, bridge) ||
+        !sharesSameRoleCreator(malAnchor, bridge) ||
+        conflictsCatalogOrigin(kitsu, bridge) || conflictsCatalogOrigin(malAnchor, bridge) ||
         conflictsCatalogOrigin(peer, bridge) || hasDistinctPrimaryEdition(kitsu, bridge) ||
-        hasDistinctPrimaryEdition(peer, bridge) ||
-        contradictsCreatorRoles(kitsu, bridge) || contradictsCreatorRoles(peer, bridge)
+        hasDistinctPrimaryEdition(malAnchor, bridge) || hasDistinctPrimaryEdition(peer, bridge) ||
+        contradictsCreatorRoles(kitsu, bridge) || contradictsCreatorRoles(malAnchor, bridge) ||
+        contradictsCreatorRoles(peer, bridge)
     ) {
         return true
     }
-    val volumes = listOf(kitsu, peer, bridge).mapNotNull { it.volumeCount?.takeIf { n -> n > 0 } }.distinct()
+    val volumes = listOf(kitsu, malAnchor, peer, bridge)
+        .mapNotNull { it.volumeCount?.takeIf { n -> n > 0 } }.distinct()
     if (volumes.size > 1) return true
-    return conflictsVerifiedPublicationDate(kitsu, bridge) || conflictsVerifiedPublicationDate(peer, bridge)
+    return conflictsVerifiedPublicationDate(kitsu, bridge) ||
+        conflictsVerifiedPublicationDate(malAnchor, bridge) ||
+        conflictsVerifiedPublicationDate(peer, bridge)
 }
 
 /**
@@ -1331,7 +1350,7 @@ internal fun mergeSearchCatalogItemsByVerifiedIdentity(
         val formatConflict = item.format != CatalogItemFormat.UNKNOWN &&
             target.format != CatalogItemFormat.UNKNOWN && item.format != target.format
         return formatConflict || conflictsCatalogOrigin(item, target) ||
-            conflictsVerifiedPublicationDate(item, target) ||
+            conflictsVerifiedPublicationDateInIdentityGroup(item, target, items) ||
             hasDistinctPrimaryEdition(item, target) || creatorConflict(item, target)
     }
     val rejectedClaims = items.map { item ->

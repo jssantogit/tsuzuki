@@ -352,6 +352,30 @@ class CatalogSearchIdentityReplayTest {
         conflictsVerifiedPublicationDate(ani, kitsu) shouldBe false
         val rows = listOf(mal, ani, kitsu)
         conflictsVerifiedPublicationDateInIdentityGroup(mal, kitsu, rows) shouldBe false
+        val hikka = mal.copy(
+            provider = "hikka",
+            providerId = "the-crown-princess-scandal-bbd7d6",
+            externalIds = mapOf("mal" to mal.providerId),
+            authors = emptyList(),
+            artists = emptyList(),
+        )
+        val bridgedRows = listOf(mal, ani, kitsu, hikka)
+        conflictsVerifiedPublicationDateInIdentityGroup(kitsu, hikka, bridgedRows) shouldBe false
+        conflictsVerifiedPublicationDateInIdentityGroup(
+            kitsu,
+            hikka,
+            listOf(ani, kitsu, hikka),
+        ) shouldBe true
+        conflictsVerifiedPublicationDateInIdentityGroup(
+            kitsu,
+            hikka.copy(externalIds = mapOf("mal" to "wrong")),
+            bridgedRows,
+        ) shouldBe true
+        conflictsVerifiedPublicationDateInIdentityGroup(
+            kitsu,
+            hikka.copy(chapterCount = 90),
+            bridgedRows,
+        ) shouldBe true
         mergeSearchCatalogItemsByVerifiedIdentity(rows).single().let {
             it.externalIds shouldBe mapOf(
                 "mal" to "162043",
