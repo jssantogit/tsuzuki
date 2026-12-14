@@ -2531,6 +2531,54 @@ class CollectProviderReadingEvidenceTest {
     }
 
     @Test
+    fun `terminal preferred inventory reuses validated pages in order with one observation timestamp`() = runTest {
+        val first = ProviderChapterObservation("chapter-1", "Chapter 1", rawNumber = 1.0)
+        val second = ProviderChapterObservation("chapter-2", "Chapter 2", rawNumber = 2.0)
+        var now = 42L
+        val bindings = MemoryBindingRepository()
+        val collector = CollectProviderReadingEvidence(
+            canonicalTitleRepository = titleRepository(canonicalTitle),
+            providerRegistry = registry(),
+            gateway = gateway(
+                lookupHandler = {
+                    ProviderCallResult.Success(
+                        ProviderPage(
+                            listOf(ProviderWorkCandidate("work-1", "Dandadan", language = "en")),
+                            null,
+                        ),
+                    )
+                },
+                chaptersHandler = { request ->
+                    now += 100L
+                    if (request.cursor == null) {
+                        ProviderCallResult.Success(ProviderPage(listOf(first), ProviderCursor("next")))
+                    } else {
+                        ProviderCallResult.Success(ProviderPage(listOf(second), null))
+                    }
+                },
+            ),
+            bindingRepository = bindings,
+            evidenceAdapter = ProviderChapterEvidenceAdapter(),
+            clock = { now },
+        )
+
+        val result = collector.execute(canonicalTitle.id)
+        result.complete shouldBe true
+        result.bindingCount shouldBe 1
+        result.partialEvidence shouldBe emptyList()
+        val snapshot = result.snapshots.single()
+        val ref = bindings.getByTitle(canonicalTitle.id).single().ref
+        snapshot.bindingRef shouldBe ref
+        snapshot.observedAt shouldBe 42L
+        snapshot.evidence shouldBe ProviderChapterEvidenceAdapter().toEvidence(
+            canonicalTitle.id,
+            ref,
+            listOf(first, second),
+            42L,
+        )
+    }
+
+    @Test
     fun `complete provider collection publishes an aggregate summary with accepted count`(): Unit = runBlocking {
         val recorder = CapturingProviderDiagnostics()
         val bridge = CollectProviderReadingEvidence(
