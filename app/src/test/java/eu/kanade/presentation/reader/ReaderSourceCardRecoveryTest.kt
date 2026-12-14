@@ -62,6 +62,32 @@ class ReaderSourceCardRecoveryTest {
     }
 
     @Test
+    fun `all Reader-ready MangaAll source families remain visible`() {
+        val sourceIds = listOf(
+            "mangadex",
+            "mangadot",
+            "mangafire",
+            "mangaball",
+            "atsumaru",
+            "onisaga",
+            "webcomics",
+            "kagane",
+            "webtoon",
+        )
+        val options = sourceIds.map { source ->
+            ProviderChapterReadingOption(
+                canonicalChapterId = "chapter",
+                bindingId = "binding",
+                providerId = ProviderId("app.tsuzuki.mangaall"),
+                facetId = "en",
+                externalWorkId = "$source:work",
+                providerChapterId = "$source:chapter",
+            )
+        }
+
+        readerReleaseGroups(options).size shouldBe sourceIds.size
+    }
+    @Test
     fun `real source failures stay visible`() {
         shouldShowReaderSourceRecovery(ReaderRecovery.SOURCE_UNAVAILABLE, true) shouldBe true
         shouldShowReaderSourceRecovery(null, true) shouldBe false
