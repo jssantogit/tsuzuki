@@ -11,6 +11,7 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import tachiyomi.core.provider.packageformat.ParsedProviderPackage
 import tachiyomi.core.provider.packageformat.ProviderPackageParser
+import tachiyomi.core.provider.runtime.MangaAllLookupBudget
 import tachiyomi.core.provider.runtime.ProviderHostModule
 import tachiyomi.core.provider.runtime.ProviderNetworkPolicy
 import tachiyomi.core.provider.runtime.ProviderRuntimeFailureCode
@@ -584,7 +585,7 @@ class ScriptProviderReadingGateway internal constructor(
         ) {
             limits.copy(wallClockTimeoutMs = 6_500L, jsExecutionTimeoutMs = 6_000L)
         } else {
-            limits
+            MangaAllLookupBudget.runtimeLimits(providerId.value, active.versionCode, capability.id, limits)
         }
         val runtimeRequest = try {
             ProviderRuntimeInvocationRequest(

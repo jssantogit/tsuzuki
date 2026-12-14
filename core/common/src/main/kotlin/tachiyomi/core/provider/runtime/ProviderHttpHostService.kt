@@ -90,11 +90,13 @@ class DefaultProviderHttpHostService(
                 maxTextChars == ProviderHttpProtocol.MAX_RESPONSE_BODY_CHARS
             ) {
                 // Recheck the current invocation's policy even when no new network call is needed.
-                policy.validate(request.url, resolveAddress = false)
-                inventoryContinuation.cachedEnvelope(request)?.let { cached ->
-                    runCatching { inventoryReuseSink() }
-                    return@withContext cached
+                if (runCatching { policy.validate(request.url, resolveAddress = false) }.isSuccess) {
+                    inventoryContinuation.cachedEnvelope(request)?.let { cached ->
+                        runCatching { inventoryReuseSink() }
+                        return@withContext cached
+                    }
                 }
+                // Policy failures take the ordinary execute path for typed diagnostics.
             }
             execute(
                 request = request,

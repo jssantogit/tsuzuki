@@ -13,6 +13,7 @@ import kotlinx.coroutines.sync.Mutex
 import tachiyomi.core.provider.packageformat.ParsedProviderPackage
 import tachiyomi.core.provider.packageformat.ProviderPackageContractValidator
 import tachiyomi.core.provider.runtime.MangaAllInventoryContinuationCache
+import tachiyomi.core.provider.runtime.MangaAllLookupBudget
 import tachiyomi.core.provider.runtime.MangaBallInventoryScope
 import tachiyomi.core.provider.runtime.ProviderInvocationAdmission
 import tachiyomi.core.provider.runtime.ProviderPackageValidationRequest
@@ -195,7 +196,7 @@ class ProviderRuntimeClient(
             val inventoryContinuation = inventoryContinuations.open(request, inputJson, packageBytes)
             val hostInvocation = hostInvocationFactory.create(
                 policy = hostPolicy,
-                invocationTimeoutMs = request.limits.wallClockTimeoutMs,
+                invocationTimeoutMs = MangaAllLookupBudget.hostTimeout(request),
                 mangaBallInventoryScope = MangaBallInventoryScope.fromInvocation(request, inputJson),
                 mangaAllCode17InventoryProjection = request.providerId == "app.tsuzuki.mangaall" &&
                     request.artifactVersionCode == 17L,
