@@ -354,7 +354,16 @@ class CollectProviderReadingEvidence private constructor(
                             gate,
                             DiagnosticSourceScheduleReason.GLOBAL_PERMIT_WAIT,
                         ) collect@{
-                            if (!providerCollectionIdentityCurrent(canonicalTitleId)) {
+                            if (!providerCollectionIdentityCurrent(canonicalTitleId) ||
+                                providerRegistry.registration(target.registration.descriptor.id) != target.registration
+                            ) {
+                                trace(
+                                    canonicalTitleId,
+                                    target,
+                                    DiagnosticStage.RESOLVE,
+                                    DiagnosticOutcome.REJECTED,
+                                    scheduleReason = DiagnosticSourceScheduleReason.AUTHORIZATION_CHANGED,
+                                )
                                 return@collect ProviderReadingEvidenceCollection(complete = false)
                             }
                             val targetTitles = if (target.registration.descriptor.id.value == "app.tsuzuki.mangaall") {
@@ -494,9 +503,18 @@ class CollectProviderReadingEvidence private constructor(
                     }
                     // Release network permits before potentially slow local reconciliation.
                     val publicationStart = System.nanoTime()
-                    val publishable = if (providerCollectionIdentityCurrent(canonicalTitleId)) {
+                    val publishable = if (providerCollectionIdentityCurrent(canonicalTitleId) &&
+                        providerRegistry.registration(target.registration.descriptor.id) == target.registration
+                    ) {
                         collected
                     } else {
+                        traceTargetPublication(
+                            canonicalTitleId,
+                            target,
+                            collected,
+                            DiagnosticOutcome.REJECTED,
+                            publicationStart,
+                        )
                         ProviderReadingEvidenceCollection(complete = false)
                     }
                     traceTargetPublication(canonicalTitleId, target, publishable, DiagnosticOutcome.STARTED)
