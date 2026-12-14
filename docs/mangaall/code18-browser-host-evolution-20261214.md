@@ -29,6 +29,13 @@ The code17 package pin, publication gate and production source permissions remai
 - Add local structural regression fixtures and diagnostic tests. The 1x1 PNG fixture was independently verified with Pillow; the standalone Kotlin CLI attempt timed out, so it does not constitute a passed test.
 - Prepare an isolated offline CI gate for format, Host compile, Android instrumentation **compilation only**, unit tests and SQLDelight migrations. No connected-device or emulator execution, APK, provider publication or Main merge.
 
+## Bibliographic recovery and unbound collection
+
+- Native identity recovery can reserve a complete independently distinguishable component even when an unrelated record has no available detail provider or its request budget is exhausted. Every recovered member must pass fresh native validation; missing outside rows must be positively distinct and must not claim the recovered identities. Returned contradictory details still block recovery. Historical quarantine claims can locate candidates across translated titles and unknown formats, but are not adopted as identity proof.
+- The eight-detail request budget and current per-request limits remain unchanged. Native detail diagnostics now distinguish verified acquisition on a quarantined record from full identity recovery. Tests cover missing details, creator conflict, competing published claims and stale mappings.
+- For the pinned code17 only, an unresolved but independently verified source portfolio can enter the existing 15 s independent read budget after discovery. Reuse exact discovery previews and the existing source association, cursor and native grant checks; do not repeat lookup or create a preferred binding. All evidence remains additive and provisional; a newly available preferred binding, changed registration or revoked identity invalidates the pending result. Older provider versions retain their existing scheduling.
+- Added a virtual-time regression for a slow lookup and multiple independent provisional sources. This may lengthen an unresolved facet compared with the former 20 s combined deadline; physical completeness and latency are still unmeasured. No new source permissions, release, publication or CI execution.
+
 ## Deferred until physical validation
 
 - Evaluate measured lifecycle and cache costs using authorized local fixtures. Existing isolated profiles are retained.
