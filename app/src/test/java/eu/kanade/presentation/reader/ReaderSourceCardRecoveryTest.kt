@@ -29,10 +29,14 @@ class ReaderSourceCardRecoveryTest {
             externalWorkId = "mangafire:work",
             providerChapterId = "mangafire:release",
         )
-        val groups = readerReleaseGroups(
-            listOf(english, portuguese, second, english.copy(scanlationGroup = "Updated")),
+        val separateWork = english.copy(
+            externalWorkId = "atsumaru:other-work",
+            providerChapterId = "atsumaru:other-work:release-one",
         )
-        groups shouldBe listOf(listOf(english, second), listOf(portuguese))
+        val groups = readerReleaseGroups(
+            listOf(english, portuguese, second, separateWork, english.copy(scanlationGroup = "Updated")),
+        )
+        groups shouldBe listOf(listOf(english, second), listOf(portuguese), listOf(separateWork))
     }
 
     @Test
