@@ -161,6 +161,7 @@ class CanonicalMetadataSnapshotRepositoryImplTest {
                 endDate = ProvenancedMetadata("2024", IntegrationId("mal"), "m1", "MAL"),
                 editorialVolumeCount = ProvenancedMetadata(10, IntegrationId("mal"), "m1", "MAL"),
                 externalIds = mapOf(IntegrationId("kitsu") to "k1", IntegrationId("mal") to "m1"),
+                publicationOrigins = mapOf(IntegrationId("kitsu") to "JP", IntegrationId("mal") to "JP"),
             ),
             refreshedAt = 1234L,
         )
@@ -168,6 +169,33 @@ class CanonicalMetadataSnapshotRepositoryImplTest {
         repository.upsertIfNewer(snapshot)
 
         repository.get("title") shouldBe snapshot
+    }
+
+    @Test
+    fun `version one snapshot is invalidated without deleting its canonical title`() = runBlocking<Unit> {
+        database.tsuzuki_metadata_snapshotQueries.upsertTsuzukiMetadataSnapshot(
+            canonicalTitleId = "title",
+            configurationFingerprint = "cfg",
+            payloadJson = """{"schemaVersion":1,"externalIds":{"kitsu":"k1"}}""",
+            refreshedAt = 100L,
+        )
+        repository.get("title") shouldBe null
+        database.tsuzuki_metadata_snapshotQueries
+            .getTsuzukiMetadataSnapshot("title") { id, _, _, _ -> id }
+            .awaitAsOneOrNull() shouldBe null
+
+        val replacement = CanonicalMetadataSnapshot(
+            canonicalTitleId = "title",
+            configurationFingerprint = "cfg",
+            metadata = ResolvedMetadata(
+                externalIds = mapOf(IntegrationId("kitsu") to "k1"),
+                publicationOrigins = mapOf(IntegrationId("kitsu") to "KR"),
+            ),
+            refreshedAt = 200L,
+        )
+        // The foreign key proves the canonical title survived cache invalidation.
+        repository.upsertIfNewer(replacement)
+        repository.get("title") shouldBe replacement
     }
 
     @Test
