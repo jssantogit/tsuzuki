@@ -764,7 +764,7 @@ private fun searchCandidatesWithVerifiedCreatorAliases(
 }
 
 /**
- * Merge only native creator/date facts for rating matching. Exact source identity,
+ * Merge only native creator/date/origin facts for rating matching. Exact source identity,
  * title, format and contradictions are checked by the same gate used for duplicate
  * evidence; provider-published crosswalks remain comparison-only and are not copied.
  */
@@ -777,6 +777,7 @@ internal fun mergeVerifiedNativeRatingMetadata(
         authors = item.authors.filter(String::isNotBlank).ifEmpty { response.authors.filter(String::isNotBlank) },
         artists = item.artists.filter(String::isNotBlank).ifEmpty { response.artists.filter(String::isNotBlank) },
         startDate = mostPreciseNativeDate(item.startDate, response.startDate),
+        country = item.country?.takeIf(String::isNotBlank) ?: response.country?.takeIf(String::isNotBlank),
     )
 }
 
