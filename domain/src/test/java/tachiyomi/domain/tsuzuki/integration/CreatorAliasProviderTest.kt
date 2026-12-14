@@ -1,6 +1,7 @@
 package tachiyomi.domain.tsuzuki.integration
 
 import io.kotest.matchers.shouldBe
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
@@ -99,6 +100,47 @@ class CreatorAliasProviderTest {
             CreatorCreditRole.ARTIST to "Artist Name",
         )
         verifiedCatalogCreatorAliasGroups("42", credits, listOf(author, artist)) shouldBe emptyList()
+    }
+
+    @Test
+    fun `stalled author provider does not starve an independently verified artist alias`() = runTest {
+        val artistOwner = IntegrationId("mal")
+        val withArtist = metadata.copy(
+            artists = ProvenancedMetadata(listOf("Artist Name"), artistOwner, "m1"),
+            externalIds = mapOf(owner to "42", artistOwner to "m1"),
+        )
+        val stalled = object : CreatorAliasProvider {
+            override val integrationId = owner
+            override suspend fun getDetails(externalId: String): Result<CatalogItem> = error("Unused")
+            override suspend fun creatorAliases(externalId: String): Result<List<CatalogCreatorAliasEvidence>> {
+                delay(60_000)
+                error("Stalled lookup must not finish")
+            }
+        }
+        val artistProvider = object : CreatorAliasProvider {
+            override val integrationId = artistOwner
+            override suspend fun getDetails(externalId: String): Result<CatalogItem> = error("Unused")
+            override suspend fun creatorAliases(externalId: String): Result<List<CatalogCreatorAliasEvidence>> {
+                externalId shouldBe "m1"
+                return Result.success(listOf(
+                    CatalogCreatorAliasEvidence(
+                        workExternalId = "m1",
+                        creatorExternalId = "a1",
+                        role = CreatorCreditRole.ARTIST,
+                        creditedName = "Artist Name",
+                        primaryName = "Artist Name",
+                        aliases = listOf("Artist Alias"),
+                    ),
+                ))
+            }
+        }
+        val start = testScheduler.currentTime
+        resolveVerifiedCreatorAliases(
+            withArtist,
+            withArtist.externalIds,
+            listOf(stalled, artistProvider),
+        ) shouldBe setOf("Artist Name", "Artist Alias")
+        (testScheduler.currentTime - start) shouldBe 8_000L
     }
 
     @Test
