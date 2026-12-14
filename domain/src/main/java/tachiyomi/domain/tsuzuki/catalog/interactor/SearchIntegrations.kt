@@ -44,6 +44,7 @@ import tachiyomi.domain.tsuzuki.diagnostics.NoOpStructuredDiagnosticRecorder
 import tachiyomi.domain.tsuzuki.diagnostics.StructuredDiagnosticRecorder
 import tachiyomi.domain.tsuzuki.integration.CreatorAliasProvider
 import tachiyomi.domain.tsuzuki.integration.CreatorCreditRole
+import tachiyomi.domain.tsuzuki.catalog.model.SearchCreatorAliasGroup
 import tachiyomi.domain.tsuzuki.integration.IntegrationRegistry
 import tachiyomi.domain.tsuzuki.integration.TSUZUKI_INTEGRATION_ID
 import tachiyomi.domain.tsuzuki.integration.interactor.ComputeTsuzukiRating
@@ -57,7 +58,7 @@ import tachiyomi.domain.tsuzuki.integration.verifiedCatalogCreatorAliasGroups
 
 data class SearchDuplicateEvidence(
     val details: Map<Pair<String, String>, CatalogItem> = emptyMap(),
-    val creatorAliases: Map<Pair<String, String>, List<Set<String>>> = emptyMap(),
+    val creatorAliases: Map<Pair<String, String>, List<SearchCreatorAliasGroup>> = emptyMap(),
 )
 
 @Inject
@@ -322,7 +323,11 @@ class SearchIntegrations(
                                         ?: return@withTimeoutOrNull emptyList()
                                 val credits = item.authors.map { CreatorCreditRole.AUTHOR to it } +
                                     item.artists.map { CreatorCreditRole.ARTIST to it }
-                                verifiedCatalogCreatorAliasGroups(item.providerId, credits, evidence).map { it.names }
+                                verifiedCatalogCreatorAliasGroups(item.providerId, credits, evidence).flatMap { group ->
+                                    group.credits.map { it.first }.distinct().map { role ->
+                                        SearchCreatorAliasGroup(role, group.names)
+                                    }
+                                }
                             } catch (error: CancellationException) {
                                 throw error
                             } catch (_: Exception) {

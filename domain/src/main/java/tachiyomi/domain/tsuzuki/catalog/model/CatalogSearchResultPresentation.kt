@@ -1,5 +1,6 @@
 package tachiyomi.domain.tsuzuki.catalog.model
 
+import tachiyomi.domain.tsuzuki.integration.CreatorCreditRole
 import tachiyomi.domain.tsuzuki.integration.model.RatingIdentityEvidence
 import java.text.Normalizer
 import java.time.LocalDate
@@ -267,20 +268,20 @@ fun selectExplicitPrincipalEdition(query: String, candidates: List<CatalogItem>)
     // Select a native representative with its own sufficient evidence, not a
     // provider-specific preference or facts borrowed from a visual peer.
     return mainGroup.sortedWith(compareBy(CatalogItem::provider, CatalogItem::providerId)).firstOrNull { main ->
-        val mainCreators = main.searchCreators()
-        base in main.searchNameKeys() && mainCreators.isNotEmpty() && supplements.all { extra ->
-            val extents = listOf(main.chapterCount to extra.chapterCount, main.volumeCount to extra.volumeCount)
-                .mapNotNull { (original, supplement) ->
-                    if (original != null && supplement != null && original > 0 && supplement > 0) {
-                        original.compareTo(supplement)
-                    } else {
-                        null
+        base in main.searchNameKeys() && sharesSameRoleCreator(main, supplements.first()) &&
+            supplements.all { extra ->
+                val extents = listOf(main.chapterCount to extra.chapterCount, main.volumeCount to extra.volumeCount)
+                    .mapNotNull { (original, supplement) ->
+                        if (original != null && supplement != null && original > 0 && supplement > 0) {
+                            original.compareTo(supplement)
+                        } else {
+                            null
+                        }
                     }
-                }
-            extra.format == main.format && mainCreators.intersect(extra.searchCreators()).isNotEmpty() &&
-                hasDistinctPrimaryEdition(main, extra) &&
-                extents.any { it > 0 } && extents.none { it < 0 }
-        }
+                extra.format == main.format && sharesSameRoleCreator(main, extra) &&
+                    hasDistinctPrimaryEdition(main, extra) &&
+                    extents.any { it > 0 } && extents.none { it < 0 }
+            }
     }
 }
 
@@ -456,8 +457,33 @@ internal fun creatorComparisonKeys(value: String): Set<String> = buildSet {
     }
 }
 
-private fun CatalogItem.searchCreators(): Set<String> =
-    (authors + artists).flatMap(::creatorComparisonKeys).toSet()
+internal data class SearchCreatorAliasGroup(
+    val role: CreatorCreditRole,
+    val names: Set<String>,
+)
+
+private fun CatalogItem.searchCreatorKeys(role: CreatorCreditRole): Set<String> =
+    (if (role == CreatorCreditRole.AUTHOR) authors else artists).flatMap(::creatorComparisonKeys).toSet()
+
+private fun sharesSameRoleCreator(left: CatalogItem, right: CatalogItem): Boolean =
+    left.searchCreatorKeys(CreatorCreditRole.AUTHOR)
+        .intersect(right.searchCreatorKeys(CreatorCreditRole.AUTHOR)).isNotEmpty() ||
+        left.searchCreatorKeys(CreatorCreditRole.ARTIST)
+            .intersect(right.searchCreatorKeys(CreatorCreditRole.ARTIST)).isNotEmpty()
+
+/**
+ * Contradictory credits are role-specific. An author's name cannot corroborate
+ * an artist field, and a mismatch in a role populated by both catalogs remains
+ * a conflict even if the same person appears under the opposite role.
+ */
+private fun contradictsCreatorRoles(left: CatalogItem, right: CatalogItem): Boolean {
+    val leftAuthors = left.searchCreatorKeys(CreatorCreditRole.AUTHOR)
+    val rightAuthors = right.searchCreatorKeys(CreatorCreditRole.AUTHOR)
+    val leftArtists = left.searchCreatorKeys(CreatorCreditRole.ARTIST)
+    val rightArtists = right.searchCreatorKeys(CreatorCreditRole.ARTIST)
+    return (leftAuthors.isNotEmpty() && rightAuthors.isNotEmpty() && leftAuthors.intersect(rightAuthors).isEmpty()) ||
+        (leftArtists.isNotEmpty() && rightArtists.isNotEmpty() && leftArtists.intersect(rightArtists).isEmpty())
+}
 
 private fun contradictsSearchDuplicate(left: CatalogItem, right: CatalogItem): Boolean {
     if (left.hasIdentityConflict || right.hasIdentityConflict) return true
@@ -468,13 +494,7 @@ private fun contradictsSearchDuplicate(left: CatalogItem, right: CatalogItem): B
     val rightIds = right.externalIds + (right.provider to right.providerId)
     if (leftIds.any { (provider, id) -> rightIds[provider]?.let { it != id } == true }) return true
 
-    val leftCreators = left.searchCreators()
-    val rightCreators = right.searchCreators()
-    if (leftCreators.isNotEmpty() && rightCreators.isNotEmpty() &&
-        leftCreators.intersect(rightCreators).isEmpty()
-    ) {
-        return true
-    }
+    if (contradictsCreatorRoles(left, right)) return true
     return false
 }
 
@@ -514,13 +534,7 @@ internal fun conflictsVerifiedPublicationDate(left: CatalogItem, right: CatalogI
         return true
     }
     if (!sharesCorroboratableSearchName(kitsu, peer)) return true
-    val kitsuCreators = kitsu.searchCreators()
-    val peerCreators = peer.searchCreators()
-    if (kitsuCreators.isNotEmpty() && peerCreators.isNotEmpty() &&
-        kitsuCreators.intersect(peerCreators).isEmpty()
-    ) {
-        return true
-    }
+    if (contradictsCreatorRoles(kitsu, peer)) return true
     val sameChapters = kitsu.chapterCount?.let { it > 0 && it == peer.chapterCount } == true
     val conflictingVolumes = kitsu.volumeCount?.let { count ->
         count > 0 && peer.volumeCount?.let { it > 0 && it != count } == true
@@ -565,7 +579,7 @@ private fun corroboratesSearchDuplicate(
     ) {
         return true
     }
-    val sharedCreator = left.searchCreators().intersect(right.searchCreators()).isNotEmpty()
+    val sharedCreator = sharesSameRoleCreator(left, right)
     val sameCover = !left.coverUrl.isNullOrBlank() && left.coverUrl == right.coverUrl
     val fullDate = left.startDate?.takeIf { FULL_SEARCH_DATE.matches(it) }
     val sameDate = fullDate != null && fullDate == right.startDate
@@ -588,7 +602,7 @@ internal fun applySearchDuplicateEvidence(
     items: List<CatalogItem>,
     details: Map<Pair<String, String>, CatalogItem>,
     collapse: Boolean,
-    creatorAliases: Map<Pair<String, String>, List<Set<String>>> = emptyMap(),
+    creatorAliases: Map<Pair<String, String>, List<SearchCreatorAliasGroup>> = emptyMap(),
 ): List<CatalogItem> = applySearchDuplicateEvidenceWithGroups(
     items = items,
     details = details,
@@ -600,7 +614,7 @@ internal fun applySearchDuplicateEvidenceWithGroups(
     items: List<CatalogItem>,
     details: Map<Pair<String, String>, CatalogItem>,
     collapse: Boolean,
-    creatorAliases: Map<Pair<String, String>, List<Set<String>>> = emptyMap(),
+    creatorAliases: Map<Pair<String, String>, List<SearchCreatorAliasGroup>> = emptyMap(),
 ): CatalogPresentationProjection {
     val projected = items.toMutableList()
     val suppressed = mutableSetOf<Int>()
@@ -664,20 +678,32 @@ internal fun applySearchDuplicateEvidenceWithGroups(
  */
 private fun searchCandidatesWithVerifiedCreatorAliases(
     candidates: List<CatalogItem>,
-    aliases: Map<Pair<String, String>, List<Set<String>>>,
+    aliases: Map<Pair<String, String>, List<SearchCreatorAliasGroup>>,
 ): List<CatalogItem> {
     val ownGroups = candidates.map { item ->
-        val credited = item.searchCreators()
         aliases[item.provider to item.providerId].orEmpty().filter { group ->
-            group.size in 1..33 && group.any { searchCreatorKey(it) in credited }
+            val credited = item.searchCreatorKeys(group.role)
+            group.names.size in 1..33 && group.names.any { name ->
+                creatorComparisonKeys(name).intersect(credited).isNotEmpty()
+            }
         }
     }
     val allGroups = ownGroups.flatten()
     return candidates.mapIndexed { index, item ->
-        val own = ownGroups[index].flatten()
-        val known = (item.authors + item.artists + own).map(::searchCreatorKey).toSet()
-        val bridge = allGroups.filter { group -> group.any { searchCreatorKey(it) in known } }.flatten()
-        item.copy(authors = (item.authors + own + bridge).distinct())
+        fun expanded(role: CreatorCreditRole, existing: List<String>): List<String> {
+            val own = ownGroups[index].filter { it.role == role }.flatMap { it.names }
+            val known = (existing + own).flatMap(::creatorComparisonKeys).toSet()
+            val bridge = allGroups.filter { group ->
+                group.role == role && group.names.any { name ->
+                    creatorComparisonKeys(name).any { it in known }
+                }
+            }.flatMap { it.names }
+            return (existing + own + bridge).distinct()
+        }
+        item.copy(
+            authors = expanded(CreatorCreditRole.AUTHOR, item.authors),
+            artists = expanded(CreatorCreditRole.ARTIST, item.artists),
+        )
     }
 }
 
@@ -732,10 +758,7 @@ private fun acceptsNativeSearchEvidence(
         return false
     }
 
-    val originalCreators = item.searchCreators()
-    val responseCreators = response.searchCreators()
-    return originalCreators.isEmpty() || responseCreators.isEmpty() ||
-        originalCreators.intersect(responseCreators).isNotEmpty()
+    return !contradictsCreatorRoles(item, response)
 }
 
 /**
@@ -767,7 +790,7 @@ private fun hasCorroboratedPresentationYearDifference(left: CatalogItem, right: 
         left.volumeCount to right.volumeCount,
     ).any { (a, b) -> a != null && b != null && a > 0 && b > 0 && a != b }
     return sameCover && sameExtent && !conflictingExtent &&
-        sharesSearchName(left, right) && left.searchCreators().intersect(right.searchCreators()).isNotEmpty()
+        sharesSearchName(left, right) && sharesSameRoleCreator(left, right)
 }
 
 /**
@@ -1107,8 +1130,6 @@ fun collapseFastCatalogPresentationWithGroups(items: List<CatalogItem>): Catalog
     val groups = mutableListOf<CatalogPresentationGroup>()
     val names = items.map { it.searchNameKeys() }
     val years = items.map { it.searchYear() }
-    val creators = items.map { it.searchCreators() }
-
     fun compatible(leftIndex: Int, rightIndex: Int): Boolean {
         val left = items[leftIndex]
         val right = items[rightIndex]
@@ -1130,17 +1151,7 @@ fun collapseFastCatalogPresentationWithGroups(items: List<CatalogItem>): Catalog
             return false
         }
 
-        val leftCreators = creators[leftIndex]
-        val rightCreators = creators[rightIndex]
-        if (
-            leftCreators.isNotEmpty() &&
-            rightCreators.isNotEmpty() &&
-            leftCreators.intersect(rightCreators).isEmpty() &&
-            leftCreators.all { it.all { char -> char.code < 128 } } &&
-            rightCreators.all { it.all { char -> char.code < 128 } }
-        ) {
-            return false
-        }
+        if (contradictsCreatorRoles(left, right)) return false
 
         return names[leftIndex].any { leftName ->
             names[rightIndex].any { rightName -> areSimilarSearchNames(leftName, rightName) }

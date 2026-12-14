@@ -2,6 +2,7 @@ package tachiyomi.domain.tsuzuki.catalog.model
 
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
+import tachiyomi.domain.tsuzuki.integration.CreatorCreditRole
 import tachiyomi.domain.tsuzuki.integration.model.RatingIdentityEvidence
 
 class CatalogSearchResultPresentationTest {
@@ -609,8 +610,12 @@ class CatalogSearchResultPresentationTest {
         val rows = listOf(kitsu, updates, bangumi)
         collapseCorroboratedSearchDuplicates(rows) shouldBe rows
         val aliases = mapOf(
-            (updates.provider to updates.providerId) to listOf(setOf("ODA Eiichiro", "ODA Eiichirou")),
-            (bangumi.provider to bangumi.providerId) to listOf(setOf("尾田栄一郎", "Oda Eiichirou")),
+            (updates.provider to updates.providerId) to listOf(
+                SearchCreatorAliasGroup(CreatorCreditRole.AUTHOR, setOf("ODA Eiichiro", "ODA Eiichirou")),
+            ),
+            (bangumi.provider to bangumi.providerId) to listOf(
+                SearchCreatorAliasGroup(CreatorCreditRole.AUTHOR, setOf("尾田栄一郎", "Oda Eiichirou")),
+            ),
         )
         val projected = applySearchDuplicateEvidence(rows, emptyMap(), collapse = true, creatorAliases = aliases)
         projected shouldBe listOf(kitsu)
@@ -621,8 +626,43 @@ class CatalogSearchResultPresentationTest {
             emptyMap(),
             collapse = true,
             creatorAliases =
-            aliases + ((bangumi.provider to bangumi.providerId) to listOf(setOf("Unrelated", "Oda Eiichirou"))),
+            aliases + ((bangumi.provider to bangumi.providerId) to listOf(SearchCreatorAliasGroup(CreatorCreditRole.AUTHOR, setOf("Unrelated", "Oda Eiichirou")))),
         ) shouldBe rows
+    }
+
+    @Test
+    fun `author and artist names cannot corroborate across credit roles`() {
+        val author = CatalogItem(
+            provider = "mal",
+            providerId = "role-author",
+            title = "Shared title",
+            format = CatalogItemFormat.MANGA,
+            startDate = "2020",
+            authors = listOf("Eiichiro Oda"),
+        )
+        val artist = author.copy(
+            provider = "bangumi",
+            providerId = "role-artist",
+            authors = emptyList(),
+            artists = listOf("尾田栄一郎"),
+        )
+        val artistAlias = mapOf(
+            (artist.provider to artist.providerId) to listOf(
+                SearchCreatorAliasGroup(CreatorCreditRole.ARTIST, setOf("尾田栄一郎", "Oda Eiichirou")),
+            ),
+        )
+        collapseCorroboratedSearchDuplicates(listOf(author, artist)) shouldBe listOf(author, artist)
+        applySearchDuplicateEvidence(
+            listOf(author, artist),
+            emptyMap(),
+            collapse = true,
+            creatorAliases = artistAlias,
+        ) shouldBe listOf(author, artist)
+
+        val crossed = artist.copy(authors = listOf("Different author"), artists = listOf("Eiichiro Oda"))
+        collapseCorroboratedSearchDuplicates(listOf(author, crossed)) shouldBe listOf(author, crossed)
+        val missingRole = author.copy(provider = "kitsu", providerId = "role-missing", artists = listOf("Eiichiro Oda"))
+        collapseCorroboratedSearchDuplicates(listOf(author, missingRole)) shouldBe listOf(author, missingRole)
     }
 
     @Test
