@@ -420,8 +420,20 @@ class ResolveCanonicalMetadata private constructor(
         } else {
             candidates
         }
-        if (accepted.mapNotNull { it.item.knownCatalogOriginCode() }.distinct().size > 1) {
+        val readingIds = identities.associate { IntegrationId(it.provider) to it.externalId }
+        val previous = snapshotRepository?.get(canonicalTitleId)
+            ?.takeIf { it.configurationFingerprint == fingerprint }
+            ?.metadata
+        val readingOrigins = previous?.publicationOrigins.orEmpty().filterKeys { provider ->
+            provider in readingIds && previous?.externalIds?.get(provider) == readingIds[provider]
+        } + accepted.mapNotNull { candidate ->
+            candidate.item.knownCatalogOriginCode()?.let { candidate.providerId to it }
+        }.toMap()
+        if (readingOrigins.values.toSet().size > 1) {
             return Result.failure(IllegalStateException("Reading identity has conflicting publication origins"))
+        }
+        if (!stillCurrent()) {
+            return Result.failure(IllegalStateException("Reading identity changed"))
         }
         persistTitleNames(canonicalTitleId, accepted)
         if (!stillCurrent()) {
@@ -456,7 +468,8 @@ class ResolveCanonicalMetadata private constructor(
             ResolvedMetadata(
                 authors = authors,
                 artists = artists,
-                externalIds = identities.associate { IntegrationId(it.provider) to it.externalId },
+                externalIds = readingIds,
+                publicationOrigins = readingOrigins,
             ),
         )
     }
