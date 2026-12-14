@@ -64,3 +64,16 @@ AND page_size = :pageSize;
 pruneTsuzukiCatalogCache:
 DELETE FROM tsuzuki_catalog_cache
 WHERE stale_until < :now;
+
+
+getAllTsuzukiCatalogCache:
+SELECT provider_id, query_key, sort, raw_offset, page_size, payload_json
+FROM tsuzuki_catalog_cache;
+
+deleteTsuzukiCatalogCacheRow:
+DELETE FROM tsuzuki_catalog_cache
+WHERE provider_id = :providerId
+AND query_key = :queryKey
+AND sort = :sort
+AND raw_offset = :rawOffset
+AND page_size = :pageSize;

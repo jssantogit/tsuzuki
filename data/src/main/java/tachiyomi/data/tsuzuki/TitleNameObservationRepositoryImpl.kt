@@ -16,8 +16,8 @@ class TitleNameObservationRepositoryImpl(
     private val database: Database,
 ) : TitleNameObservationRepository {
 
-    override suspend fun getByTitle(canonicalTitleId: String): List<TitleNameObservation> =
-        database.tsuzuki_title_name_observationsQueries
+    override suspend fun getByTitle(canonicalTitleId: String): List<TitleNameObservation> {
+        return database.tsuzuki_title_name_observationsQueries
             .getTsuzukiTitleNameObservationsByTitle(canonicalTitleId) {
                     titleId,
                     provider,
@@ -34,6 +34,7 @@ class TitleNameObservationRepositoryImpl(
                 )
             }
             .awaitAsList()
+    }
 
     override suspend fun upsert(observation: TitleNameObservation) {
         database.tsuzuki_title_name_observationsQueries.upsertTsuzukiTitleNameObservation(

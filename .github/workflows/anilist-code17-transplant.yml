@@ -1,0 +1,80 @@
+name: AniList code17 isolated transplant
+on:
+  push:
+    branches: ['feat/code17-anilist-consolidation-20261214']
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: write
+concurrency:
+  group: anilist-code17-transplant-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  transplant:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[anilist-transplant]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+      - name: Three-way apply only shared AniList paths
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch origin research/anilist-first-class
+          git cat-file -e f9412628d2aea69928b16752da3100739bb6d241^{commit}
+          git cat-file -e f21eef8a8295ea90fc9e3b2e398c578261f5f1f1^{commit}
+          mkdir -p "$RUNNER_TEMP/anilist-conflicts"
+          conflicts=0
+          while IFS= read -r path; do
+            echo "::group::$path"
+            if git diff --binary f9412628d2aea69928b16752da3100739bb6d241 f21eef8a8295ea90fc9e3b2e398c578261f5f1f1 -- "$path" | git apply --3way --index; then
+              echo "CLEAN: $path"
+            else
+              conflicts=$((conflicts + 1))
+              echo "CONFLICT: $path"
+              mkdir -p "$RUNNER_TEMP/anilist-conflicts/$(dirname "$path")"
+              cp "$path" "$RUNNER_TEMP/anilist-conflicts/$path"
+              python3 -c 'import sys; from pathlib import Path; s=Path(sys.argv[1]).read_text(); a=s.splitlines(); hits=[i for i,l in enumerate(a) if l.startswith(("<<<<<<<","=======",">>>>>>>"))]; keep=set(j for i in hits for j in range(max(0,i-8),min(len(a),i+9))); print("\n".join(f"{i+1}: {a[i]}" for i in sorted(keep)))' "$path"
+              git restore --source=HEAD --staged --worktree -- "$path"
+            fi
+            echo "::endgroup::"
+          done <<'PATHS'
+          app/src/main/java/eu/kanade/presentation/manga/components/MangaCover.kt
+          app/src/main/java/eu/kanade/presentation/tsuzuki/catalog/CatalogItemCard.kt
+          app/src/main/java/eu/kanade/presentation/tsuzuki/catalog/CatalogItemDetailSheet.kt
+          app/src/main/java/eu/kanade/tachiyomi/data/tsuzuki/integration/DefaultIntegrationManifests.kt
+          app/src/main/java/eu/kanade/tachiyomi/ui/tsuzuki/catalog/CatalogScreenModel.kt
+          app/src/test/java/eu/kanade/tachiyomi/data/tsuzuki/integration/DefaultIntegrationRegistryTest.kt
+          app/src/test/java/eu/kanade/tachiyomi/ui/tsuzuki/catalog/CatalogScreenModelTest.kt
+          data/src/main/java/tachiyomi/data/tsuzuki/CanonicalTitleRepositoryImpl.kt
+          data/src/main/java/tachiyomi/data/tsuzuki/integration/CanonicalMetadataSnapshotRepositoryImpl.kt
+          data/src/test/java/tachiyomi/data/tsuzuki/integration/CanonicalMetadataSnapshotRepositoryImplTest.kt
+          domain/src/main/java/tachiyomi/domain/tsuzuki/catalog/model/CatalogItem.kt
+          domain/src/main/java/tachiyomi/domain/tsuzuki/integration/interactor/ResolveCanonicalMetadata.kt
+          domain/src/main/java/tachiyomi/domain/tsuzuki/interactor/MaterializeCanonicalTitle.kt
+          domain/src/main/java/tachiyomi/domain/tsuzuki/interactor/MaterializeCanonicalTitleFromCatalog.kt
+          domain/src/main/java/tachiyomi/domain/tsuzuki/repository/CanonicalTitleRepository.kt
+          domain/src/test/java/tachiyomi/domain/tsuzuki/integration/interactor/ResolveCanonicalMetadataCachingTest.kt
+          domain/src/test/java/tachiyomi/domain/tsuzuki/interactor/MaterializeCanonicalTitleFromCatalogTest.kt
+          domain/src/test/java/tachiyomi/domain/tsuzuki/interactor/MaterializeCanonicalTitleTest.kt
+          PATHS
+          git diff --cached --check
+          if ! git diff --cached --quiet; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -m "feat(anilist): transplant clean shared integration changes [skip ci]"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi
+          echo "ANILIST_SHARED_CONFLICTS=$conflicts"
+          if [ "$conflicts" -ne 0 ]; then
+            exit 1
+          fi
+      - name: Preserve conflict candidates for review
+        if: failure()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: anilist-three-way-conflicts
+          path: ${{ runner.temp }}/anilist-conflicts
+          if-no-files-found: ignore

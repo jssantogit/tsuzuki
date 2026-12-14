@@ -31,3 +31,5 @@ VALUES (
 ON CONFLICT(canonical_title_id, provider) DO UPDATE SET
     format = excluded.format,
     updated_at = excluded.updated_at;
+
+

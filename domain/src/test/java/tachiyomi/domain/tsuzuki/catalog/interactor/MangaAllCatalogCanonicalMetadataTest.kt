@@ -63,6 +63,15 @@ class MangaAllCatalogCanonicalMetadataTest {
     }
 
     @Test
+    fun `AniList bibliographic identity cannot become canonical reading metadata`() {
+        val result = MangaAllCatalogIdentityResult(
+            status = MangaAllCatalogIdentityStatus.RESOLVED,
+            identity = CatalogItem("anilist", "123", "Work"),
+        )
+        result.toCanonicalReadingMetadata() shouldBe null
+    }
+
+    @Test
     fun `reading provider can never certify its own canonical authority`() {
         val result = MangaAllCatalogIdentityResult(
             status = MangaAllCatalogIdentityStatus.RESOLVED,

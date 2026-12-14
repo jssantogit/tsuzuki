@@ -13,6 +13,12 @@ class RatingScaleLabelTest {
     }
 
     @Test
+    fun `AniList scores retain their native hundred point scale and attribution`() {
+        ratingScaleLabel("anilist", 84.0, 100.0) shouldBe "84/100"
+        integrationDisplayName("anilist") shouldBe "AniList"
+    }
+
+    @Test
     fun `percentage scores have at most two decimals`() {
         ratingScaleLabel("kitsu", 84.76999999999998, 100.0) shouldBe "84.77%"
         ratingScaleLabel("kitsu", 80.0, 100.0) shouldBe "80%"
