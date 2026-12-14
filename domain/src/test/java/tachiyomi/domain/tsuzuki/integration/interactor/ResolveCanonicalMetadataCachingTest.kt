@@ -430,6 +430,35 @@ class ResolveCanonicalMetadataCachingTest {
     }
 
     @Test
+    fun `snapshot overlay accepts only origin-compatible catalog rating evidence`() = runTest {
+        val provider = CountingMetadataProvider()
+        val ratings = CountingRatingsProvider()
+        val registry = FakeRegistry(provider, listOf(ratings))
+        val cache = RatingEnrichmentCache(backgroundScope)
+        val metadata = ResolvedMetadata(
+            externalIds = mapOf(IntegrationId("kitsu") to "k1"),
+            publicationOrigins = mapOf(IntegrationId("kitsu") to "JP"),
+        )
+        val snapshots = FakeSnapshotRepository(CanonicalMetadataSnapshot(TITLE_ID, "cfg", metadata, 29_000L))
+        val resolver = resolver(
+            provider = provider,
+            snapshots = snapshots,
+            ratingProviders = listOf(ratings),
+            registry = registry,
+            ratingCache = cache,
+            clock = { 30_000L },
+            scope = backgroundScope,
+        )
+        val search = SearchIntegrations(registry, cache)
+        val item = CatalogItem("kitsu", "k1", "Search title", country = "KR")
+        search.enrichRatings(listOf(item))
+        resolver.cached(TITLE_ID)?.ratings shouldBe emptyList()
+        search.enrichRatings(listOf(item.copy(country = "Japan")))
+        resolver.cached(TITLE_ID)?.ratings?.single()?.externalId shouldBe "m1"
+        provider.calls shouldBe 0
+    }
+
+    @Test
     fun `completed detail ratings replace visible catalog ratings without changing identities`() = runTest {
         val provider = CountingMetadataProvider()
         val ratings = CountingRatingsProvider()
