@@ -573,6 +573,7 @@ class ResolveProviderChapterReadingTest {
             matchingNumberEvidenceCount = 1,
             mappedEvidenceCount = 1,
             mappedEligibleSourceEvidenceCount = 0,
+            mappedSourceIneligibilityReason = ProviderReadingMappedSourceIneligibilityReason.SOURCE_REFERENCE_MISSING,
             reason = ProviderReadingNoMatchReason.NO_ELIGIBLE_SOURCE,
         )
     }
@@ -619,7 +620,11 @@ class ResolveProviderChapterReadingTest {
         val observed = evidence(anchored, "chapter-1", chapter.id)
         val stale = resolver(listOf(anchored), listOf(observed), sourceAssociations = listOf(association))
         stale.options(chapter.id) shouldBe emptyList()
-        stale.auditNoMatch(chapter.id).eligibleSourceCount shouldBe 0
+        val audit = stale.auditNoMatch(chapter.id)
+        audit.eligibleSourceCount shouldBe 0
+        audit.mappedKnownSourceCount shouldBe 1
+        audit.mappedActiveSourceCount shouldBe 1
+        audit.mappedSourceIneligibilityReason shouldBe ProviderReadingMappedSourceIneligibilityReason.SOURCE_NOT_AUTHORIZED
 
         val flagged = resolver(
             emptyList(),
@@ -662,7 +667,11 @@ class ResolveProviderChapterReadingTest {
             providerRegistry = DefaultProviderRegistry(registrations = { listOf(current) }),
         )
         reader.options(chapter.id) shouldBe emptyList()
-        reader.auditNoMatch(chapter.id).eligibleSourceCount shouldBe 0
+        val audit = reader.auditNoMatch(chapter.id)
+        audit.eligibleSourceCount shouldBe 0
+        audit.mappedKnownSourceCount shouldBe 1
+        audit.mappedActiveSourceCount shouldBe 0
+        audit.mappedSourceIneligibilityReason shouldBe ProviderReadingMappedSourceIneligibilityReason.SOURCE_NOT_AUTHORIZED
         reader.optionsWithFunnel(chapter.id).funnel.facets.getValue(ReaderCandidateFacet.from(paused.ref))
             .eligibleWorks shouldBe 0
     }
