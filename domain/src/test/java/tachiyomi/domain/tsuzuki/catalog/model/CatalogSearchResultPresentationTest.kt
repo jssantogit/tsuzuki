@@ -675,6 +675,32 @@ class CatalogSearchResultPresentationTest {
     }
 
     @Test
+    fun `same title year and creator do not collapse incompatible extents without a published identity`() {
+        val main = CatalogItem(
+            provider = "mal",
+            providerId = "extent-main",
+            title = "Same Work",
+            format = CatalogItemFormat.MANGA,
+            startDate = "2020-01-01",
+            chapterCount = 120,
+            volumeCount = 10,
+            authors = listOf("Creator"),
+            coverUrl = "https://example.test/shared-cover.jpg",
+        )
+        val other = main.copy(
+            provider = "kitsu",
+            providerId = "extent-other",
+            chapterCount = 60,
+            volumeCount = 5,
+        )
+        collapseCorroboratedSearchDuplicates(listOf(main, other)) shouldBe listOf(main, other)
+        collapseFastCatalogPresentation(listOf(main, other)) shouldBe listOf(main, other)
+
+        val publishedPeer = other.copy(externalIds = mapOf("mal" to "extent-main"))
+        collapseCorroboratedSearchDuplicates(listOf(main, publishedPeer)) shouldBe listOf(main)
+    }
+
+    @Test
     fun `author and artist names cannot corroborate across credit roles`() {
         val author = CatalogItem(
             provider = "mal",

@@ -167,7 +167,8 @@ private fun corroboratedSearchDuplicateClusters(
 }
 
 private fun distinctSearchEditionEvidence(left: CatalogItem, right: CatalogItem): Boolean =
-    conflictsVerifiedPublicationDate(left, right) || hasDistinctPrimaryEdition(left, right)
+    conflictsVerifiedPublicationDate(left, right) || hasDistinctPrimaryEdition(left, right) ||
+        (!sharesPublishedSearchIdentity(left, right) && hasConflictingSearchExtent(left, right))
 
 private fun CatalogItem.searchYear(): Int? =
     startDate?.take(4)?.toIntOrNull()?.takeIf { it in 1800..2200 }
@@ -501,6 +502,24 @@ private fun contradictsCreatorRoles(left: CatalogItem, right: CatalogItem): Bool
         (leftArtists.isNotEmpty() && rightArtists.isNotEmpty() && leftArtists.intersect(rightArtists).isEmpty())
 }
 
+private fun sharesPublishedSearchIdentity(left: CatalogItem, right: CatalogItem): Boolean {
+    if (left.externalIds[left.provider]?.let { it != left.providerId } == true ||
+        right.externalIds[right.provider]?.let { it != right.providerId } == true
+    ) {
+        return false
+    }
+    return left.identityKeys().intersect(right.identityKeys()).isNotEmpty()
+}
+
+private fun hasConflictingSearchExtent(left: CatalogItem, right: CatalogItem): Boolean {
+    val leftChapters = left.chapterCount?.takeIf { it > 0 }
+    val rightChapters = right.chapterCount?.takeIf { it > 0 }
+    val leftVolumes = left.volumeCount?.takeIf { it > 0 }
+    val rightVolumes = right.volumeCount?.takeIf { it > 0 }
+    return (leftChapters != null && rightChapters != null && leftChapters != rightChapters) ||
+        (leftVolumes != null && rightVolumes != null && leftVolumes != rightVolumes)
+}
+
 private fun contradictsSearchDuplicate(left: CatalogItem, right: CatalogItem): Boolean {
     if (left.hasIdentityConflict || right.hasIdentityConflict) return true
     if (left.provider == right.provider || left.format != right.format) return true
@@ -510,6 +529,9 @@ private fun contradictsSearchDuplicate(left: CatalogItem, right: CatalogItem): B
     val rightIds = right.externalIds + (right.provider to right.providerId)
     if (leftIds.any { (provider, id) -> rightIds[provider]?.let { it != id } == true }) return true
 
+    // Without a shared published identity, incompatible extents are evidence
+    // against a title/creator-only duplicate claim (e.g. parallel adaptations).
+    if (!sharesPublishedSearchIdentity(left, right) && hasConflictingSearchExtent(left, right)) return true
     if (contradictsCreatorRoles(left, right)) return true
     return false
 }
