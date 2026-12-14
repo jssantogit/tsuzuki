@@ -133,6 +133,38 @@ class MangaBallResponseProjectionTest {
     }
 
     @Test
+    fun `scoped projection removes other facets without hiding work conflicts`() {
+        val request = ProviderRuntimeInvocationRequest(
+            protocolVersion = ProviderRuntimeProtocol.VERSION,
+            invocationId = "test",
+            providerId = "app.tsuzuki.mangaall",
+            artifactVersionCode = 17,
+            capabilityId = "reading.chapters",
+            capabilityVersion = 1,
+            configurationFingerprint = "fixture",
+            fileName = "main.js",
+            limits = ProviderRuntimeLimitsDto(),
+        )
+        val input = """{"binding":{"providerId":"app.tsuzuki.mangaall","externalWorkId":"mangaball:work","facetId":"pt"}}"""
+        val scope = requireNotNull(MangaBallInventoryScope.fromInvocation(request, input))
+        scope.matchesRequest("""{"title_id":"work"}""") shouldBe true
+        scope.matchesRequest("""{"title_id":"other"}""") shouldBe false
+        MangaBallInventoryScope.fromInvocation(request.copy(capabilityId = "reading.lookup"), input) shouldBe null
+        MangaBallInventoryScope.fromInvocation(request.copy(artifactVersionCode = 16), input) shouldBe null
+        val other = """{"id":"en","title_id":"work","language":"en","name":"${"x".repeat(500)}"}"""
+        val chosen = """{"id":"pt","title_id":"work","language":"pt-pt"}"""
+        val brazil = """{"id":"br","title_id":"work","language":"pt-br"}"""
+        val body = """{"code":200,"data":[$other,$chosen,$brazil]}"""
+        val expected = """{"code":200,"data":[$chosen]}"""
+        MangaBallResponseProjection.project(body, 150, scope) shouldBe expected
+        runCatching { MangaBallResponseProjection.project(body, 150) }.isFailure shouldBe true
+        val conflict = body.replace(other, other.replace("work", "foreign"))
+        runCatching { MangaBallResponseProjection.project(conflict, 150, scope) }.isFailure shouldBe true
+        val missingLanguage = body.replace(other, other.replace("\"language\":\"en\",", ""))
+        runCatching { MangaBallResponseProjection.project(missingLanguage, 150, scope) }.isFailure shouldBe true
+    }
+
+    @Test
     fun `rejects rather than truncating oversized retained evidence or malformed groups`() {
         val body = """{"data":[{"id":"${"x".repeat(500)}","language":"en"}]}"""
         runCatching { MangaBallResponseProjection.project(body, 100) }.isFailure shouldBe true

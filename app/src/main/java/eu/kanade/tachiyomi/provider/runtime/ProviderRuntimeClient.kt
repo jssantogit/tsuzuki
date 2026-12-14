@@ -12,6 +12,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import tachiyomi.core.provider.packageformat.ParsedProviderPackage
 import tachiyomi.core.provider.packageformat.ProviderPackageContractValidator
+import tachiyomi.core.provider.runtime.MangaBallInventoryScope
 import tachiyomi.core.provider.runtime.ProviderInvocationAdmission
 import tachiyomi.core.provider.runtime.ProviderPackageValidationRequest
 import tachiyomi.core.provider.runtime.ProviderRuntimeFailureCode
@@ -192,6 +193,7 @@ class ProviderRuntimeClient(
             val hostInvocation = hostInvocationFactory.create(
                 policy = hostPolicy,
                 invocationTimeoutMs = request.limits.wallClockTimeoutMs,
+                mangaBallInventoryScope = MangaBallInventoryScope.fromInvocation(request, inputJson),
             )
             try {
                 callRemote(

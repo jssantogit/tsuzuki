@@ -12,6 +12,7 @@ import tachiyomi.core.provider.runtime.DefaultProviderDomHostService
 import tachiyomi.core.provider.runtime.DefaultProviderHttpHostService
 import tachiyomi.core.provider.runtime.FileProviderStorageHostService
 import tachiyomi.core.provider.runtime.MangaAllFutureSnapshotServiceFactory
+import tachiyomi.core.provider.runtime.MangaBallInventoryScope
 import tachiyomi.core.provider.runtime.ProviderBrowserHostService
 import tachiyomi.core.provider.runtime.ProviderHostModule
 import tachiyomi.core.provider.runtime.ProviderHostServices
@@ -158,6 +159,7 @@ class ProviderHostInvocationFactory(
     fun create(
         policy: ProviderHostInvocationPolicy,
         invocationTimeoutMs: Long = ProviderRuntimeLimitsDto().wallClockTimeoutMs,
+        mangaBallInventoryScope: MangaBallInventoryScope? = null,
     ): ProviderHostInvocation {
         val owner = ProviderResourceOwner(
             providerId = policy.providerId,
@@ -178,6 +180,7 @@ class ProviderHostInvocationFactory(
                     cookieJar = httpSessions.cookieJar(policy.providerId),
                     baseClient = baseHttpClient,
                     invocationTimeoutMs = invocationTimeoutMs,
+                    mangaBallInventoryScope = mangaBallInventoryScope,
                     diagnosticSink = { diagnostic ->
                         logSink(policy.providerId, diagnostic.toRuntimeLogMessage())
                         // Structured recorder receives the typed, sanitized counterpart only

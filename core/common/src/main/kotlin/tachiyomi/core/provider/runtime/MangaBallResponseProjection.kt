@@ -3,7 +3,9 @@ package tachiyomi.core.provider.runtime
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import okhttp3.HttpUrl
 
 /**
@@ -46,7 +48,7 @@ internal object MangaBallResponseProjection {
 
     private val detailPath = Regex("/api/v1/title/detail/[A-Za-z0-9_-]{1,128}")
 
-    fun project(body: String, maxChars: Int): String {
+    fun project(body: String, maxChars: Int, scope: MangaBallInventoryScope? = null): String {
         if (body.length > MAX_UPSTREAM_CHARS) responseLimit()
         if (body.length <= maxChars && fitsEnvelope(body)) return body
         requireBoundedNesting(body)
@@ -60,26 +62,47 @@ internal object MangaBallResponseProjection {
         val rows = root[key] as? JsonArray ?: responseLimit()
         if (rows.size > MAX_ROWS) responseLimit()
         var scanned = 0
-        fun translation(value: JsonElement): JsonElement {
+        fun translation(value: JsonElement): JsonElement? {
             if (++scanned > MAX_ROWS) responseLimit()
-            val row = value as? JsonObject ?: return value
+            val row = value as? JsonObject ?: if (scope == null) return value else responseLimit()
+            if (scope != null) {
+                // The JS adapter validates work and language BEFORE filtering.
+                // Preserve that fail-closed contract even for other languages.
+                val work = row["title_id"]
+                if (work != null && work != JsonNull) {
+                    val primitive = work as? JsonPrimitive ?: responseLimit()
+                    if (primitive.content != scope.workId) responseLimit()
+                }
+                val languageValue = row["language"].takeUnless { it == JsonNull }
+                    ?: row["lang"]
+                val language = (languageValue as? JsonPrimitive)
+                    ?.takeIf { it.isString }?.content?.trim()?.lowercase()
+                    ?.takeIf { it.isNotBlank() } ?: responseLimit()
+                val normalized = if (language == "pt-pt") "pt" else language
+                if (normalized != scope.language) return null
+            }
             val fields = row.filterKeys { it in translationFields }.toMutableMap()
             val group = fields["group"]
             if (group is JsonObject) fields["group"] = JsonObject(group.filterKeys { it == "name" })
             return JsonObject(fields)
         }
         val projected = JsonArray(
-            rows.map { value ->
+            rows.mapNotNull { value ->
                 if (!grouped) {
                     translation(value)
                 } else {
                     val row = value as? JsonObject ?: responseLimit()
                     val children = row["translations"] as? JsonArray ?: responseLimit()
                     if (children.size > 64) responseLimit()
-                    JsonObject(
-                        row.filterKeys { it in parentFields } +
-                            ("translations" to JsonArray(children.map(::translation))),
-                    )
+                    val translations = children.mapNotNull(::translation)
+                    if (scope != null && translations.isEmpty()) {
+                        null
+                    } else {
+                        JsonObject(
+                            row.filterKeys { it in parentFields } +
+                                ("translations" to JsonArray(translations)),
+                        )
+                    }
                 }
             },
         )

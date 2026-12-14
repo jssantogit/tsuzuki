@@ -50,6 +50,7 @@ class DefaultProviderHttpHostService(
     private val maxResponseBytes: Int = 16 * 1024 * 1024,
     private val invocationTimeoutMs: Long = ProviderRuntimeLimits().wallClockTimeoutMs,
     private val diagnosticSink: (ProviderHttpDiagnostic) -> Unit = {},
+    private val mangaBallInventoryScope: MangaBallInventoryScope? = null,
 ) : ProviderHttpHostService, AutoCloseable {
 
     private val activeCalls = ConcurrentHashMap.newKeySet<Call>()
@@ -87,7 +88,11 @@ class DefaultProviderHttpHostService(
                     MangaBallResponseProjection.applies(owner.providerId, request.method, finalUrl)
                 val text = if (mangaBallInventory) {
                     body?.readBoundedText(MangaBallResponseProjection.MAX_UPSTREAM_CHARS)?.let {
-                        MangaBallResponseProjection.project(it, maxTextChars)
+                        MangaBallResponseProjection.project(
+                            it,
+                            maxTextChars,
+                            mangaBallInventoryScope?.takeIf { scope -> scope.matchesRequest(request.body) },
+                        )
                     }.orEmpty()
                 } else {
                     body?.readBoundedText(maxTextChars).orEmpty()
