@@ -6125,6 +6125,114 @@ class CollectProviderReadingEvidenceTest {
     }
 
     @Test
+    fun `code18 preserves verified source evidence after matching deferred failure without granting a binding`() = runTest {
+        val mangaAll = ProviderId("app.tsuzuki.mangaall")
+        val metadataId = IntegrationId("mal")
+        val metadata = mockk<CanonicalMetadataSnapshotRepository>()
+        coEvery { metadata.get(canonicalTitle.id) } returns CanonicalMetadataSnapshot(
+            canonicalTitleId = canonicalTitle.id,
+            configurationFingerprint = "current",
+            metadata = ResolvedMetadata(
+                authors = ProvenancedMetadata(listOf("Hiromu Arakawa"), metadataId, externalId = "verified"),
+                externalIds = mapOf(metadataId to "verified"),
+            ),
+            refreshedAt = 42L,
+        )
+        val work = "mangadex:11111111-2222-4333-8444-555555555555"
+        val candidate = ProviderWorkCandidate(
+            externalWorkId = work,
+            title = "Dandadan",
+            authors = listOf("Arakawa Hiromu"),
+            detailOutcome = ProviderWorkDetailOutcome.VERIFIED_NO_ALIASES,
+            coverageOutcome = ProviderCoverageOutcome.OBSERVED,
+            coverageObservedCount = 1,
+            coverageMinMilli = 1_000,
+            coverageMaxMilli = 1_000,
+            coverageHasMore = false,
+        )
+        for ((code, status) in listOf(
+            ProviderLookupFailureCode.CHALLENGE_BLOCKED to 403,
+            ProviderLookupFailureCode.INVALID_RESPONSE to null,
+        )) {
+            val bindings = MemoryBindingRepository()
+            val associations = MemoryWorkSourceAssociationRepository()
+            val recorder = CapturingProviderDiagnostics(captureActive = true)
+            val cursor = ProviderCursor(
+                """{"v":2,"facet":"en","remaining":{},"failure":{"code":"$code","status":$status}}""",
+            )
+            var lookupCalls = 0
+            val reads = mutableListOf<ProviderBindingRef>()
+            val collector = CollectProviderReadingEvidence(
+                canonicalTitleRepository = titleRepository(canonicalTitle),
+                providerRegistry = registry(provider = mangaAll, versionCode = 18L),
+                gateway = gateway(
+                    lookupHandler = { request ->
+                        lookupCalls++
+                        if (request.cursor == null) {
+                            ProviderCallResult.Success(ProviderPage(listOf(candidate), cursor))
+                        } else {
+                            request.cursor shouldBe cursor
+                            ProviderCallResult.Failure(
+                                ProviderError(
+                                    ProviderErrorCode.SOURCE_READ_ERROR,
+                                    retryable = false,
+                                    sourceFailureCode = code,
+                                    httpStatus = status,
+                                ),
+                            )
+                        }
+                    },
+                    chaptersHandler = { request ->
+                        reads += request.binding
+                        request.binding.externalWorkId shouldBe work
+                        ProviderCallResult.Success(
+                            ProviderPage(
+                                listOf(
+                                    ProviderChapterObservation(
+                                        "mangadex:aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+                                        "Chapter 1",
+                                        1.0,
+                                        language = "en",
+                                    ),
+                                ),
+                                null,
+                            ),
+                        )
+                    },
+                    expectedProviderId = mangaAll,
+                ),
+                bindingRepository = bindings,
+                evidenceAdapter = ProviderChapterEvidenceAdapter(),
+                clock = { 42L },
+                canonicalMetadataSnapshotRepository = metadata,
+                workSourceAssociationRepository = associations,
+                diagnostics = recorder,
+            )
+            val result = collector.execute(canonicalTitle.id)
+            lookupCalls shouldBe 2
+            reads.map { it.externalWorkId } shouldBe listOf(work)
+            result.complete shouldBe false
+            result.bindingCount shouldBe 0
+            result.snapshots shouldBe emptyList()
+            result.partialEvidence.map { it.authority } shouldBe listOf(ChapterEvidenceAuthority.PROVIDER_PROVISIONAL)
+            bindings.getByTitle(canonicalTitle.id) shouldBe emptyList()
+            associations.getByTitle(canonicalTitle.id).map { it.ref.externalWorkId } shouldBe listOf(work)
+            val lookup = recorder.events.single {
+                it.name == DiagnosticEventName.PROVIDER_READING_LOOKUP_ATTEMPT && it.outcome != DiagnosticOutcome.STARTED
+            }
+            lookup.outcome shouldBe DiagnosticOutcome.PARTIAL
+            lookup.attributes["error_category"] shouldBe DiagnosticAttributeValue.Code(
+                if (code == ProviderLookupFailureCode.CHALLENGE_BLOCKED) {
+                    DiagnosticErrorCategory.CAPTCHA
+                } else {
+                    DiagnosticErrorCategory.MALFORMED_RESPONSE
+                },
+            )
+            lookup.attributes["http_status"] shouldBe status?.let { DiagnosticAttributeValue.Number(it.toLong()) }
+        }
+    }
+
+    @Test
     fun `MangaAll never salvages malformed later pages or first-page transport failures`() = runBlocking<Unit> {
         for ((failure, laterPage) in listOf(
             ProviderError(ProviderErrorCode.MALFORMED_RESULT, true) to true,
