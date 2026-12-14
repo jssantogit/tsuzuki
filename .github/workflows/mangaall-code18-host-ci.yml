@@ -99,7 +99,7 @@ jobs:
 
 
   exact-package:
-    name: Exact published MangaALL code17 integration
+    name: Host code18 compatibility with published provider code17
     needs: format
     if: always() && !cancelled() && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[code18-host-ci]'))
     runs-on: ubuntu-24.04
