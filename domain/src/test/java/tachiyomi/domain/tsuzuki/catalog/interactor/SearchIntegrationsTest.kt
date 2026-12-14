@@ -1936,6 +1936,50 @@ class SearchIntegrationsTest {
     }
 
     @Test
+    fun `fatal search failures returned in Result are never treated as partial success`() = runTest {
+        val healthy = FakeSearchProvider("mal", Result.success(page(CatalogItem("mal", "10", "Work"))))
+        val failed = FakeSearchProvider("anilist", Result.failure(AssertionError("fatal provider failure")))
+        val search = SearchIntegrations(registry(healthy, failed))
+
+        shouldThrow<AssertionError> {
+            search.executeBaseProgressivelyWithNativeRows(CatalogQuery(query = "Work")) {}
+        }
+    }
+
+    @Test
+    fun `fatal native detail failures propagate rather than becoming missing evidence`() = runTest {
+        val original = CatalogItem("mal", "10", "Work", format = CatalogItemFormat.MANGA)
+        val candidate = original.copy(provider = "anilist", providerId = "20")
+        val provider = object : MetadataProvider {
+            override val integrationId = IntegrationId("anilist")
+
+            override suspend fun getDetails(externalId: String): Result<CatalogItem> =
+                Result.failure(AssertionError("fatal detail failure"))
+        }
+        val search = SearchIntegrations(registry(metadataProviders = listOf(provider)))
+
+        shouldThrow<AssertionError> {
+            search.fetchSearchDuplicateEvidence(listOf(original, candidate))
+        }
+    }
+
+    @Test
+    fun `fatal rating failures propagate rather than becoming empty ratings`() = runTest {
+        val item = CatalogItem("mal", "10", "Work")
+        val provider = object : RatingsProvider {
+            override val integrationId = IntegrationId("mal")
+
+            override suspend fun ratings(externalId: String): Result<List<ExternalRating>> =
+                Result.failure(AssertionError("fatal rating failure"))
+        }
+        val search = SearchIntegrations(registry(ratingProviders = listOf(provider)))
+
+        shouldThrow<AssertionError> {
+            search.enrichRatings(listOf(item))
+        }
+    }
+
+    @Test
     fun `caller cancellation is never swallowed as a provider failure`() = runTest {
         val cancelling = object : SearchProvider {
             override val integrationId = IntegrationId("cancel")
