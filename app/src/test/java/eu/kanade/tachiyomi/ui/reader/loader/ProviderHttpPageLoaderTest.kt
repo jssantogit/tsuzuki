@@ -38,7 +38,7 @@ class ProviderHttpPageLoaderTest {
 
     // Actual 1×1 PNG, rather than text pretending to be a page image.
     private val pageImage: ByteArray = Base64.getDecoder().decode(
-        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aL0sAAAAASUVORK5CYII=",
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4//8/AAX+Av4N70a4AAAAAElFTkSuQmCC",
     )
 
     private fun imageBody(): Buffer = Buffer().write(pageImage)
