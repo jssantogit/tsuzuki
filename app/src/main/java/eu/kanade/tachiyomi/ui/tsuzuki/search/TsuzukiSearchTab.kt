@@ -98,7 +98,7 @@ data object TsuzukiSearchTab : Tab {
             onResultClick = screenModel::openResult,
             onSaveResult = { screenModel.saveResult(it) },
             onClearRecent = screenModel::clearRecentSearches,
-            onRetry = screenModel::loadDiscover,
+            onRetry = screenModel::retryCurrentSurface,
             onOpenIntegrations = {
                 navigator.push(searchIntegrationsDestination())
             },
