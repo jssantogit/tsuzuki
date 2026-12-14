@@ -5764,7 +5764,21 @@ class CollectProviderReadingEvidenceTest {
 
     @Test
     fun `MangaAll never salvages malformed later pages or first-page transport failures`() = runBlocking<Unit> {
-        for (failureCode in listOf(ProviderErrorCode.MALFORMED_RESULT, ProviderErrorCode.TIMEOUT)) {
+        for ((failure, laterPage) in listOf(
+            ProviderError(ProviderErrorCode.MALFORMED_RESULT, true) to true,
+            ProviderError(ProviderErrorCode.TIMEOUT, true) to false,
+            ProviderError(
+                ProviderErrorCode.SOURCE_READ_ERROR,
+                true,
+                sourceFailureCode = ProviderLookupFailureCode.CHALLENGE_BLOCKED,
+                httpStatus = 403,
+            ) to true,
+            ProviderError(
+                ProviderErrorCode.NETWORK_ERROR,
+                true,
+                sourceFailureCode = ProviderLookupFailureCode.INVALID_RESPONSE,
+            ) to true,
+        )) {
             var requests = 0
             val recorder = CapturingProviderDiagnostics(captureActive = true)
             val collector = CollectProviderReadingEvidence(
@@ -5773,7 +5787,7 @@ class CollectProviderReadingEvidenceTest {
                 gateway = gateway(
                     lookupHandler = { request ->
                         requests++
-                        if (request.cursor == null && failureCode == ProviderErrorCode.MALFORMED_RESULT) {
+                        if (request.cursor == null && laterPage) {
                             ProviderCallResult.Success(
                                 ProviderPage(
                                     items = listOf(ProviderWorkCandidate("mangadot:317", "Dandadan")),
@@ -5781,7 +5795,7 @@ class CollectProviderReadingEvidenceTest {
                                 ),
                             )
                         } else {
-                            ProviderCallResult.Failure(ProviderError(failureCode, retryable = true))
+                            ProviderCallResult.Failure(failure)
                         }
                     },
                     chaptersHandler = { error("Untrusted/absent lookup must not request chapters") },
@@ -5796,7 +5810,7 @@ class CollectProviderReadingEvidenceTest {
             result.complete shouldBe false
             result.snapshots shouldBe emptyList()
             result.partialEvidence shouldBe emptyList()
-            requests shouldBe if (failureCode == ProviderErrorCode.MALFORMED_RESULT) 2 else 1
+            requests shouldBe if (laterPage) 2 else 1
             val outcome = recorder.events.single {
                 it.name == DiagnosticEventName.PROVIDER_READING_LOOKUP_ATTEMPT &&
                     it.outcome != DiagnosticOutcome.STARTED
