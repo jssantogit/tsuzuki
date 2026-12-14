@@ -2,4 +2,5 @@
 <resources>
     <string name="tsuzuki_integration_provider_anilist">Catálogo público, capas, metadados e avaliações. Integração apenas para consulta, sem necessidade de ligar uma conta.</string>
     <string name="tsuzuki_catalog_open_title_failed">Não foi possível abrir esta obra com uma identidade bibliográfica verificada.</string>
+    <string name="tsuzuki_anilist_preview_read_only">Prévia bibliográfica. É necessária uma identidade independente verificada para adicionar esta obra à biblioteca ou lê-la.</string>
 </resources>

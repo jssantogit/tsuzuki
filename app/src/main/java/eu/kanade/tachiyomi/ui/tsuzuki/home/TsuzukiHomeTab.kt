@@ -3,6 +3,9 @@ package eu.kanade.tachiyomi.ui.tsuzuki.home
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -12,6 +15,7 @@ import cafe.adriel.voyager.navigator.currentOrThrow
 import cafe.adriel.voyager.navigator.tab.LocalTabNavigator
 import cafe.adriel.voyager.navigator.tab.TabOptions
 import dev.zacsweers.metrox.viewmodel.metroViewModel
+import eu.kanade.presentation.tsuzuki.catalog.CatalogItemDetailSheet
 import eu.kanade.presentation.tsuzuki.home.TsuzukiHomeScreen
 import eu.kanade.presentation.util.Tab
 import eu.kanade.tachiyomi.R
@@ -21,6 +25,7 @@ import eu.kanade.tachiyomi.ui.tsuzuki.collections.CollectionBrowseScreen
 import eu.kanade.tachiyomi.ui.tsuzuki.collections.CollectionsScreen
 import eu.kanade.tachiyomi.ui.tsuzuki.detail.CanonicalTitleScreen
 import eu.kanade.tachiyomi.ui.tsuzuki.search.TsuzukiSearchTab
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 
@@ -43,6 +48,7 @@ data object TsuzukiHomeTab : Tab {
         val tabNavigator = LocalTabNavigator.current
         val screenModel = metroViewModel<TsuzukiHomeScreenModel>()
         val state by screenModel.state.collectAsStateWithLifecycle()
+        var bibliographicPreview by remember { mutableStateOf<CatalogItem?>(null) }
 
         TsuzukiHomeScreen(
             state = state,
@@ -70,6 +76,9 @@ data object TsuzukiHomeTab : Tab {
         LaunchedEffect(screenModel) {
             screenModel.events.collect { event ->
                 when (event) {
+                    is TsuzukiHomeEvent.OpenBibliographicPreview -> {
+                        bibliographicPreview = event.item
+                    }
                     is TsuzukiHomeEvent.OpenCanonicalTitle -> {
                         navigator.push(CanonicalTitleScreen(event.canonicalTitleId))
                     }
@@ -79,6 +88,13 @@ data object TsuzukiHomeTab : Tab {
 
         LaunchedEffect(Unit) {
             (context as? MainActivity)?.ready = true
+        }
+        bibliographicPreview?.let { item ->
+            CatalogItemDetailSheet(
+                item = item,
+                readOnly = true,
+                onDismissRequest = { bibliographicPreview = null },
+            )
         }
     }
 }

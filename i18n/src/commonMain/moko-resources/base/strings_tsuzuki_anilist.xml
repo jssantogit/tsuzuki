@@ -2,4 +2,5 @@
 <resources>
     <string name="tsuzuki_integration_provider_anilist">Public catalog, artwork, metadata and ratings. Read-only integration; no account connection is required.</string>
     <string name="tsuzuki_catalog_open_title_failed">Could not open this work with a verified bibliographic identity.</string>
+    <string name="tsuzuki_anilist_preview_read_only">Bibliographic preview. A verified independent identity is required to add this title to the library or read it.</string>
 </resources>

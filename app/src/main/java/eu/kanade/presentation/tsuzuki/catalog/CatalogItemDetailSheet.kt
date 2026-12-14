@@ -42,6 +42,8 @@ import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemStatus
 import tachiyomi.domain.tsuzuki.catalog.model.preferredDisplayTitle
 import tachiyomi.domain.tsuzuki.catalog.model.safeExternalIdsOrNull
 import tachiyomi.domain.tsuzuki.catalog.model.safeTagEvidence
+import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.i18n.stringResource
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -49,6 +51,7 @@ fun CatalogItemDetailSheet(
     item: CatalogItem,
     libraryActionState: LibraryActionState = LibraryActionState.Idle,
     onAddToLibrary: () -> Unit = {},
+    readOnly: Boolean = false,
     onDismissRequest: () -> Unit,
 ) {
     DefaultSkinAdaptiveSheet(
@@ -128,51 +131,59 @@ fun CatalogItemDetailSheet(
             Spacer(modifier = Modifier.height(16.dp))
 
             val colors = defaultSkinColors()
-            DefaultSkinPrimaryButton(
-                text = when (libraryActionState) {
-                    is LibraryActionState.Saving -> "Adding to Library…"
-                    is LibraryActionState.Saved -> "In Library"
-                    is LibraryActionState.Error -> "Retry Add to Library"
-                    is LibraryActionState.Idle -> "Add to Library"
-                },
-                onClick = onAddToLibrary,
-                enabled = libraryActionState !is LibraryActionState.Saving &&
-                    libraryActionState !is LibraryActionState.Saved,
-                modifier = Modifier.fillMaxWidth(),
-                legacyNative = true,
-                leadingContent = {
-                    if (libraryActionState is LibraryActionState.Saving) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            strokeWidth = 2.dp,
-                            color = if (colors.isProgressive) {
-                                LocalContentColor.current
-                            } else {
-                                MaterialTheme.colorScheme.onPrimary
-                            },
-                        )
-                    } else {
-                        Icon(
-                            imageVector = if (libraryActionState is LibraryActionState.Saved) {
-                                MaterialSymbols.Rounded.Check
-                            } else {
-                                MaterialSymbols.Rounded.BookmarkAdd
-                            },
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                    if (!colors.isProgressive) Spacer(modifier = Modifier.width(8.dp))
-                },
-            )
-
-            if (libraryActionState is LibraryActionState.Error) {
-                Spacer(modifier = Modifier.height(4.dp))
+            if (readOnly) {
                 Text(
-                    text = libraryActionState.error.message ?: "Failed to add to library",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
+                    text = stringResource(MR.strings.tsuzuki_anilist_preview_read_only),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            } else {
+                DefaultSkinPrimaryButton(
+                    text = when (libraryActionState) {
+                        is LibraryActionState.Saving -> "Adding to Library…"
+                        is LibraryActionState.Saved -> "In Library"
+                        is LibraryActionState.Error -> "Retry Add to Library"
+                        is LibraryActionState.Idle -> "Add to Library"
+                    },
+                    onClick = onAddToLibrary,
+                    enabled = libraryActionState !is LibraryActionState.Saving &&
+                        libraryActionState !is LibraryActionState.Saved,
+                    modifier = Modifier.fillMaxWidth(),
+                    legacyNative = true,
+                    leadingContent = {
+                        if (libraryActionState is LibraryActionState.Saving) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp,
+                                color = if (colors.isProgressive) {
+                                    LocalContentColor.current
+                                } else {
+                                    MaterialTheme.colorScheme.onPrimary
+                                },
+                            )
+                        } else {
+                            Icon(
+                                imageVector = if (libraryActionState is LibraryActionState.Saved) {
+                                    MaterialSymbols.Rounded.Check
+                                } else {
+                                    MaterialSymbols.Rounded.BookmarkAdd
+                                },
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                        if (!colors.isProgressive) Spacer(modifier = Modifier.width(8.dp))
+                    },
+                )
+
+                if (libraryActionState is LibraryActionState.Error) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = libraryActionState.error.message ?: "Failed to add to library",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
             }
 
             if (item.authors.isNotEmpty() || item.artists.isNotEmpty()) {

@@ -20,6 +20,7 @@ import kotlinx.coroutines.launch
 import tachiyomi.domain.history.repository.HistoryRepository
 import tachiyomi.domain.tsuzuki.artwork.repository.TitleArtworkRepository
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
+import tachiyomi.domain.tsuzuki.catalog.model.safeExternalIdsOrNull
 import tachiyomi.domain.tsuzuki.home.interactor.GetConfiguredHomeSections
 import tachiyomi.domain.tsuzuki.home.interactor.GetHomeHero
 import tachiyomi.domain.tsuzuki.home.interactor.ObserveContinueReadingArtwork
@@ -42,6 +43,8 @@ data class TsuzukiHomeScreenState(
 )
 
 sealed interface TsuzukiHomeEvent {
+    data class OpenBibliographicPreview(val item: CatalogItem) : TsuzukiHomeEvent
+
     data class OpenCanonicalTitle(val canonicalTitleId: String) : TsuzukiHomeEvent
 }
 
@@ -136,6 +139,9 @@ class TsuzukiHomeScreenModel(
                 throw error
             } catch (_: Throwable) {
                 // A failed catalog materialization must not destabilize Home.
+                if (item.provider.equals("anilist", ignoreCase = true) && item.safeExternalIdsOrNull() != null) {
+                    eventChannel.send(TsuzukiHomeEvent.OpenBibliographicPreview(item))
+                }
             }
         }
     }

@@ -39,6 +39,7 @@ import tachiyomi.domain.tsuzuki.catalog.diagnostics.toCatalogDiagnosticOutcome
 import tachiyomi.domain.tsuzuki.catalog.interactor.SearchDuplicateEvidence
 import tachiyomi.domain.tsuzuki.catalog.interactor.SearchIntegrations
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
+import tachiyomi.domain.tsuzuki.catalog.model.safeExternalIdsOrNull
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogPage
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogPresentationProjection
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogQuery
@@ -106,6 +107,8 @@ enum class DiscoverKind {
 }
 
 sealed interface TsuzukiSearchEvent {
+    data class OpenBibliographicPreview(val item: CatalogItem) : TsuzukiSearchEvent
+
     data class LibraryFeedback(val success: Boolean) : TsuzukiSearchEvent
 
     data object OpenTitleFailed : TsuzukiSearchEvent
@@ -291,7 +294,11 @@ class TsuzukiSearchScreenModel(
                 throw error
             } catch (_: Throwable) {
                 // A detail navigation failure is not a search failure. Keep the current results.
-                eventChannel.send(TsuzukiSearchEvent.OpenTitleFailed)
+                if (item.provider.equals("anilist", ignoreCase = true) && item.safeExternalIdsOrNull() != null) {
+                    eventChannel.send(TsuzukiSearchEvent.OpenBibliographicPreview(item))
+                } else {
+                    eventChannel.send(TsuzukiSearchEvent.OpenTitleFailed)
+                }
             }
         }
     }
