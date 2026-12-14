@@ -12,6 +12,8 @@ pluginManagement {
             filter {
                 includeGroupByRegex("org\\.jetbrains\\.kotlin.*")
                 includeGroupByRegex("com\\.diffplug\\.durian.*")
+                includeGroup("com.diffplug.spotless")
+                includeGroup("org.eclipse.jgit")
             }
         }
     }
@@ -31,6 +33,8 @@ dependencyResolutionManagement {
             filter {
                 includeGroupByRegex("org\\.jetbrains\\.kotlin.*")
                 includeGroupByRegex("com\\.diffplug\\.durian.*")
+                includeGroup("com.diffplug.spotless")
+                includeGroup("org.eclipse.jgit")
             }
         }
         mavenCentral()
