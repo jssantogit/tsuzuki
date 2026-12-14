@@ -81,6 +81,40 @@ data class NativeMangaDotInventoryPrefix(
             }
         }
 
+        /**
+         * The reviewed native cursor is scoped to one immutable generation and
+         * exact work/language. Ordinary opaque script cursors remain supported,
+         * but a scan cannot switch between native and opaque pagination.
+         */
+        internal fun acceptsContinuation(
+            ref: ProviderBindingRef,
+            current: ProviderCursor?,
+            next: ProviderCursor?,
+            rowCount: Int,
+        ): Boolean {
+            val currentNative = current?.value?.startsWith("m1:") == true
+            val nextNative = next?.value?.startsWith("m1:") == true
+            if (!currentNative && !nextNative) return true
+            val previous = if (currentNative) parseCursor(ref, checkNotNull(current)) ?: return false else null
+            val following = if (nextNative) parseCursor(ref, checkNotNull(next)) ?: return false else null
+            if (current != null && previous == null) return false
+            if (next != null && following == null) return false
+            if (following == null) return previous != null
+            if (rowCount <= 0) return false
+            return following.offset == (previous?.offset ?: 0) + rowCount &&
+                (previous == null || previous.generation == following.generation)
+        }
+
+        internal fun acceptsStartingCursor(
+            ref: ProviderBindingRef,
+            cursor: ProviderCursor?,
+            priorKeyCount: Int,
+        ): Boolean {
+            if (cursor?.value?.startsWith("m1:") != true) return priorKeyCount == 0
+            val parsed = parseCursor(ref, cursor) ?: return false
+            return priorKeyCount == 0 || parsed.offset == priorKeyCount
+        }
+
         private fun parseCursor(ref: ProviderBindingRef, cursor: ProviderCursor): NativeCursor? {
             if (!MangaAllNativeChapterCoverage.supports(12L, ref)) return null
             val match = CURSOR.matchEntire(cursor.value) ?: return null
