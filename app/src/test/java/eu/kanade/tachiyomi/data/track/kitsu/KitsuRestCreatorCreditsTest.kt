@@ -1,5 +1,7 @@
 package eu.kanade.tachiyomi.data.track.kitsu
 
+import eu.kanade.tachiyomi.data.track.kitsu.dto.KitsuMangaStaff
+import eu.kanade.tachiyomi.data.track.kitsu.dto.KitsuMangaStaffPerson
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
