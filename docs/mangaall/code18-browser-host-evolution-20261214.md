@@ -109,6 +109,13 @@ The code17 package pin, publication gate and production source permissions remai
 - Search, native detail, creator alias and rating orchestration now distinguish fatal Error results from ordinary provider failures; ordinary exceptions remain isolated and cancellation is preserved. Rating cache workers still complete their waiters through Result, while orchestration propagates fatal failures.
 - Five new regression tests cover origin conflict, null/malformed Media, and fatal search, details and rating failures. No cumulative compilation, test run, live API verification or physical validation has been performed.
 
+## Bibliographic origin consistency
+
+- Use a shared JP/KR/CN/TW origin normalization for AniList reverse ratings, native detail validation and catalog presentation. Unknown labels and missing origins do not establish contradictions. Known conflicting origins prevent visual grouping, principal-edition selection, unsafe native-detail mapping and exact identity consolidation, including a transitive originless bridge in Discover.
+- Retained native metadata origin evidence participates in the identity safety check even when the displayed country is absent. Native detail enrichment fills missing country only after validation. A contradictory origin is positive separation evidence for recovery planning, but never overrides overlapping identity claims. Mapping-only acquisition skips known origin conflicts; independent sparse or quarantined native detail acquisition retains the established budget and rules.
+- Reverse AniList ratings also consider retained origin evidence. Unanchored rating cache keys now include normalized attested origin separately from the raw country; the exact-provider-ID cache and existing identity-only detail/corroborated handoff key remain unchanged.
+- Five new regression tests and an extended AniList regression cover visual and exact grouping, native detail admission, retained metadata, mapping request budget and cache separation. No compilation, tests, live API or physical smoke executed. The more conservative grouping policy may increase the number of separately presented candidates; actual impact must be measured against the Smoke5 corpus.
+
 ## Deferred until physical validation
 
 - Evaluate measured lifecycle and cache costs using authorized local fixtures. Existing isolated profiles are retained.
