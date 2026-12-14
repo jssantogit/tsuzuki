@@ -92,7 +92,7 @@ internal fun plannedMangaAllSourceFamily(ref: ProviderBindingRef): String? {
 }
 
 internal val PLANNED_MANGAALL_FAMILIES = setOf(
-    "mangadex", "mangadot", "mangafire", "comick", "mangaball", "atsumaru", "kagane", "onisaga", "webcomics", "comikey",
+    "mangadex", "mangadot", "mangafire", "comick", "mangaball", "atsumaru", "kagane", "onisaga", "webcomics", "comikey", "webtoon",
 )
 
 /**
