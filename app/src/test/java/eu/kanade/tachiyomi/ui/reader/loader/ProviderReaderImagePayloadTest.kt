@@ -77,6 +77,47 @@ class ProviderReaderImagePayloadTest {
         ProviderReaderImagePayload.hasValidContainer(file) shouldBe false
     }
 
+
+    @Test
+    fun `JPEG container requires frame scan and terminal marker`() {
+        val baseline = Base64.getDecoder().decode(
+            "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////2wBDAf//////////////////////////////////////////////////////////////////////////////////////wAARCAABAAEDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAX/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIQAxAAAAF//8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABBQJ//8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/aAAgBAwEBPwF//8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/aAAgBAgEBPwF//8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQAGPwJ//8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPyF//9k=",
+        )
+        val progressive = Base64.getDecoder().decode(
+            "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEBQYFBAYGBQYHBwYIChAKCgkJChQODwwQFxQYGBcUFhYaHSUfGhsjHBYWICwgIyYnKSopGR8tMC0oKSj/2wBDAQcHBwoIChMKChMoGhYaKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCj/wgARCAACAAIDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAX/xAAVAQEBAAAAAAAAAAAAAAAAAAAEBv/aAAwDAQACEAMQAAABiCkb/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABBQJ//8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/aAAgBAwEBPwF//8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/aAAgBAgEBPwF//8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQAGPwJ//8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPyF//9oADAMBAAIAAwAAABDz/8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/aAAgBAwEBPxB//8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/aAgBAgEBPxB//8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxB//9k=",
+        )
+        val file = File(tempDir, "page.jpg")
+        for (jpeg in listOf(baseline, progressive)) {
+            file.writeBytes(jpeg)
+            ProviderReaderImagePayload.hasValidContainer(file) shouldBe true
+
+            file.writeBytes(jpeg.copyOf(jpeg.size - 2))
+            ProviderReaderImagePayload.hasValidContainer(file) shouldBe false
+
+            file.writeBytes(jpeg + byteArrayOf(0))
+            ProviderReaderImagePayload.hasValidContainer(file) shouldBe false
+        }
+    }
+
+    @Test
+    fun `GIF container requires image data and terminal trailer`() {
+        val gif = Base64.getDecoder().decode(
+            "R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7",
+        )
+        val file = File(tempDir, "page.gif")
+        file.writeBytes(gif)
+        ProviderReaderImagePayload.hasValidContainer(file) shouldBe true
+
+        file.writeBytes(gif.copyOf(gif.size - 1))
+        ProviderReaderImagePayload.hasValidContainer(file) shouldBe false
+
+        file.writeBytes(gif.copyOfRange(0, 13))
+        ProviderReaderImagePayload.hasValidContainer(file) shouldBe false
+
+        file.writeBytes(gif + byteArrayOf(0))
+        ProviderReaderImagePayload.hasValidContainer(file) shouldBe false
+    }
+
     @Test
     fun `WebP container rejects truncated and inconsistent chunk sizes`() {
         // Small structural fixture, not a decoded image.
