@@ -105,9 +105,14 @@ class RatingEnrichmentCache private constructor(
         val identities: Map<String, String>,
         val configurationFingerprint: String,
         val providerId: String,
+        val publicationOrigin: String?,
     )
 
-    private data class DetailKey(val identities: Map<String, String>, val configurationFingerprint: String)
+    private data class DetailKey(
+        val identities: Map<String, String>,
+        val configurationFingerprint: String,
+        val publicationOrigin: String?,
+    )
 
     private val detailEntries = MutableStateFlow<Map<DetailKey, Entry<List<CatalogScore>>>>(emptyMap())
     private val corroboratedRevision = MutableStateFlow(0L)
@@ -263,7 +268,7 @@ class RatingEnrichmentCache private constructor(
                 !match.verifiedIdentity && match.externalId.isNotBlank() &&
                     match.rating.providerId.isNotBlank() && match.rating.providerId !in identities
             }.forEach { match ->
-                val key = CorroboratedKey(identities, configurationFingerprint, match.rating.providerId)
+                val key = CorroboratedKey(identities, configurationFingerprint, match.rating.providerId, item.knownCatalogOriginCode())
                 val previous = corroboratedEntries[key]
                 changed = changed || previous == null || previous.value != match || previous.expiresAt <= clock()
                 corroboratedEntries[key] = Entry(match, clock() + positiveTtlMillis)
@@ -277,9 +282,10 @@ class RatingEnrichmentCache private constructor(
         identities: Map<String, String>,
         providerId: String,
         configurationFingerprint: String,
+        publicationOrigin: String? = null,
     ): CatalogRatingMatch? {
         if (identities.isEmpty() || providerId in identities) return null
-        val key = CorroboratedKey(identities, configurationFingerprint, providerId)
+        val key = CorroboratedKey(identities, configurationFingerprint, providerId, publicationOrigin.knownCatalogOriginCode())
         return mutex.withLock {
             val entry = corroboratedEntries[key]
             if (entry != null && entry.expiresAt > clock()) {
@@ -296,9 +302,10 @@ class RatingEnrichmentCache private constructor(
         identities: Map<String, String>,
         scores: List<CatalogScore>,
         configurationFingerprint: String,
+        publicationOrigin: String? = null,
     ) {
         if (identities.isEmpty() || identities.any { (provider, id) -> provider.isBlank() || id.isBlank() }) return
-        val key = DetailKey(identities.toMap(), configurationFingerprint)
+        val key = DetailKey(identities.toMap(), configurationFingerprint, publicationOrigin.knownCatalogOriginCode())
         mutex.withLock {
             val entries = LinkedHashMap(detailEntries.value)
             entries.remove(key)
@@ -313,7 +320,11 @@ class RatingEnrichmentCache private constructor(
 
     fun detailRatingsFor(item: CatalogItem, configurationFingerprint: String): List<CatalogScore>? {
         if (item.safeExternalIdsOrNull() == null) return null
-        val key = DetailKey(item.externalIds + (item.provider to item.providerId), configurationFingerprint)
+        val key = DetailKey(
+            item.externalIds + (item.provider to item.providerId),
+            configurationFingerprint,
+            item.knownCatalogOriginCode(),
+        )
         return detailEntries.value[key]?.takeIf { it.expiresAt > clock() }?.value
     }
 
