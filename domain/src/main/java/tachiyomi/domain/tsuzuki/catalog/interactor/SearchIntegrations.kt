@@ -26,6 +26,7 @@ import tachiyomi.domain.tsuzuki.catalog.model.CatalogScore
 import tachiyomi.domain.tsuzuki.catalog.model.SearchCreatorAliasGroup
 import tachiyomi.domain.tsuzuki.catalog.model.applySearchDuplicateEvidence
 import tachiyomi.domain.tsuzuki.catalog.model.applySearchDuplicateEvidenceWithGroups
+import tachiyomi.domain.tsuzuki.catalog.model.canSeparateUnrefreshedCatalogRecord
 import tachiyomi.domain.tsuzuki.catalog.model.collapseCorroboratedSearchDuplicates
 import tachiyomi.domain.tsuzuki.catalog.model.mergeSearchCatalogItemsByVerifiedIdentity
 import tachiyomi.domain.tsuzuki.catalog.model.mergeVerifiedNativeBibliographyMetadata
@@ -33,6 +34,7 @@ import tachiyomi.domain.tsuzuki.catalog.model.mergeVerifiedNativeRatingMetadata
 import tachiyomi.domain.tsuzuki.catalog.model.prioritizeCatalogSearchResults
 import tachiyomi.domain.tsuzuki.catalog.model.reconcileSearchIdentityGroupsAfterDetails
 import tachiyomi.domain.tsuzuki.catalog.model.searchDuplicateCandidateGroups
+import tachiyomi.domain.tsuzuki.catalog.model.verifiesNativeCatalogDetail
 import tachiyomi.domain.tsuzuki.catalog.model.withQuarantinedIdentity
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttribute
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttributeValue
@@ -306,6 +308,32 @@ class SearchIntegrations(
                     recoveryCandidates.addAll(rows)
                 }
             }
+            // A missing provider or a large title group must not suppress a
+            // fully verifiable component that is positively distinct from every
+            // outside row. Spend only the remaining original request budget.
+            groups.forEach { indices ->
+                val rows = indices.map(items::get).distinctBy { it.provider to it.providerId }
+                if (rows.none(CatalogItem::hasIdentityConflict)) return@forEach
+                val reserved = recoveryCandidates.map { it.provider to it.providerId }.toSet()
+                val pending = rows.indices.toMutableSet()
+                while (pending.isNotEmpty()) {
+                    val component = mutableListOf(pending.first())
+                    pending.remove(component.first())
+                    var cursor = 0
+                    while (cursor < component.size) {
+                        val current = rows[component[cursor++]]
+                        val connected = pending.filter { !canSeparateUnrefreshedCatalogRecord(current, rows[it]) }
+                        component.addAll(connected)
+                        pending.removeAll(connected.toSet())
+                    }
+                    val members = component.map(rows::get)
+                    if (members.size < 2 || members.none(CatalogItem::hasIdentityConflict)) continue
+                    if (members.map { it.provider }.distinct().size < 2) continue
+                    if (members.any { it.provider !in providers || (it.provider to it.providerId) in reserved }) continue
+                    if (members.size > 8 - recoveryCandidates.size) continue
+                    recoveryCandidates.addAll(members)
+                }
+            }
             val candidates = (recoveryCandidates + mappingCandidates + sparseCandidates + ratingCandidates)
                 .distinctBy { it.provider to it.providerId }.take(8)
             val gate = Semaphore(3)
@@ -328,8 +356,7 @@ class SearchIntegrations(
                     val error = thrown ?: result?.exceptionOrNull()
                     if (error is CancellationException) throw error
                     val response = result?.getOrNull()
-                    val identityVerified = response != null &&
-                        mergeVerifiedNativeRatingMetadata(item, response) != null
+                    val identityVerified = response != null && verifiesNativeCatalogDetail(item, response)
                     if (trace != null && diagnosticRecorder.detailedCaptureActive) {
                         val attributes = buildMap {
                             put(DiagnosticAttribute.PROVIDER_ID, DiagnosticAttributeValue.Text(item.provider))
