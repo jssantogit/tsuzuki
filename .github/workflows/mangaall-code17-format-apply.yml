@@ -60,5 +60,5 @@ jobs:
               -H "Accept: application/vnd.github+json" \
               -H "Authorization: Bearer ${GH_TOKEN}" \
               "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/workflows/${workflow}/dispatches" \
-              -d "{\"ref\":\"\${GITHUB_REF_NAME}\"}"
+              -d "{\"ref\":\"${GITHUB_REF_NAME}\"}"
           done
