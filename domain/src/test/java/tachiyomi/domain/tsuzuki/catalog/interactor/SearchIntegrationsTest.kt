@@ -1493,6 +1493,62 @@ class SearchIntegrationsTest {
     }
 
     @Test
+    fun `configuration change retracts partial ratings and discards late crosswalks`() = runTest {
+        val lateStarted = CompletableDeferred<Unit>()
+        val lateRelease = CompletableDeferred<Unit>()
+        val late = object : RatingsProvider {
+            override val integrationId = IntegrationId("anilist")
+
+            override suspend fun ratings(externalId: String): Result<List<ExternalRating>> =
+                Result.success(emptyList())
+
+            override suspend fun ratingFor(item: CatalogItem): Result<CatalogRatingMatch?> {
+                lateStarted.complete(Unit)
+                lateRelease.await()
+                return Result.success(
+                    CatalogRatingMatch("a1", ExternalRating("anilist", "AniList", 85.0, 100.0)),
+                )
+            }
+        }
+        val native = FakeRatingsProvider("kitsu", emptyMap())
+        val mal = FakeRatingsProvider("mal", mapOf("m1" to ExternalRating("mal", "MAL", 8.4, 10.0)))
+        val initialProviders = listOf(native, mal, late)
+        var enabled = true
+        val mutableRegistry = object : IntegrationRegistry by registry(ratingProviders = initialProviders) {
+            override fun configurationFingerprint(): String = if (enabled) "initial" else "revoked"
+            override fun ratingsProviders(): List<RatingsProvider> = if (enabled) initialProviders else listOf(native)
+        }
+        val search = SearchIntegrations(
+            mutableRegistry,
+            ratingEnrichmentCache = RatingEnrichmentCache(scope = this),
+        )
+        val item = CatalogItem(
+            provider = "kitsu",
+            providerId = "k1",
+            title = "Work",
+            score = CatalogScore("kitsu", 80.0, 100.0),
+            externalIds = mapOf("mal" to "m1"),
+        )
+        val published = mutableListOf<CatalogItem>()
+        val operation = async {
+            search.enrichRatingsProgressively(listOf(item)) { _, updated -> published += updated }
+        }
+        lateStarted.await()
+        runCurrent()
+        published.last().scores.map(CatalogScore::provider) shouldContainExactly listOf("mal", "kitsu")
+        enabled = false
+        lateRelease.complete(Unit)
+
+        val final = operation.await().single()
+        final.scores.map(CatalogScore::provider) shouldContainExactly listOf("kitsu")
+        final.externalIds shouldBe item.externalIds
+        final.tsuzukiRating shouldBe null
+        published.last() shouldBe final
+        published.none { "anilist" in it.externalIds } shouldBe true
+        published.none { row -> row.scores.any { it.provider == "anilist" } } shouldBe true
+    }
+
+    @Test
     fun `rating enrichment fills a freed item slot without waiting for a slow sibling`() = runTest {
         val slowRelease = CompletableDeferred<Unit>()
         val started = mutableListOf<String>()
