@@ -1581,7 +1581,22 @@ class CollectProviderReadingEvidence private constructor(
                         descriptor.version.code,
                         target.registration.configurationFingerprint,
                     )
-                    if (checkpoint != null && checkpoint.completedPages >= MAX_PROVISIONAL_CURSOR_PAGES) continue
+                    if (checkpoint != null && checkpoint.completedPages >= MAX_PROVISIONAL_CURSOR_PAGES) {
+                        // Match preferred inventory recovery: retire only the exhausted
+                        // checkpoint, not its persisted evidence or any newer generation.
+                        if (providerCollectionIdentityCurrent(canonicalTitleId) &&
+                            nativeCoverageStillAuthorized(target, ref)
+                        ) {
+                            provisionalCursorRepository?.discard(checkpoint, clock())
+                        }
+                        traceSourceSchedule(
+                            canonicalTitleId,
+                            ref,
+                            DiagnosticSourceScheduleReason.CURSOR_PAGE_LIMIT,
+                            DiagnosticOutcome.PARTIAL,
+                        )
+                        continue
+                    }
                     val initial = fetchNativePreview(canonicalTitleId, target, ref, checkpoint?.nextCursor)
                     // A native snapshot may expire between process launches. Only
                     // the unclassified continuation failure can restart the same
@@ -2212,15 +2227,6 @@ class CollectProviderReadingEvidence private constructor(
                         pageCount = saved.completedPages,
                     )
                 }
-                if (saved != null && saved.completedPages >= MAX_PROVISIONAL_CURSOR_PAGES) {
-                    traceSourceSchedule(
-                        canonicalTitleId,
-                        source.ref,
-                        DiagnosticSourceScheduleReason.CURSOR_PAGE_LIMIT,
-                        DiagnosticOutcome.PARTIAL,
-                    )
-                    return@collectSourceLanes
-                }
                 val preview = nativePreviews[source.ref]
                 val requiresNativeGrant = MangaAllNativeChapterCoverage.supports(versionCode, source.ref)
                 if (requiresNativeGrant && !nativeCoverageStillAuthorized(target, source.ref)) {
@@ -2229,6 +2235,20 @@ class CollectProviderReadingEvidence private constructor(
                         source.ref,
                         DiagnosticSourceScheduleReason.AUTHORIZATION_CHANGED,
                         DiagnosticOutcome.REJECTED,
+                    )
+                    return@collectSourceLanes
+                }
+                if (saved != null && saved.completedPages >= MAX_PROVISIONAL_CURSOR_PAGES) {
+                    if (providerRegistry.registration(source.ref.providerId) == target.registration &&
+                        provisionalAssociationAuthorized(canonicalTitleId, source.ref)
+                    ) {
+                        provisionalCursorRepository?.discard(saved, clock())
+                    }
+                    traceSourceSchedule(
+                        canonicalTitleId,
+                        source.ref,
+                        DiagnosticSourceScheduleReason.CURSOR_PAGE_LIMIT,
+                        DiagnosticOutcome.PARTIAL,
                     )
                     return@collectSourceLanes
                 }
