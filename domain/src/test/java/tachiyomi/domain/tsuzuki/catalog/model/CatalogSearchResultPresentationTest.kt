@@ -161,6 +161,37 @@ class CatalogSearchResultPresentationTest {
     }
 
     @Test
+    fun `native details fill missing positive extents and refine compatible date precision`() {
+        val base = CatalogItem(
+            "kitsu",
+            "k1",
+            "Example",
+            format = CatalogItemFormat.MANGA,
+            startDate = "2020-01",
+            chapterCount = 0,
+            volumeCount = 0,
+        )
+        val detail = base.copy(startDate = "2020-01-10", chapterCount = 30, volumeCount = 4)
+        val key = base.provider to base.providerId
+        val peer = base.copy(provider = "mal", providerId = "m1")
+        val rows = listOf(base, peer)
+
+        val enriched = reconcileNativeCatalogDetailIdentities(rows, mapOf(key to detail)).first()
+        enriched.startDate shouldBe "2020-01-10"
+        enriched.chapterCount shouldBe 30
+        enriched.volumeCount shouldBe 4
+        mergeVerifiedNativeRatingMetadata(base, detail)?.startDate shouldBe "2020-01-10"
+        mergeVerifiedNativeRatingMetadata(detail, base)?.startDate shouldBe "2020-01-10"
+        mergeVerifiedNativeRatingMetadata(base, detail.copy(startDate = ""))?.startDate shouldBe "2020-01"
+        mergeVerifiedNativeRatingMetadata(base, detail.copy(startDate = "2020-02-10")) shouldBe null
+
+        val projected = applySearchDuplicateEvidence(rows, mapOf(key to detail), collapse = false).first()
+        projected.startDate shouldBe "2020-01-10"
+        projected.chapterCount shouldBe 30
+        projected.volumeCount shouldBe 4
+    }
+
+    @Test
     fun `verified search rejects a dated spinoff crosswalk without losing the clean pair`() {
         val original = CatalogItem(
             provider = "kitsu",
