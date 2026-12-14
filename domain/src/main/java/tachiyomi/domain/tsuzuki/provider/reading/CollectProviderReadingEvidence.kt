@@ -599,11 +599,7 @@ class CollectProviderReadingEvidence private constructor(
                 report(DiagnosticSourceScheduleReason.CURSOR_COMMIT_SKIPPED, DiagnosticOutcome.SKIPPED)
                 continue
             }
-            val source = workSourceAssociationRepository?.get(advance.ref)
-            if (source == null || source.canonicalTitleId != advance.canonicalTitleId ||
-                source.workVerification != ProviderWorkVerification.AUTHOR_CORROBORATED ||
-                source.editionQualification != ProviderSourceEditionQualification.UNRESOLVED
-            ) {
+            if (!provisionalAssociationAuthorized(advance.canonicalTitleId, advance.ref)) {
                 report(DiagnosticSourceScheduleReason.CURSOR_COMMIT_SKIPPED, DiagnosticOutcome.REJECTED)
                 continue
             }
@@ -2156,9 +2152,16 @@ class CollectProviderReadingEvidence private constructor(
     ): Boolean {
         if (!providerCollectionIdentityCurrent(canonicalTitleId)) return false
         val association = workSourceAssociationRepository?.get(ref) ?: return false
-        return association.canonicalTitleId == canonicalTitleId &&
-            association.workVerification == ProviderWorkVerification.AUTHOR_CORROBORATED &&
-            association.editionQualification == ProviderSourceEditionQualification.UNRESOLVED
+        if (association.canonicalTitleId != canonicalTitleId ||
+            association.workVerification != ProviderWorkVerification.AUTHOR_CORROBORATED ||
+            association.editionQualification != ProviderSourceEditionQualification.UNRESOLVED ||
+            association.requiresBibliographicRevalidation
+        ) {
+            return false
+        }
+        val matchingBinding = bindingRepository.get(canonicalTitleId, ref.providerId, ref.facetId)
+            ?.takeIf { it.ref == ref }
+        return matchingBinding?.needsBibliographicRevalidation(association) != true
     }
 
     private suspend fun collectUnresolvedWorkSources(
