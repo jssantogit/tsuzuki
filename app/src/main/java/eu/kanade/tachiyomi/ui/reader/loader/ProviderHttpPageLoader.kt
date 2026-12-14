@@ -457,7 +457,11 @@ internal class ProviderHttpPageLoader(
                                 }
 
                                 val contentType = value.header("Content-Type")
-                                if (isProviderReaderNonImageResponse(contentType, value.peekBody(minOf(512L, maxImageBytes)).bytes())) {
+                                if (isProviderReaderNonImageResponse(
+                                        contentType,
+                                        value.peekBody(minOf(512L, maxImageBytes)).bytes(),
+                                    )
+                                ) {
                                     throw ProviderHttpPageException(
                                         "Provider Reader received a non-image response",
                                         diagnosticFailure = DiagnosticProviderHttpFailure.INVALID_IMAGE,

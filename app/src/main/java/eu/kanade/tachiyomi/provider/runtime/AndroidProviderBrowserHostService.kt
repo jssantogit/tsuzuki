@@ -293,7 +293,10 @@ class AndroidProviderBrowserHostService(
                         }
                         complete(
                             Result.failure(
-                                ProviderHostServiceException(reason, ProviderBrowserHttpStatus(errorResponse.statusCode)),
+                                ProviderHostServiceException(
+                                    reason,
+                                    ProviderBrowserHttpStatus(errorResponse.statusCode),
+                                ),
                             ),
                         )
                     }

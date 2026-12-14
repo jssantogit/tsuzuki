@@ -99,11 +99,15 @@ internal object ProviderReaderImagePayload {
         if (bytes.size >= 8 && matches(0, 0xff, 0xd8, 0xff)) return true
         if (bytes.size >= 33 && matches(0, 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a) &&
             matches(8, 0, 0, 0, 13) && ascii(12, "IHDR")
-        ) return true
+        ) {
+            return true
+        }
         if (bytes.size >= 13 && (ascii(0, "GIF87a") || ascii(0, "GIF89a"))) return true
         if (bytes.size >= 16 && ascii(0, "RIFF") && ascii(8, "WEBP") &&
             (ascii(12, "VP8 ") || ascii(12, "VP8L") || ascii(12, "VP8X"))
-        ) return true
+        ) {
+            return true
+        }
         if (bytes.size >= 8 && matches(0, 0xff, 0x0a)) return true
         if (matches(0, 0, 0, 0, 12, 0x4a, 0x58, 0x4c, 0x20, 0x0d, 0x0a, 0x87, 0x0a)) return true
         if (matches(0, 0, 0, 0, 12, 0x6a, 0x50, 0x20, 0x20, 0x0d, 0x0a, 0x87, 0x0a)) return true
@@ -116,7 +120,9 @@ internal object ProviderReaderImagePayload {
             (value shl 8) or (bytes[index].toLong() and 0xff)
         }
         if (boxSize < 16) return false
-        val brands = setOf("avif", "avis", "heic", "heix", "hevc", "hevx", "heim", "heis", "hevm", "hevs", "mif1", "msf1")
+        val brands = setOf(
+            "avif", "avis", "heic", "heix", "hevc", "hevx", "heim", "heis", "hevm", "hevs", "mif1", "msf1",
+        )
         if (brands.any { ascii(8, it) }) return true
         val limit = minOf(boxSize, bytes.size.toLong()).toInt()
         return (16 until (limit - 3) step 4).any { offset -> brands.any { ascii(offset, it) } }

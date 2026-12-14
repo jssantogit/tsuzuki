@@ -92,5 +92,4 @@ class ProviderReaderImagePayloadTest {
         file.writeBytes(webp.copyOf().apply { this[16] = 127 })
         ProviderReaderImagePayload.hasValidContainer(file) shouldBe false
     }
-
 }

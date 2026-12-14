@@ -182,5 +182,4 @@ class ProviderBrowserDiagnosticTraceTest {
             tachiyomi.core.provider.runtime.ProviderHostServiceException("Provider browser operation failed", dnsError),
         ) shouldBe ProviderBrowserFailure.DNS
     }
-
 }
