@@ -148,7 +148,8 @@ private fun groupHasPublicationConflict(group: List<CatalogItem>): Boolean {
     val conflictingPairs = group.indices.any { left ->
         (left + 1 until group.size).any { right ->
             conflictsVerifiedPublicationDate(group[left], group[right]) ||
-                hasDistinctPrimaryEdition(group[left], group[right])
+                hasDistinctPrimaryEdition(group[left], group[right]) ||
+                contradictsCreatorRoles(group[left], group[right])
         }
     }
     return formats.size > 1 || conflictingPairs
