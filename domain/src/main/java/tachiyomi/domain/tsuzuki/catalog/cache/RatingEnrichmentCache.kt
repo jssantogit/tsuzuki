@@ -114,6 +114,9 @@ class RatingEnrichmentCache private constructor(
         val publicationOrigin: String?,
     )
 
+    private data class TransferAnchor(val identities: Map<String, String>, val configurationFingerprint: String)
+
+    private val blockedTransfers = MutableStateFlow<Map<TransferAnchor, Long>>(emptyMap())
     private val detailEntries = MutableStateFlow<Map<DetailKey, Entry<List<CatalogScore>>>>(emptyMap())
     private val corroboratedRevision = MutableStateFlow(0L)
     val corroboratedRatingChanges = corroboratedRevision.asStateFlow()
@@ -263,6 +266,7 @@ class RatingEnrichmentCache private constructor(
         if (identities.any { (provider, id) -> provider.isBlank() || id.isBlank() }) return
         if (item.externalIds[item.provider]?.let { it != item.providerId } == true) return
         mutex.withLock {
+            if (transferBlocked(identities, configurationFingerprint)) return@withLock
             var changed = false
             matches.filter { match ->
                 !match.verifiedIdentity && match.externalId.isNotBlank() &&
@@ -287,6 +291,7 @@ class RatingEnrichmentCache private constructor(
         if (identities.isEmpty() || providerId in identities) return null
         val key = CorroboratedKey(identities, configurationFingerprint, providerId, publicationOrigin.knownCatalogOriginCode())
         return mutex.withLock {
+            if (transferBlocked(identities, configurationFingerprint)) return@withLock null
             val entry = corroboratedEntries[key]
             if (entry != null && entry.expiresAt > clock()) {
                 entry.value
@@ -307,6 +312,7 @@ class RatingEnrichmentCache private constructor(
         if (identities.isEmpty() || identities.any { (provider, id) -> provider.isBlank() || id.isBlank() }) return
         val key = DetailKey(identities.toMap(), configurationFingerprint, publicationOrigin.knownCatalogOriginCode())
         mutex.withLock {
+            if (transferBlocked(identities, configurationFingerprint)) return@withLock
             val entries = LinkedHashMap(detailEntries.value)
             entries.remove(key)
             entries[key] = Entry(scores.toList(), clock() + positiveTtlMillis)
@@ -325,11 +331,40 @@ class RatingEnrichmentCache private constructor(
             configurationFingerprint,
             item.knownCatalogOriginCode(),
         )
+        if (transferBlocked(key.identities, configurationFingerprint)) return null
         return detailEntries.value[key]?.takeIf { it.expiresAt > clock() }?.value
     }
 
+    /** Revoke both directions of handoff after contradictory native observations. */
+    suspend fun blockConflictingTransfers(
+        identities: Map<String, String>,
+        configurationFingerprint: String,
+    ) {
+        if (identities.isEmpty()) return
+        val anchor = TransferAnchor(identities.toMap(), configurationFingerprint)
+        mutex.withLock {
+            val blocked = LinkedHashMap(blockedTransfers.value.filterValues { it > clock() })
+            blocked.remove(anchor)
+            blocked[anchor] = clock() + positiveTtlMillis
+            while (blocked.size > maxEntries.coerceAtLeast(0)) blocked.remove(blocked.keys.first())
+            blockedTransfers.value = blocked
+            corroboratedEntries.keys.removeAll {
+                it.identities == identities && it.configurationFingerprint == configurationFingerprint
+            }
+            detailEntries.value = detailEntries.value.filterKeys {
+                it.identities != identities || it.configurationFingerprint != configurationFingerprint
+            }
+            corroboratedRevision.value++
+            detailRevision.value++
+        }
+    }
+
+    private fun transferBlocked(identities: Map<String, String>, fingerprint: String): Boolean =
+        (blockedTransfers.value[TransferAnchor(identities, fingerprint)] ?: Long.MIN_VALUE) > clock()
+
     suspend fun clear() {
         mutex.withLock {
+            blockedTransfers.value = emptyMap()
             detailEntries.value = emptyMap()
             detailRevision.value++
             corroboratedEntries.clear()
