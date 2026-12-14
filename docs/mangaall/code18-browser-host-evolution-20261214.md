@@ -123,6 +123,13 @@ The code17 package pin, publication gate and production source permissions remai
 - Canonical detail acquisition validates retained identity evidence, including the secondary quarantine flag. The legacy MangaUpdates reading-staff corroboration also checks origin. Supplemental rating discovery preserves known origin, does not build a cross-provider rating seed or consume a transferred rating during live resolution when retrieved origins conflict, and isolates ordinary thrown provider failures.
 - Six new regression tests and expanded detail rejection cases are staged. No compilation or tests executed. Existing identity-keyed persisted snapshot/transfer overlays do not retain publication origin, and the changes do not constitute a migration of historical canonical links or validation of the Android Reader.
 
+## Persisted publication origin and historical handoff closure
+
+- Snapshot JSON schema v2 persists normalized origin observations by verified provider identity, including contradictory observations. Version-one cache rows are invalidated using the existing compare-and-delete path; no SQL schema migration, title deletion, chapter deletion or external identity rewrite.
+- Rating-only handoffs and completed detail rating projections use the exact anchor set, configuration fingerprint and normalized publication origin. Known and unknown origin keys are distinct. A detected contradiction revokes both handoff directions, retracts already projected foreign scores and blocks late cache writes for the existing positive TTL. Revocation is idempotent to avoid observer feedback loops.
+- Persisted contradictory evidence remains a rejection signal across a missing detail response or configuration change if the verified identity remains unchanged. Fresh known observations can supersede prior origin observations. Historical links are preserved rather than destructively migrated; conflicting origins prevent the reading-staff resolution from authorizing a new association, suppress new rating-only discovery, aggregate scores and metadata side-effect writes. Native scores remain source-attributed.
+- Regression coverage includes snapshot roundtrip and v1 invalidation, both handoff directions, late writes, cached overlays, partial refresh, settings change and reading rejection. These are implementation changes awaiting the consolidated CI and physical validation; no claim of database-wide historical revalidation is made.
+
 ## Deferred until physical validation
 
 - Evaluate measured lifecycle and cache costs using authorized local fixtures. Existing isolated profiles are retained.
