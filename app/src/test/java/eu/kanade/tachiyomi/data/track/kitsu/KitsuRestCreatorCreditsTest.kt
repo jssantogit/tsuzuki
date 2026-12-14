@@ -150,7 +150,7 @@ class KitsuRestCreatorCreditsTest {
     }
 
     @Test
-    fun `complete GraphQL creator credits skip REST and access stops remain terminal`() = runTest {
+    fun `complete GraphQL credits skip REST and access or rate limits remain terminal`() = runTest {
         val credits = requireNotNull(Json.decodeFromString<KitsuRestCreatorDocument>(fixture).toPublicCredits("35"))
         var restCalls = 0
 
@@ -166,18 +166,23 @@ class KitsuRestCreatorCreditsTest {
         complete shouldBe credits
         restCalls shouldBe 0
 
-        val failure = runCatching {
-            fetchKitsuPublicCreatorCredits(
-                graphql = { throw KitsuPublicCreatorFailure(KitsuPublicCreatorFailureKind.ACCESS_STOP) },
-                rest = {
-                    restCalls++
-                    credits
-                },
-                graphqlTimeoutMillis = 100,
-                restTimeoutMillis = 100,
-            )
-        }.exceptionOrNull()
-        (failure as? KitsuPublicCreatorFailure)?.kind shouldBe KitsuPublicCreatorFailureKind.ACCESS_STOP
+        listOf(
+            KitsuPublicCreatorFailureKind.ACCESS_STOP,
+            KitsuPublicCreatorFailureKind.RATE_LIMITED,
+        ).forEach { kind ->
+            val failure = runCatching {
+                fetchKitsuPublicCreatorCredits(
+                    graphql = { throw KitsuPublicCreatorFailure(kind) },
+                    rest = {
+                        restCalls++
+                        credits
+                    },
+                    graphqlTimeoutMillis = 100,
+                    restTimeoutMillis = 100,
+                )
+            }.exceptionOrNull()
+            (failure as? KitsuPublicCreatorFailure)?.kind shouldBe kind
+        }
         restCalls shouldBe 0
     }
 
