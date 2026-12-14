@@ -546,6 +546,8 @@ enum class DiagnosticProviderCandidateReason : DiagnosticSafeCode {
 enum class DiagnosticProviderBrowserFailure : DiagnosticSafeCode {
     UPSTREAM_CHALLENGE,
     HTTP_REJECTED,
+    NETWORK_POLICY,
+    DNS,
     TIMEOUT,
     NAVIGATION,
     TLS,

@@ -211,7 +211,11 @@ class ProviderHostInvocationFactory(
                     override suspend fun readText(url: String, cssSelector: String): String {
                         val operationId = UUID.randomUUID().toString()
                         val startedNanos = System.nanoTime()
-                        fun emit(phase: ProviderBrowserDiagnosticPhase, failure: ProviderBrowserFailure? = null) {
+                        fun emit(
+                            phase: ProviderBrowserDiagnosticPhase,
+                            failure: ProviderBrowserFailure? = null,
+                            httpStatus: Int? = null,
+                        ) {
                             runCatching {
                                 browserDiagnosticSink(
                                     policy.providerId,
@@ -221,6 +225,7 @@ class ProviderHostInvocationFactory(
                                             (System.nanoTime() - startedNanos).coerceAtLeast(0),
                                         ),
                                         failure = failure,
+                                        httpStatus = httpStatus,
                                         operationId = operationId,
                                         sourceHost = runCatching { java.net.URI(url).host }.getOrNull(),
                                         parentOperationId = if (policy.providerId == "app.tsuzuki.mangaall") {
@@ -238,7 +243,11 @@ class ProviderHostInvocationFactory(
                                 emit(ProviderBrowserDiagnosticPhase.SUCCEEDED)
                             }
                         } catch (error: Throwable) {
-                            emit(ProviderBrowserDiagnosticPhase.FAILED, classifyProviderBrowserFailure(error))
+                            emit(
+                                ProviderBrowserDiagnosticPhase.FAILED,
+                                classifyProviderBrowserFailure(error),
+                                providerBrowserHttpStatus(error),
+                            )
                             throw error
                         }
                     }

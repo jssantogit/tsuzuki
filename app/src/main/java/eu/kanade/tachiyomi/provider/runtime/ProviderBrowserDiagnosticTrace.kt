@@ -1,6 +1,8 @@
 package eu.kanade.tachiyomi.provider.runtime
 
 import kotlinx.coroutines.CancellationException
+import tachiyomi.core.provider.runtime.ProviderNetworkPolicyException
+import tachiyomi.core.provider.runtime.ProviderNetworkPolicyReason
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttributeValue
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticEventName
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticOutcome
@@ -19,6 +21,8 @@ enum class ProviderBrowserDiagnosticPhase {
 enum class ProviderBrowserFailure {
     UPSTREAM_CHALLENGE,
     HTTP_REJECTED,
+    NETWORK_POLICY,
+    DNS,
     TIMEOUT,
     NAVIGATION,
     TLS,
@@ -39,11 +43,25 @@ data class ProviderBrowserDiagnostic(
     val failure: ProviderBrowserFailure? = null,
     val sourceHost: String? = null,
     val parentOperationId: String? = null,
+    val httpStatus: Int? = null,
 )
+
+/** Carries only a bounded status code, never the upstream body or headers. */
+internal class ProviderBrowserHttpStatus(val status: Int) : Exception("Provider browser HTTP failure")
+
+internal fun providerBrowserHttpStatus(error: Throwable): Int? =
+    (error.cause as? ProviderBrowserHttpStatus)?.status?.takeIf { it in 400..599 }
 
 /** Matches only known, internally authored error messages. Never store the message itself. */
 internal fun classifyProviderBrowserFailure(error: Throwable): ProviderBrowserFailure {
     if (error is CancellationException) return ProviderBrowserFailure.CANCELLED
+    val policyError = (error as? ProviderNetworkPolicyException) ?: (error.cause as? ProviderNetworkPolicyException)
+    if (policyError != null) {
+        return when (policyError.reason) {
+            ProviderNetworkPolicyReason.DNS_RESOLUTION, ProviderNetworkPolicyReason.DNS_EMPTY -> ProviderBrowserFailure.DNS
+            else -> ProviderBrowserFailure.NETWORK_POLICY
+        }
+    }
     return when (error.message) {
         "Provider browser upstream challenge" -> ProviderBrowserFailure.UPSTREAM_CHALLENGE
         "Provider browser HTTP response rejected" -> ProviderBrowserFailure.HTTP_REJECTED
@@ -78,6 +96,11 @@ internal fun ProviderBrowserDiagnostic.toStructuredDiagnosticEvent(
         if (providerId == "app.tsuzuki.mangaall") {
             sourceHost?.let(::sourceFamilyForMangaAllHost)?.let { source ->
                 put("mangaall_network_source", DiagnosticAttributeValue.Code(source))
+            }
+        }
+        if (phase == ProviderBrowserDiagnosticPhase.FAILED) {
+            httpStatus?.takeIf { it in 400..599 }?.let {
+                put("http_status", DiagnosticAttributeValue.Number(it.toLong()))
             }
         }
         failure?.let {

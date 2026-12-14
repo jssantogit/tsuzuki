@@ -233,6 +233,16 @@ class AndroidProviderBrowserHostService(
                 view.webViewClient = object : WebViewClient() {
                     override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                         navigationGeneration++
+                        if (finished.get()) return
+                        if (url == null) {
+                            complete(Result.failure(ProviderHostServiceException("Provider browser navigation failed")))
+                            return
+                        }
+                        runCatching { policy.validate(url, resolveAddress = false) }
+                            .onFailure { error ->
+                                view?.stopLoading()
+                                complete(Result.failure(error))
+                            }
                     }
 
                     override fun shouldOverrideUrlLoading(
@@ -254,6 +264,7 @@ class AndroidProviderBrowserHostService(
                         request: WebResourceRequest?,
                     ): WebResourceResponse? {
                         if (request == null) return null
+                        if (finished.get()) return blockedResponse()
                         return runCatching {
                             policy.validate(request.url.toString())
                             null
@@ -280,7 +291,11 @@ class AndroidProviderBrowserHostService(
                         } else {
                             "Provider browser HTTP response rejected"
                         }
-                        complete(Result.failure(ProviderHostServiceException(reason)))
+                        complete(
+                            Result.failure(
+                                ProviderHostServiceException(reason, ProviderBrowserHttpStatus(errorResponse.statusCode)),
+                            ),
+                        )
                     }
 
                     override fun onPageFinished(
