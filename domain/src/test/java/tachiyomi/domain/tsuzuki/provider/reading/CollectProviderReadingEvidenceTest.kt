@@ -844,6 +844,113 @@ class CollectProviderReadingEvidenceTest {
     }
 
     @Test
+    fun `blocked preferred binding never prevents independently corroborated alternatives`() = runTest {
+        val provider = ProviderId("app.tsuzuki.mangaall")
+        val blockedRef = ProviderBindingRef(provider, "en", "mangadex:11111111-2222-4333-8444-555555555555")
+        val alternativeRef = ProviderBindingRef(provider, "en", "atsumaru:fixture")
+        val blocked = ProviderReadingBinding(
+            id = "blocked-preferred",
+            canonicalTitleId = canonicalTitle.id,
+            ref = blockedRef,
+            verification = ProviderBindingVerification.USER_CONFIRMED,
+            availability = ProviderBindingAvailability.AVAILABLE,
+            createdAt = 1L,
+            updatedAt = 1L,
+        )
+        val owner = IntegrationId("mal")
+        val metadata = mockk<CanonicalMetadataSnapshotRepository>()
+        coEvery { metadata.get(canonicalTitle.id) } returns CanonicalMetadataSnapshot(
+            canonicalTitleId = canonicalTitle.id,
+            configurationFingerprint = "current",
+            metadata = ResolvedMetadata(
+                authors = ProvenancedMetadata(listOf("Hiromu Arakawa"), owner, externalId = "verified"),
+                externalIds = mapOf(owner to "verified"),
+            ),
+            refreshedAt = 42L,
+        )
+        for (stalled in listOf(false, true)) {
+            val bindings = MemoryBindingRepository().apply { upsert(blocked) }
+            val associations = MemoryWorkSourceAssociationRepository()
+            associations.observe(
+                ProviderWorkSourceAssociation(
+                    canonicalTitle.id,
+                    blockedRef,
+                    ProviderWorkVerification.AUTHOR_CONFLICT,
+                    ProviderSourceEditionQualification.UNRESOLVED,
+                    1L,
+                ),
+            )
+            var lookups = 0
+            val requests = mutableListOf<ProviderBindingRef>()
+            val collector = CollectProviderReadingEvidence(
+                canonicalTitleRepository = titleRepository(canonicalTitle),
+                providerRegistry = registry(provider = provider, versionCode = 16L),
+                gateway = gateway(
+                    lookupHandler = {
+                        if (++lookups == 1 && stalled) kotlinx.coroutines.delay(60_000)
+                        ProviderCallResult.Success(
+                            ProviderPage(
+                                listOf(
+                                    ProviderWorkCandidate(
+                                        blockedRef.externalWorkId,
+                                        "Dandadan",
+                                        authors = listOf("Different Creator"),
+                                        detailOutcome = ProviderWorkDetailOutcome.VERIFIED_NO_ALIASES,
+                                        coverageOutcome = ProviderCoverageOutcome.OBSERVED,
+                                        coverageObservedCount = 1,
+                                    ),
+                                    ProviderWorkCandidate(
+                                        alternativeRef.externalWorkId,
+                                        "Dandadan",
+                                        language = "en",
+                                        authors = listOf("Arakawa Hiromu"),
+                                        detailOutcome = ProviderWorkDetailOutcome.VERIFIED_NO_ALIASES,
+                                        coverageOutcome = ProviderCoverageOutcome.OBSERVED,
+                                        coverageObservedCount = 1,
+                                    ),
+                                ),
+                                nextCursor = null,
+                            ),
+                        )
+                    },
+                    chaptersHandler = { request ->
+                        requests += request.binding
+                        request.binding shouldBe alternativeRef
+                        ProviderCallResult.Success(
+                            ProviderPage(
+                                listOf(
+                                    ProviderChapterObservation(
+                                        "atsumaru:fixture:chapter1",
+                                        "Chapter 1",
+                                        1.0,
+                                        language = "en",
+                                    ),
+                                ),
+                                nextCursor = null,
+                            ),
+                        )
+                    },
+                    expectedProviderId = provider,
+                ),
+                bindingRepository = bindings,
+                evidenceAdapter = ProviderChapterEvidenceAdapter(),
+                clock = { 42L },
+                canonicalMetadataSnapshotRepository = metadata,
+                workSourceAssociationRepository = associations,
+            )
+
+            val result = collector.execute(canonicalTitle.id)
+            requests shouldBe listOf(alternativeRef)
+            result.complete shouldBe false
+            result.snapshots shouldBe emptyList()
+            result.partialEvidence.single().externalChapterKey shouldBe "atsumaru:fixture:chapter1"
+            bindings.getByTitle(canonicalTitle.id) shouldBe listOf(blocked)
+            associations.get(blockedRef)?.workVerification shouldBe ProviderWorkVerification.AUTHOR_CONFLICT
+            associations.get(alternativeRef)?.workVerification shouldBe ProviderWorkVerification.AUTHOR_CORROBORATED
+        }
+    }
+
+    @Test
     fun `existing available binding is reused without lookup`(): Unit = runBlocking {
         val recorder = CapturingProviderDiagnostics(captureActive = true)
         val bindings = MemoryBindingRepository()
