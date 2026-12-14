@@ -1430,6 +1430,45 @@ class CollectProviderReadingEvidenceTest {
     }
 
     @Test
+    fun `preferred binding made unavailable during chapter request cannot publish old inventory`() = runTest {
+        val bindings = MemoryBindingRepository()
+        val collector = CollectProviderReadingEvidence(
+            canonicalTitleRepository = titleRepository(canonicalTitle),
+            providerRegistry = registry(),
+            gateway = gateway(
+                lookupHandler = {
+                    ProviderCallResult.Success(
+                        ProviderPage(
+                            listOf(ProviderWorkCandidate("work", "Dandadan", language = "en")),
+                            null,
+                        ),
+                    )
+                },
+                chaptersHandler = {
+                    val selected = bindings.getByTitle(canonicalTitle.id).single()
+                    bindings.markUnavailable(selected.id, 43L)
+                    ProviderCallResult.Success(
+                        ProviderPage(
+                            listOf(ProviderChapterObservation("chapter-1", "Chapter 1")),
+                            null,
+                        ),
+                    )
+                },
+            ),
+            bindingRepository = bindings,
+            evidenceAdapter = ProviderChapterEvidenceAdapter(),
+            clock = { 42L },
+        )
+
+        val result = collector.execute(canonicalTitle.id)
+        result.complete shouldBe false
+        result.snapshots shouldBe emptyList()
+        result.partialEvidence shouldBe emptyList()
+        result.cursorProgress shouldBe emptyList()
+        bindings.getByTitle(canonicalTitle.id).single().availability shouldBe ProviderBindingAvailability.UNAVAILABLE
+    }
+
+    @Test
     fun `cold metadata cache obtains verified authors before selecting source identity`(): Unit = runBlocking {
         assertMetadataRecovery(null)
     }
