@@ -287,7 +287,7 @@ class CatalogIdentityConflictTest {
 
         val result = mergeCatalogItemsByVerifiedIdentity(listOf(mergedProjection)).single()
         result.identityConflict shouldBe true
-        result.externalIds shouldBe emptyMap()
+        result.externalIds shouldBe mapOf(result.provider to result.providerId)
         result.safeExternalIdsOrNull() shouldBe null
         result.identityEvidence shouldBe listOf(CatalogIdentityEvidence("kitsu", "2", "mal", "1"))
     }
