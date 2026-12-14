@@ -6,12 +6,22 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
+import tachiyomi.domain.tsuzuki.catalog.interactor.ResolveIndependentCatalogItemForPersistence
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogIdentityEvidence
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogMetadataEvidence
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogTitleEvidence
 import tachiyomi.domain.tsuzuki.catalog.model.mergeVerifiedNativeBibliographyMetadata
+import tachiyomi.domain.tsuzuki.integration.ChapterEvidenceProvider
+import tachiyomi.domain.tsuzuki.integration.DiscoveryProvider
+import tachiyomi.domain.tsuzuki.integration.IntegrationId
+import tachiyomi.domain.tsuzuki.integration.IntegrationRegistry
+import tachiyomi.domain.tsuzuki.integration.MetadataProvider
+import tachiyomi.domain.tsuzuki.integration.RatingsProvider
+import tachiyomi.domain.tsuzuki.integration.SearchProvider
+import tachiyomi.domain.tsuzuki.integration.TrackingProvider
+import tachiyomi.domain.tsuzuki.integration.UserListProvider
 import tachiyomi.domain.tsuzuki.library.model.TitleFormatObservation
 import tachiyomi.domain.tsuzuki.metadata.ReportedChapterCount
 import tachiyomi.domain.tsuzuki.metadata.repository.ReportedChapterCountRepository
@@ -587,6 +597,53 @@ class MaterializeCanonicalTitleFromCatalogTest {
         counts.values.single().chapterCount shouldBe 42
         names.values shouldBe emptyList()
         formats.values shouldBe emptyList()
+    }
+
+    @Test
+    fun `opening an AniList row resolves an independent anchor before materialization`() = runTest {
+        val repository = FakeCanonicalTitleRepository()
+        val requestedIds = mutableListOf<String>()
+        val malProvider = object : MetadataProvider {
+            override val integrationId = IntegrationId("mal")
+
+            override suspend fun getDetails(externalId: String): Result<CatalogItem> {
+                requestedIds += externalId
+                return Result.success(CatalogItem("mal", externalId, "Verified independent title"))
+            }
+        }
+        val registry = object : IntegrationRegistry {
+            override fun searchProviders(): List<SearchProvider> = emptyList()
+            override fun discoveryProviders(): List<DiscoveryProvider> = emptyList()
+            override fun metadataProviders(): List<MetadataProvider> = listOf(malProvider)
+            override fun chapterEvidenceProviders(): List<ChapterEvidenceProvider> = emptyList()
+            override fun ratingsProviders(): List<RatingsProvider> = emptyList()
+            override fun trackingProviders(): List<TrackingProvider> = emptyList()
+            override fun userListProviders(): List<UserListProvider> = emptyList()
+        }
+        val interactor = MaterializeCanonicalTitleFromCatalog(
+            materializeCanonicalTitle = MaterializeCanonicalTitle(repository),
+            reportedChapterCountRepository = null,
+            clock = { 6000L },
+            resolveIndependentCatalogItemForPersistence = ResolveIndependentCatalogItemForPersistence(registry),
+        )
+        val item = CatalogItem(
+            provider = "anilist",
+            providerId = "3",
+            title = "AniList title",
+            externalIds = mapOf("mal" to "123"),
+            identityEvidence = listOf(CatalogIdentityEvidence("anilist", "3", "mal", "123")),
+        )
+
+        val title = interactor.execute(item)
+
+        title.displayTitle shouldBe "Verified independent title"
+        requestedIds shouldBe listOf("123")
+        repository.identities.map { it.provider to it.externalId } shouldBe listOf("mal" to "123")
+
+        val unlinked = item.copy(providerId = "4", externalIds = emptyMap(), identityEvidence = emptyList())
+        (runCatching { interactor.execute(unlinked) }.exceptionOrNull() is IllegalStateException) shouldBe true
+        repository.titles.size shouldBe 1
+        requestedIds shouldBe listOf("123")
     }
 
     private class FakeReportedChapterCountRepository : ReportedChapterCountRepository {
