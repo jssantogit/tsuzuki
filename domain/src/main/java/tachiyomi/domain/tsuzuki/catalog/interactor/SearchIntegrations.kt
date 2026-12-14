@@ -190,10 +190,10 @@ class SearchIntegrations(
                     item.externalIds[item.provider]?.let { it != item.providerId } != true &&
                     (
                         item.provider in mappingAnchorNamespaces ||
-                            item.externalIds.keys.any { it in mappingAnchorNamespaces }
+                            item.externalIds.any { (namespace, id) -> namespace in mappingAnchorNamespaces && id.isNotBlank() }
                         )
             }
-            fun canAcquireMapping(candidate: CatalogItem, peer: CatalogItem): Boolean {
+            fun canAcquireMapping(candidate: CatalogItem, peer: CatalogItem, allowUnpublishedPeer: Boolean): Boolean {
                 val supportedNamespaces = mappingNamespacesByProvider[candidate.provider] ?: return false
                 if (candidate.provider == peer.provider && candidate.providerId == peer.providerId) return false
                 if (candidate.hasIdentityConflict || peer.hasIdentityConflict ||
@@ -224,13 +224,13 @@ class SearchIntegrations(
                 val peerNamespaces = mappingNamespacesByProvider[peer.provider].orEmpty()
                 return supportedNamespaces.any { namespace ->
                     candidateIds[namespace].isNullOrBlank() &&
-                        (!peerIds[namespace].isNullOrBlank() || namespace in peerNamespaces)
+                        (!peerIds[namespace].isNullOrBlank() || (allowUnpublishedPeer && namespace in peerNamespaces))
                 }
             }
             val groupedMappingCandidates = groups.flatMap { indices ->
                 val rows = indices.map { items[it] }
                 rows.filter { candidate ->
-                    rows.any { peer -> canAcquireMapping(candidate, peer) }
+                    rows.any { peer -> canAcquireMapping(candidate, peer, allowUnpublishedPeer = true) }
                 }
             }
             // A translated native title may not share a search-title bucket with its peer.
@@ -241,7 +241,7 @@ class SearchIntegrations(
                 emptyList()
             } else {
                 items.filter { candidate ->
-                    mappingAnchors.any { anchor -> canAcquireMapping(candidate, anchor) }
+                    mappingAnchors.any { anchor -> canAcquireMapping(candidate, anchor, allowUnpublishedPeer = false) }
                 }
             }
             val mappingCandidates = (groupedMappingCandidates + ungroupedMappingCandidates)
@@ -252,8 +252,8 @@ class SearchIntegrations(
             }
             val sparseCandidates = unresolvedGroups.flatten().distinct().map { items[it] }.filter { item ->
                 item.provider in providers && (
-                    (item.authors + item.artists).isEmpty() || item.startDate.isNullOrBlank() ||
-                        (item.chapterCount == null && item.volumeCount == null)
+                    (item.authors + item.artists).none(String::isNotBlank) || item.startDate.isNullOrBlank() ||
+                        (item.chapterCount?.let { it > 0 } != true && item.volumeCount?.let { it > 0 } != true)
                     )
             }
             // A lone sparse result has no duplicate group to trigger native detail
