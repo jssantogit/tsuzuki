@@ -130,6 +130,45 @@ class MangaAllTraceSummaryTest {
     }
 
     @Test
+    fun `transport projection retains reviewed route sizes and WEBTOON shapes without raw payloads`() {
+        val summary = MangaAllTraceSummary()
+        fun row(id: String, source: String, operation: String, size: String, shape: String) = event(
+            "provider_http_request",
+            "session",
+            id,
+            "succeeded",
+            buildJsonObject {
+                put("provider_id", value("app.tsuzuki.mangaall"))
+                put("mangaall_network_source", value(source))
+                put("provider_http_operation", value(operation))
+                put("http_status", value("200"))
+                put("http_response_chars_observed", value(size))
+                put("webtoon_search_shape", value(shape))
+            },
+        )
+        summary.record(row("web", "WEBTOON", "SEARCH", "120000", "HTML_WITHOUT_MARKERS"))
+        summary.record(row("web", "WEBTOON", "SEARCH", "100000", "raw html"))
+        summary.record(row("dex", "MANGADEX", "INVENTORY", "2100000", "EXPECTED_MARKERS"))
+        summary.record(row("ball", "MANGABALL", "SEARCH", "120000", "EXPECTED_MARKERS"))
+        summary.record(row("unknown", "OTHER", "SEARCH", "120000", "EXPECTED_MARKERS"))
+        summary.record(row("oversized", "ATSUMARU", "DETAIL", "999999999999", "EXPECTED_MARKERS"))
+        val report = Json.parseToJsonElement(summary.encode("export_complete=true")).jsonObject
+        val operations = report.getValue("transportOperations").jsonArray.map { it.jsonObject }
+            .associateBy { it.getValue("operationId").jsonPrimitive.content }
+        val web = operations.getValue("web")
+        web.getValue("httpOperations").jsonArray.single().jsonPrimitive.content shouldBe "SEARCH"
+        web.getValue("webtoonSearchShapes").jsonArray.single().jsonPrimitive.content shouldBe "HTML_WITHOUT_MARKERS"
+        web.getValue("maxObservedResponseSizes").jsonObject
+            .getValue("http_response_chars_observed").jsonPrimitive.content shouldBe "120000"
+        operations.getValue("dex").getValue("maxObservedResponseSizes").jsonObject
+            .getValue("http_response_chars_observed").jsonPrimitive.content shouldBe "2100000"
+        operations.getValue("dex").containsKey("webtoonSearchShapes") shouldBe false
+        operations.getValue("ball").containsKey("maxObservedResponseSizes") shouldBe false
+        operations.getValue("unknown").containsKey("httpOperations") shouldBe false
+        operations.getValue("oversized").containsKey("maxObservedResponseSizes") shouldBe false
+    }
+
+    @Test
     fun `separates retained persistence evidence from sampled Reader options and missing title references`() {
         val summary = MangaAllTraceSummary()
         summary.record(host("one", "invocation"))

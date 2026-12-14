@@ -51,6 +51,9 @@ internal class MangaAllTraceSummary(
         val statuses = sortedSetOf<Int>()
         val failures = sortedSetOf<String>()
         val redirectReasons = sortedSetOf<String>()
+        val httpOperations = sortedSetOf<String>()
+        val webtoonSearchShapes = sortedSetOf<String>()
+        val responseSizeMaxima = sortedMapOf<String, Long>()
     }
 
     private data class EvidenceKey(
@@ -292,6 +295,25 @@ internal class MangaAllTraceSummary(
         attrs.value("provider_http_failure")?.let(item.failures::add)
         attrs.value("provider_http_redirect_reason")?.let(item.redirectReasons::add)
         attrs.value("provider_browser_failure")?.let(item.failures::add)
+        if (kind == "provider_http_request" && source in HTTP_OPERATION_SOURCES) {
+            val operation = attrs.value("provider_http_operation")?.takeIf { it in HTTP_OPERATIONS }
+            if (operation != null) {
+                item.httpOperations += operation
+                if (source != "MANGABALL" || operation == "INVENTORY") {
+                    for (counter in HTTP_SIZE_COUNTERS) {
+                        val size = attrs.value(counter)?.toLongOrNull()?.takeIf { it in 0..64L * 1024 * 1024 }
+                            ?: continue
+                        item.responseSizeMaxima[counter] = maxOf(item.responseSizeMaxima[counter] ?: 0L, size)
+                    }
+                }
+                if (source == "WEBTOON" && operation == "SEARCH" && outcome == "succeeded" &&
+                    attrs.value("http_status") == "200"
+                ) {
+                    attrs.value("webtoon_search_shape")?.takeIf { it in WEBTOON_SEARCH_SHAPES }
+                        ?.let(item.webtoonSearchShapes::add)
+                }
+            }
+        }
     }
 
     /** Resolve redirect ancestry only within this process session; missing parents remain unlinked. */
@@ -386,6 +408,21 @@ internal class MangaAllTraceSummary(
             put("httpStatuses", buildJsonArray { item.statuses.forEach { add(JsonPrimitive(it)) } })
             put("failures", buildJsonArray { item.failures.forEach { add(JsonPrimitive(it)) } })
             put("redirectReasons", buildJsonArray { item.redirectReasons.forEach { add(JsonPrimitive(it)) } })
+            if (item.httpOperations.isNotEmpty()) {
+                put("httpOperations", buildJsonArray { item.httpOperations.forEach { add(JsonPrimitive(it)) } })
+            }
+            if (item.responseSizeMaxima.isNotEmpty()) {
+                put(
+                    "maxObservedResponseSizes",
+                    buildJsonObject { item.responseSizeMaxima.forEach { (k, v) -> put(k, v) } },
+                )
+            }
+            if (item.webtoonSearchShapes.isNotEmpty()) {
+                put(
+                    "webtoonSearchShapes",
+                    buildJsonArray { item.webtoonSearchShapes.forEach { add(JsonPrimitive(it)) } },
+                )
+            }
         }
     }
 
@@ -541,6 +578,12 @@ internal class MangaAllTraceSummary(
     }
 
     private companion object {
+        val HTTP_OPERATION_SOURCES = setOf("MANGABALL", "MANGADEX", "ATSUMARU", "WEBTOON")
+        val HTTP_OPERATIONS = setOf("SEARCH", "DETAIL", "INVENTORY", "READER_ACCESS")
+        val HTTP_SIZE_COUNTERS = listOf("http_response_content_length_bytes", "http_response_chars_observed")
+        val WEBTOON_SEARCH_SHAPES = setOf(
+            "EMPTY", "UTF8_LIMIT_EXCEEDED", "EXPECTED_MARKERS", "HTML_WITHOUT_MARKERS", "OTHER_WITHOUT_MARKERS",
+        )
         val EVIDENCE_NAMES = setOf(
             "provider_reading_reconciled_writes",
             "provider_reading_target_admission",
