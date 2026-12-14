@@ -12,6 +12,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import tachiyomi.core.provider.packageformat.ParsedProviderPackage
 import tachiyomi.core.provider.packageformat.ProviderPackageContractValidator
+import tachiyomi.core.provider.runtime.MangaAllInventoryContinuationCache
 import tachiyomi.core.provider.runtime.MangaBallInventoryScope
 import tachiyomi.core.provider.runtime.ProviderInvocationAdmission
 import tachiyomi.core.provider.runtime.ProviderPackageValidationRequest
@@ -50,6 +51,7 @@ class ProviderRuntimeClient(
 ) {
 
     private val context = context.applicationContext
+    private val inventoryContinuations = MangaAllInventoryContinuationCache()
 
     init {
         require(bindingIdleTimeoutMs in 50..60_000) { "Provider Binder idle timeout is invalid" }
@@ -190,12 +192,14 @@ class ProviderRuntimeClient(
             suffix = ".tsz",
             invocationId = request.invocationId,
         ) { remote, descriptor ->
+            val inventoryContinuation = inventoryContinuations.open(request, inputJson, packageBytes)
             val hostInvocation = hostInvocationFactory.create(
                 policy = hostPolicy,
                 invocationTimeoutMs = request.limits.wallClockTimeoutMs,
                 mangaBallInventoryScope = MangaBallInventoryScope.fromInvocation(request, inputJson),
                 mangaAllCode17InventoryProjection = request.providerId == "app.tsuzuki.mangaall" &&
                     request.artifactVersionCode == 17L,
+                inventoryContinuation = inventoryContinuation,
             )
             try {
                 callRemote(
@@ -208,7 +212,7 @@ class ProviderRuntimeClient(
                         inputJson,
                         hostInvocation.bridge,
                     )
-                }
+                }.also { inventoryContinuation?.complete(it) }
             } finally {
                 hostInvocation.close()
             }

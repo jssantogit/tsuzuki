@@ -51,6 +51,8 @@ class DefaultProviderHttpHostService(
     private val invocationTimeoutMs: Long = ProviderRuntimeLimits().wallClockTimeoutMs,
     private val mangaBallInventoryScope: MangaBallInventoryScope? = null,
     private val mangaAllCode17InventoryProjection: Boolean = false,
+    private val inventoryContinuation: MangaAllInventoryContinuationCache.Session? = null,
+    private val inventoryReuseSink: () -> Unit = {},
     private val diagnosticSink: (ProviderHttpDiagnostic) -> Unit = {},
 ) : ProviderHttpHostService, AutoCloseable {
 
@@ -83,6 +85,17 @@ class DefaultProviderHttpHostService(
 
     private suspend fun requestEnvelope(request: ProviderHttpRequest, allowInventoryTransport: Boolean): String =
         withContext(Dispatchers.IO) {
+            if (allowInventoryTransport && inventoryContinuation != null && !closed.get() &&
+                System.nanoTime() < invocationDeadlineNanos &&
+                maxTextChars == ProviderHttpProtocol.MAX_RESPONSE_BODY_CHARS
+            ) {
+                // Recheck the current invocation's policy even when no new network call is needed.
+                policy.validate(request.url, resolveAddress = false)
+                inventoryContinuation.cachedEnvelope(request)?.let { cached ->
+                    runCatching { inventoryReuseSink() }
+                    return@withContext cached
+                }
+            }
             execute(
                 request = request,
                 requireSuccessful = false,
@@ -116,7 +129,9 @@ class DefaultProviderHttpHostService(
                     else -> body?.readBoundedText(maxTextChars).orEmpty()
                 }
                 if (extended) {
-                    ProviderHttpProtocol.encodeInventoryResponse(statusCode, text)
+                    ProviderHttpProtocol.encodeInventoryResponse(statusCode, text).also {
+                        inventoryContinuation?.capture(request, it)
+                    }
                 } else {
                     ProviderHttpProtocol.encodeResponse(ProviderHttpResponse(statusCode, text))
                 }

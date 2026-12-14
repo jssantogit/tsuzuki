@@ -12,6 +12,7 @@ import tachiyomi.core.provider.runtime.DefaultProviderDomHostService
 import tachiyomi.core.provider.runtime.DefaultProviderHttpHostService
 import tachiyomi.core.provider.runtime.FileProviderStorageHostService
 import tachiyomi.core.provider.runtime.MangaAllFutureSnapshotServiceFactory
+import tachiyomi.core.provider.runtime.MangaAllInventoryContinuationCache
 import tachiyomi.core.provider.runtime.MangaBallInventoryScope
 import tachiyomi.core.provider.runtime.ProviderBrowserHostService
 import tachiyomi.core.provider.runtime.ProviderHostModule
@@ -162,6 +163,7 @@ class ProviderHostInvocationFactory(
         invocationTimeoutMs: Long = ProviderRuntimeLimitsDto().wallClockTimeoutMs,
         mangaBallInventoryScope: MangaBallInventoryScope? = null,
         mangaAllCode17InventoryProjection: Boolean = false,
+        inventoryContinuation: MangaAllInventoryContinuationCache.Session? = null,
     ): ProviderHostInvocation {
         val owner = ProviderResourceOwner(
             providerId = policy.providerId,
@@ -184,6 +186,8 @@ class ProviderHostInvocationFactory(
                     invocationTimeoutMs = invocationTimeoutMs,
                     mangaBallInventoryScope = mangaBallInventoryScope,
                     mangaAllCode17InventoryProjection = mangaAllCode17InventoryProjection,
+                    inventoryContinuation = inventoryContinuation,
+                    inventoryReuseSink = { logSink(policy.providerId, "MangaALL inventory continuation reused") },
                     diagnosticSink = { diagnostic ->
                         logSink(policy.providerId, diagnostic.toRuntimeLogMessage())
                         // Structured recorder receives the typed, sanitized counterpart only
