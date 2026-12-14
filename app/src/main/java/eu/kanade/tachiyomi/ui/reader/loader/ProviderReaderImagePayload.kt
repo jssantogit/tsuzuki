@@ -11,9 +11,9 @@ import java.util.zip.CRC32
 internal object ProviderReaderImagePayload {
 
     /**
-     * PNG and WebP have explicit container boundaries. Validate those as well
-     * as the signature without allocating a decoded bitmap. Other supported
-     * formats still rely on the presentation decoder after signature checking.
+     * Validate the common PNG, WebP, JPEG and GIF containers without allocating
+     * a decoded bitmap. Other recognized formats still rely on the presentation
+     * decoder after signature checking.
      */
     fun hasValidContainer(file: File): Boolean = RandomAccessFile(file, "r").use { input ->
         val header = ByteArray(minOf(64L, input.length()).toInt())
@@ -39,6 +39,9 @@ internal object ProviderReaderImagePayload {
         val buffer = ByteArray(8192)
         var seenHeader = false
         var seenData = false
+        var seenPalette = false
+        var endedData = false
+        var colorType = -1
         repeat(MAX_CONTAINER_CHUNKS) {
             if (input.length() - input.filePointer < 12) return false
             val size = input.readInt().toLong() and 0xffffffffL
@@ -46,6 +49,32 @@ internal object ProviderReaderImagePayload {
             if (size > input.length() - input.filePointer - 4) return false
             if (!seenHeader && (kind != PNG_IHDR || size != 13L)) return false
             if (seenHeader && kind == PNG_IHDR) return false
+            if (kind == PNG_IHDR) {
+                val start = input.filePointer
+                val width = input.readInt()
+                val height = input.readInt()
+                val bitDepth = input.readUnsignedByte()
+                colorType = input.readUnsignedByte()
+                val compression = input.readUnsignedByte()
+                val filter = input.readUnsignedByte()
+                val interlace = input.readUnsignedByte()
+                if (width <= 0 || height <= 0 || compression != 0 || filter != 0 || interlace !in 0..1 ||
+                    !validPngBitDepth(colorType, bitDepth)
+                ) {
+                    return false
+                }
+                input.seek(start)
+            }
+            if (kind == PNG_PLTE) {
+                if (seenPalette || seenData || colorType == 0 || colorType == 4 ||
+                    size !in 3L..768L || size % 3 != 0L
+                ) {
+                    return false
+                }
+                seenPalette = true
+            }
+            if (kind == PNG_IDAT && (endedData || (colorType == 3 && !seenPalette))) return false
+            if (seenData && kind != PNG_IDAT) endedData = true
             val crc = CRC32()
             for (shift in 24 downTo 0 step 8) {
                 crc.update((kind ushr shift) and 0xff)
@@ -68,6 +97,13 @@ internal object ProviderReaderImagePayload {
         return false
     }
 
+    private fun validPngBitDepth(colorType: Int, bitDepth: Int): Boolean = when (colorType) {
+        0 -> bitDepth in setOf(1, 2, 4, 8, 16)
+        2, 4, 6 -> bitDepth in setOf(8, 16)
+        3 -> bitDepth in setOf(1, 2, 4, 8)
+        else -> false
+    }
+
     private fun hasValidWebpChunks(input: RandomAccessFile): Boolean {
         input.seek(4)
         val size = readLittleEndianUInt(input)
@@ -82,10 +118,69 @@ internal object ProviderReaderImagePayload {
             val chunkSize = readLittleEndianUInt(input)
             val padded = chunkSize + (chunkSize and 1L)
             if (padded > end - input.filePointer) return false
+            val payloadStart = input.filePointer
             when (kind) {
-                WEBP_VP8, WEBP_VP8L, WEBP_ANMF -> if (chunkSize > 0) seenImage = true
+                WEBP_VP8, WEBP_VP8L -> {
+                    if (!hasValidWebpImageHeader(input, kind, chunkSize)) return false
+                    seenImage = true
+                }
+                WEBP_ANMF -> {
+                    if (!hasValidWebpFrame(input, chunkSize)) return false
+                    seenImage = true
+                }
+                WEBP_VP8X -> if (chunkSize != 10L) return false
             }
-            input.seek(input.filePointer + padded)
+            input.seek(payloadStart + padded)
+        }
+        return false
+    }
+
+    private fun hasValidWebpImageHeader(input: RandomAccessFile, kind: Int, size: Long): Boolean {
+        return when (kind) {
+            WEBP_VP8 -> {
+                if (size <= 10L) return false
+                val frameTag = input.readUnsignedByte()
+                input.readUnsignedByte()
+                input.readUnsignedByte()
+                // A still WebP VP8 image starts with a keyframe and its start code.
+                if (frameTag and 1 != 0 ||
+                    input.readUnsignedByte() != 0x9d ||
+                    input.readUnsignedByte() != 0x01 ||
+                    input.readUnsignedByte() != 0x2a
+                ) {
+                    return false
+                }
+                val width = readLittleEndianUnsignedShort(input) and 0x3fff
+                val height = readLittleEndianUnsignedShort(input) and 0x3fff
+                width > 0 && height > 0
+            }
+            WEBP_VP8L -> {
+                if (size <= 5L || input.readUnsignedByte() != 0x2f) return false
+                // VP8L's three version bits must be zero.
+                readLittleEndianUInt(input) ushr 29 == 0L
+            }
+            else -> false
+        }
+    }
+
+    private fun hasValidWebpFrame(input: RandomAccessFile, size: Long): Boolean {
+        if (size < 24L) return false
+        val end = input.filePointer + size
+        input.seek(input.filePointer + 16L)
+        var seenImage = false
+        repeat(MAX_CONTAINER_CHUNKS) {
+            if (input.filePointer == end) return seenImage
+            if (end - input.filePointer < 8L) return false
+            val kind = input.readInt()
+            val chunkSize = readLittleEndianUInt(input)
+            val padded = chunkSize + (chunkSize and 1L)
+            val start = input.filePointer
+            if (padded > end - start) return false
+            if (kind == WEBP_VP8 || kind == WEBP_VP8L) {
+                if (seenImage || !hasValidWebpImageHeader(input, kind, chunkSize)) return false
+                seenImage = true
+            }
+            input.seek(start + padded)
         }
         return false
     }
@@ -321,9 +416,11 @@ internal object ProviderReaderImagePayload {
     private const val GIF_LOCAL_COLOR_TABLE = 0x80
     private const val GIF_COLOR_TABLE_SIZE_MASK = 0x07
     private const val PNG_IHDR = 0x49484452
+    private const val PNG_PLTE = 0x504c5445
     private const val PNG_IDAT = 0x49444154
     private const val PNG_IEND = 0x49454e44
     private const val WEBP_VP8 = 0x56503820
     private const val WEBP_VP8L = 0x5650384c
+    private const val WEBP_VP8X = 0x56503858
     private const val WEBP_ANMF = 0x414e4d46
 }
