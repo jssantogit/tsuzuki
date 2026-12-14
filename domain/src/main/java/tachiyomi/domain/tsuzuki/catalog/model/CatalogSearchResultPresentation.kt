@@ -457,7 +457,7 @@ internal fun creatorComparisonKeys(value: String): Set<String> = buildSet {
     }
 }
 
-internal data class SearchCreatorAliasGroup(
+data class SearchCreatorAliasGroup(
     val role: CreatorCreditRole,
     val names: Set<String>,
 )
