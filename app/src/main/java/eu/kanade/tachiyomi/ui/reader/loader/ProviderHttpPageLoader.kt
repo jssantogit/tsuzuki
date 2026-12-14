@@ -249,11 +249,11 @@ internal class ProviderHttpPageLoader(
                     target = staging,
                 )
                 val validationContext = coroutineContext
-                if (!ProviderReaderImagePayload.hasValidContainer(staging) {
-                        validationContext.ensureActive()
-                        if (isRecycled) throw CancellationException("Provider Reader recycled during validation")
-                    }
-                ) {
+                val validContainer = ProviderReaderImagePayload.hasValidContainer(staging) {
+                    validationContext.ensureActive()
+                    if (isRecycled) throw CancellationException("Provider Reader recycled during validation")
+                }
+                if (!validContainer) {
                     throw ProviderHttpPageException(
                         "Provider Reader page has an invalid or unrecognized image container",
                         diagnosticFailure = DiagnosticProviderHttpFailure.INVALID_IMAGE,
