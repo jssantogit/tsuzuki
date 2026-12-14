@@ -116,6 +116,13 @@ The code17 package pin, publication gate and production source permissions remai
 - Reverse AniList ratings also consider retained origin evidence. Unanchored rating cache keys now include normalized attested origin separately from the raw country; the exact-provider-ID cache and existing identity-only detail/corroborated handoff key remain unchanged.
 - Five new regression tests and an extended AniList regression cover visual and exact grouping, native detail admission, retained metadata, mapping request budget and cache separation. No compilation, tests, live API or physical smoke executed. The more conservative grouping policy may increase the number of separately presented candidates; actual impact must be measured against the Smoke5 corpus.
 
+## Independent materialization and canonical rating evidence
+
+- Generic rating-only matching now uses the connected safe external-ID evidence contract, rejects contradictory known origins and conflicting creator roles, and still requires corroborated title/year or creator evidence without granting canonical identity.
+- AniList independent materialization pins integration configuration through native detail acquisition, rejects contradictory origin, publication date, creator role or edition evidence, and combines multiple independent responses through the strict publication-aware identity merge. Existing independently owned catalog content retains its persistence contract.
+- Canonical detail acquisition validates retained identity evidence, including the secondary quarantine flag. The legacy MangaUpdates reading-staff corroboration also checks origin. Supplemental rating discovery preserves known origin, does not build a cross-provider rating seed or consume a transferred rating during live resolution when retrieved origins conflict, and isolates ordinary thrown provider failures.
+- Six new regression tests and expanded detail rejection cases are staged. No compilation or tests executed. Existing identity-keyed persisted snapshot/transfer overlays do not retain publication origin, and the changes do not constitute a migration of historical canonical links or validation of the Android Reader.
+
 ## Deferred until physical validation
 
 - Evaluate measured lifecycle and cache costs using authorized local fixtures. Existing isolated profiles are retained.
