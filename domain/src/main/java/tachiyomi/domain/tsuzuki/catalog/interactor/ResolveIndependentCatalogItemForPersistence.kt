@@ -5,6 +5,10 @@ import kotlinx.coroutines.CancellationException
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
 import tachiyomi.domain.tsuzuki.catalog.model.allowsPersistentCatalogContent
+import tachiyomi.domain.tsuzuki.catalog.model.conflictsCatalogOrigin
+import tachiyomi.domain.tsuzuki.catalog.model.conflictsVerifiedPublicationDate
+import tachiyomi.domain.tsuzuki.catalog.model.contradictsCreatorRoles
+import tachiyomi.domain.tsuzuki.catalog.model.hasDistinctPrimaryEdition
 import tachiyomi.domain.tsuzuki.catalog.model.mergeCatalogItemsByVerifiedIdentity
 import tachiyomi.domain.tsuzuki.catalog.model.safeExternalIdsOrNull
 import tachiyomi.domain.tsuzuki.integration.IntegrationRegistry
@@ -32,6 +36,7 @@ class ResolveIndependentCatalogItemForPersistence(
         }
 
         registry.awaitReady()
+        val fingerprint = registry.configurationFingerprint()
         val candidates = candidateIdentities(item)
         if (candidates.isEmpty()) {
             throw IllegalStateException(
@@ -42,7 +47,9 @@ class ResolveIndependentCatalogItemForPersistence(
         val providers = registry.metadataProviders(IntegrationCapability.METADATA_BASIC)
             .filterNot { it.integrationId.value.equals(ANILIST_PROVIDER_ID, ignoreCase = true) }
             .groupBy { it.integrationId.value }
+        requireCurrentConfiguration(fingerprint)
         val resolved = candidates.mapNotNull { candidate ->
+            requireCurrentConfiguration(fingerprint)
             val provider = providers[candidate.provider]?.singleOrNull() ?: return@mapNotNull null
             val result = try {
                 provider.getDetails(candidate.externalId)
@@ -52,11 +59,13 @@ class ResolveIndependentCatalogItemForPersistence(
                 return@mapNotNull null
             }
             val error = result.exceptionOrNull()
-            if (error is CancellationException) throw error
+            if (error is CancellationException || error is Error) throw error
+            requireCurrentConfiguration(fingerprint)
             val details = result.getOrNull() ?: return@mapNotNull null
             details.takeIf { isVerifiedIndependentDetail(item, candidate, it) }
         }
 
+        requireCurrentConfiguration(fingerprint)
         if (resolved.isEmpty()) {
             throw IllegalStateException("No enabled independent metadata provider verified this catalog identity")
         }
@@ -65,7 +74,7 @@ class ResolveIndependentCatalogItemForPersistence(
 
         // Multiple independent details may be combined only when their own provider-published
         // identity evidence connects them. The AniList source claim is deliberately not a bridge.
-        val merged = mergeCatalogItemsByVerifiedIdentity(resolved)
+        val merged = mergeCatalogItemsByVerifiedIdentity(resolved, rejectPublicationConflicts = true)
         val single = merged.singleOrNull()
         if (
             single != null &&
@@ -75,6 +84,12 @@ class ResolveIndependentCatalogItemForPersistence(
             return single
         }
         throw IllegalStateException("Independent providers returned identities that could not be reconciled safely")
+    }
+
+    private fun requireCurrentConfiguration(fingerprint: String) {
+        if (registry.configurationFingerprint() != fingerprint) {
+            throw CancellationException("Catalog integration configuration changed")
+        }
     }
 
     private fun candidateIdentities(item: CatalogItem): List<ProviderWorkIdentity> {
@@ -137,6 +152,12 @@ class ResolveIndependentCatalogItemForPersistence(
             source.format != CatalogItemFormat.UNKNOWN &&
             details.format != CatalogItemFormat.UNKNOWN &&
             source.format != details.format
+        ) {
+            return false
+        }
+
+        if (conflictsCatalogOrigin(source, details) || conflictsVerifiedPublicationDate(source, details) ||
+            contradictsCreatorRoles(source, details) || hasDistinctPrimaryEdition(source, details)
         ) {
             return false
         }
