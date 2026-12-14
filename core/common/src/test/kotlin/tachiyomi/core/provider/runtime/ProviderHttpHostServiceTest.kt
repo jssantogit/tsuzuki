@@ -233,7 +233,7 @@ class ProviderHttpHostServiceTest {
                     allowLocalNetwork = true,
                 ),
                 cookieJar = ProviderHttpSessionStore().cookieJar(owner.providerId),
-                diagnosticSink = diagnostics::add,
+                diagnosticSink = { diagnostics += it },
             )
 
             val pending = async(Dispatchers.IO) { runCatching { http.getText(server.url("/slow").toString()) } }
