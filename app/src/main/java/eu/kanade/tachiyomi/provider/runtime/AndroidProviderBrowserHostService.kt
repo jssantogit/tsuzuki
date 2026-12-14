@@ -1,8 +1,8 @@
 package eu.kanade.tachiyomi.provider.runtime
 
 import android.annotation.SuppressLint
-import android.graphics.Bitmap
 import android.content.Context
+import android.graphics.Bitmap
 import android.net.http.SslError
 import android.os.Handler
 import android.os.Looper
@@ -15,7 +15,12 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import org.json.JSONTokener
@@ -42,6 +47,7 @@ class AndroidProviderBrowserHostService(
     private val mainHandler = Handler(Looper.getMainLooper())
     private val activeCancellations = ConcurrentHashMap<String, () -> Unit>()
     private val closed = AtomicBoolean(false)
+    private val operationLock = Mutex()
 
     init {
         require(providerProfileName.isNotBlank()) { "Provider browser profile must not be blank" }
@@ -64,9 +70,22 @@ class AndroidProviderBrowserHostService(
             throw ProviderHostServiceException("Provider browser broker is closed")
         }
         val initialUrl = policy.validate(url)
-        return withTimeoutOrNull(TimeUnit.SECONDS.toMillis(timeoutSeconds)) {
-            readTextWithinDeadline(initialUrl.toString(), cssSelector)
-        } ?: throw ProviderHostServiceException("Provider browser operation timed out")
+        return try {
+            withTimeoutOrNull(TimeUnit.SECONDS.toMillis(timeoutSeconds)) {
+                operationLock.withLock {
+                    browserSlots.withPermit {
+                        if (closed.get()) throw ProviderHostServiceException("Provider browser broker is closed")
+                        readTextWithinDeadline(initialUrl.toString(), cssSelector)
+                    }
+                }
+            } ?: throw ProviderHostServiceException("Provider browser operation timed out")
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: ProviderHostServiceException) {
+            throw error
+        } catch (error: Exception) {
+            throw ProviderHostServiceException("Provider browser operation failed", error)
+        }
     }
 
     private suspend fun readTextWithinDeadline(
@@ -141,6 +160,15 @@ class AndroidProviderBrowserHostService(
                               const text = node.textContent;
                               if (text === null) return {kind: 'missing'};
                               if (text.length > $maxTextChars) return {kind: 'oversized'};
+                              const type = (node.getAttribute('type') || '').toLowerCase().trim();
+                              if (node.tagName === 'SCRIPT' &&
+                                  (type === 'application/json' || type === 'application/ld+json')) {
+                                try {
+                                  JSON.parse(text);
+                                } catch (_) {
+                                  return {kind: 'missing'};
+                                }
+                              }
                               return {kind: 'text', text: text};
                             })()
                             """.trimIndent(),
@@ -170,7 +198,6 @@ class AndroidProviderBrowserHostService(
                     override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                         navigationGeneration++
                     }
-
 
                     override fun shouldOverrideUrlLoading(
                         view: WebView?,
@@ -277,12 +304,11 @@ class AndroidProviderBrowserHostService(
                     }
                 }
 
-                view.loadUrl(initialUrl)
+                if (!finished.get()) view.loadUrl(initialUrl)
             } catch (error: Throwable) {
                 complete(Result.failure(error))
             }
         }
-
     }
 
     override fun close() {
@@ -341,5 +367,8 @@ class AndroidProviderBrowserHostService(
     private companion object {
         const val MAX_SELECTOR_CHARS = 2 * 1024
         const val DOM_POLL_INTERVAL_MS = 150L
+
+        // Shared across brokers in this Host process; no WebView is shared across invocations.
+        val browserSlots = Semaphore(2)
     }
 }
