@@ -794,6 +794,7 @@ private fun IntegrationCapability.labelRes(): StringResource = when (this) {
 }
 
 private fun providerDescriptionRes(integrationId: String): StringResource? = when (integrationId) {
+    "anilist" -> MR.strings.tsuzuki_integration_provider_anilist
     "kitsu" -> MR.strings.tsuzuki_integration_provider_kitsu
     "mal" -> MR.strings.tsuzuki_integration_provider_mal
     "mangaupdates" -> MR.strings.tsuzuki_integration_provider_mangaupdates

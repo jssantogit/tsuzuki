@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tsuzuki_integration_provider_anilist">Public catalog, artwork, metadata and ratings. Read-only integration; no account connection is required.</string>
+</resources>

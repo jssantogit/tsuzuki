@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tsuzuki_integration_provider_anilist">Catálogo público, capas, metadados e avaliações. Integração apenas para consulta, sem necessidade de ligar uma conta.</string>
+</resources>
