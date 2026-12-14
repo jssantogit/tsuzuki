@@ -24,6 +24,12 @@ internal object ProviderReaderImagePayload {
                 hasValidPngChunks(input)
             header.size >= 16 && header.copyOfRange(0, 4).decodeToString() == "RIFF" ->
                 hasValidWebpChunks(input)
+            header.size >= 8 && header[0] == 0xff.toByte() && header[1] == 0xd8.toByte() ->
+                hasValidJpegSegments(input)
+            header.size >= 13 &&
+                (header.copyOfRange(0, 6).decodeToString() == "GIF87a" ||
+                    header.copyOfRange(0, 6).decodeToString() == "GIF89a")
+            -> hasValidGifBlocks(input)
             else -> true
         }
     }
@@ -84,6 +90,163 @@ internal object ProviderReaderImagePayload {
         return false
     }
 
+
+    private fun hasValidJpegSegments(input: RandomAccessFile): Boolean {
+        val length = input.length()
+        if (length < 4) return false
+        input.seek(0)
+        if (input.readUnsignedByte() != 0xff || input.readUnsignedByte() != 0xd8) return false
+        var hasFrame = false
+        var hasScan = false
+        var segmentCount = 0
+        while (input.filePointer < length && segmentCount++ < MAX_CONTAINER_CHUNKS) {
+            if (input.readUnsignedByte() != 0xff || input.filePointer >= length) return false
+            var marker = input.readUnsignedByte()
+            while (marker == 0xff) {
+                if (input.filePointer >= length) return false
+                marker = input.readUnsignedByte()
+            }
+            if (marker == 0x00) return false
+            when {
+                marker == JPEG_EOI -> return hasFrame && hasScan && input.filePointer == length
+                marker == JPEG_SOI -> return false
+                marker == JPEG_TEM || marker in JPEG_RST0..JPEG_RST7 -> continue
+                else -> {
+                    if (length - input.filePointer < 2) return false
+                    val segmentLength = input.readUnsignedShort()
+                    if (segmentLength < 2 || (segmentLength - 2).toLong() > length - input.filePointer) return false
+                    val payloadStart = input.filePointer
+                    val payloadLength = segmentLength - 2
+                    if (marker in JPEG_SOF_MARKERS) {
+                        if (payloadLength < 6) return false
+                        val precision = input.readUnsignedByte()
+                        val height = input.readUnsignedShort()
+                        val width = input.readUnsignedShort()
+                        val components = input.readUnsignedByte()
+                        if (
+                            precision !in 1..16 ||
+                            width == 0 ||
+                            height == 0 ||
+                            components == 0 ||
+                            payloadLength < 6 + components * 3
+                        ) {
+                            return false
+                        }
+                        hasFrame = true
+                    }
+                    if (marker == JPEG_SOS) {
+                        if (!hasFrame || payloadLength < 6) return false
+                        val components = input.readUnsignedByte()
+                        if (components == 0 || payloadLength < 4 + components * 2) return false
+                        input.seek(payloadStart + payloadLength)
+                        var sawEntropyData = false
+                        var foundNextMarker = false
+                        while (input.filePointer < length) {
+                            if (input.readUnsignedByte() != 0xff) {
+                                sawEntropyData = true
+                                continue
+                            }
+                            val markerStart = input.filePointer - 1
+                            if (input.filePointer >= length) return false
+                            var scanMarker = input.readUnsignedByte()
+                            while (scanMarker == 0xff) {
+                                if (input.filePointer >= length) return false
+                                scanMarker = input.readUnsignedByte()
+                            }
+                            if (scanMarker == 0x00 || scanMarker in JPEG_RST0..JPEG_RST7) {
+                                sawEntropyData = true
+                                continue
+                            }
+                            input.seek(markerStart)
+                            foundNextMarker = true
+                            break
+                        }
+                        if (!sawEntropyData || !foundNextMarker) return false
+                        hasScan = true
+                    } else {
+                        input.seek(payloadStart + payloadLength)
+                    }
+                }
+            }
+        }
+        return false
+    }
+
+    private fun hasValidGifBlocks(input: RandomAccessFile): Boolean {
+        if (input.length() < 14) return false
+        input.seek(6)
+        val screenWidth = readLittleEndianUnsignedShort(input)
+        val screenHeight = readLittleEndianUnsignedShort(input)
+        val screenFlags = input.readUnsignedByte()
+        input.readUnsignedByte()
+        input.readUnsignedByte()
+        if (screenWidth == 0 || screenHeight == 0) return false
+        if (screenFlags and GIF_GLOBAL_COLOR_TABLE != 0) {
+            val entries = 1 shl ((screenFlags and GIF_COLOR_TABLE_SIZE_MASK) + 1)
+            if (!skipBytes(input, entries * 3L)) return false
+        }
+
+        var hasImage = false
+        var blockCount = 0
+        while (input.filePointer < input.length() && blockCount++ < MAX_CONTAINER_CHUNKS) {
+            when (input.readUnsignedByte()) {
+                GIF_TRAILER -> return hasImage && input.filePointer == input.length()
+                GIF_EXTENSION -> {
+                    if (input.filePointer >= input.length()) return false
+                    val label = input.readUnsignedByte()
+                    if (label == GIF_PLAIN_TEXT_EXTENSION) {
+                        if (input.filePointer >= input.length()) return false
+                        val headerSize = input.readUnsignedByte()
+                        if (headerSize != GIF_PLAIN_TEXT_HEADER_SIZE || !skipBytes(input, headerSize.toLong())) {
+                            return false
+                        }
+                    }
+                    if (!skipGifSubBlocks(input, requireData = false)) return false
+                }
+                GIF_IMAGE_DESCRIPTOR -> {
+                    if (input.length() - input.filePointer < GIF_IMAGE_DESCRIPTOR_SIZE) return false
+                    input.readUnsignedShort()
+                    input.readUnsignedShort()
+                    val imageWidth = readLittleEndianUnsignedShort(input)
+                    val imageHeight = readLittleEndianUnsignedShort(input)
+                    val imageFlags = input.readUnsignedByte()
+                    if (imageWidth == 0 || imageHeight == 0) return false
+                    if (imageFlags and GIF_LOCAL_COLOR_TABLE != 0) {
+                        val entries = 1 shl ((imageFlags and GIF_COLOR_TABLE_SIZE_MASK) + 1)
+                        if (!skipBytes(input, entries * 3L)) return false
+                    }
+                    if (input.filePointer >= input.length()) return false
+                    val minimumCodeSize = input.readUnsignedByte()
+                    if (minimumCodeSize !in 1..8 || !skipGifSubBlocks(input, requireData = true)) return false
+                    hasImage = true
+                }
+                else -> return false
+            }
+        }
+        return false
+    }
+
+    private fun skipGifSubBlocks(input: RandomAccessFile, requireData: Boolean): Boolean {
+        var hasData = false
+        var blockCount = 0
+        while (input.filePointer < input.length() && blockCount++ < MAX_CONTAINER_CHUNKS) {
+            val size = input.readUnsignedByte()
+            if (size == 0) return !requireData || hasData
+            if (!skipBytes(input, size.toLong())) return false
+            hasData = true
+        }
+        return false
+    }
+
+    private fun skipBytes(input: RandomAccessFile, count: Long): Boolean {
+        if (count < 0 || count > input.length() - input.filePointer) return false
+        input.seek(input.filePointer + count)
+        return true
+    }
+
+    private fun readLittleEndianUnsignedShort(input: RandomAccessFile): Int =
+        input.readUnsignedByte() or (input.readUnsignedByte() shl 8)
+
     private fun readLittleEndianUInt(input: RandomAccessFile): Long =
         Integer.reverseBytes(input.readInt()).toLong() and 0xffffffffL
 
@@ -128,7 +291,25 @@ internal object ProviderReaderImagePayload {
         return (16 until (limit - 3) step 4).any { offset -> brands.any { ascii(offset, it) } }
     }
 
-    private const val MAX_CONTAINER_CHUNKS = 16_384
+    private const val MAX_CONTAINER_CHUNKS = 65_536
+    private const val JPEG_SOI = 0xd8
+    private const val JPEG_EOI = 0xd9
+    private const val JPEG_TEM = 0x01
+    private const val JPEG_SOS = 0xda
+    private const val JPEG_RST0 = 0xd0
+    private const val JPEG_RST7 = 0xd7
+    private val JPEG_SOF_MARKERS = setOf(
+        0xc0, 0xc1, 0xc2, 0xc3, 0xc5, 0xc6, 0xc7, 0xc9, 0xca, 0xcb, 0xcd, 0xce, 0xcf,
+    )
+    private const val GIF_EXTENSION = 0x21
+    private const val GIF_IMAGE_DESCRIPTOR = 0x2c
+    private const val GIF_TRAILER = 0x3b
+    private const val GIF_PLAIN_TEXT_EXTENSION = 0x01
+    private const val GIF_PLAIN_TEXT_HEADER_SIZE = 12
+    private const val GIF_IMAGE_DESCRIPTOR_SIZE = 9
+    private const val GIF_GLOBAL_COLOR_TABLE = 0x80
+    private const val GIF_LOCAL_COLOR_TABLE = 0x80
+    private const val GIF_COLOR_TABLE_SIZE_MASK = 0x07
     private const val PNG_IHDR = 0x49484452
     private const val PNG_IDAT = 0x49444154
     private const val PNG_IEND = 0x49454e44
