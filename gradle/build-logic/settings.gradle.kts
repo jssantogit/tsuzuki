@@ -25,7 +25,7 @@ pluginManagement {
                 includeGroupByRegex("com\\.googlecode\\..*")
                 includeGroup("org.slf4j")
                 includeGroupByRegex("org\\.sonatype\\.oss.*")
-                includeGroupByRegex("org\\.apache\\.commons.*")
+                includeGroupByRegex("org\\.apache(\\..*)?")
                 includeGroupByRegex("org\\.eclipse\\.platform.*")
                 includeGroupByRegex("dev\\.equo\\.ide.*")
             }
@@ -53,7 +53,7 @@ dependencyResolutionManagement {
                 includeGroupByRegex("com\\.googlecode\\..*")
                 includeGroup("org.slf4j")
                 includeGroupByRegex("org\\.sonatype\\.oss.*")
-                includeGroupByRegex("org\\.apache\\.commons.*")
+                includeGroupByRegex("org\\.apache(\\..*)?")
                 includeGroupByRegex("org\\.eclipse\\.platform.*")
                 includeGroupByRegex("dev\\.equo\\.ide.*")
             }
