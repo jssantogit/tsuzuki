@@ -524,42 +524,48 @@ internal fun conflictsSearchPublicationDate(left: CatalogItem, right: CatalogIte
 }
 
 /**
- * Kitsu and MAL can report adjacent calendar dates for an otherwise corroborated
- * publication. This is not a date rewrite or a generic proximity match.
- * Only a published MAL mapping with independent, matching extent and title
- * evidence may classify the adjacent date as non-blocking for Search.
+ * Kitsu and Hikka can publish a calendar date one day apart from MAL.
+ * This is not a date rewrite or a generic proximity match. The exception is
+ * source-specific and requires an explicit MAL crosswalk, exact title evidence,
+ * matching format, same publication year and no conflicting creator/extent data.
+ * Kitsu additionally requires a matching positive chapter count.
  */
 internal fun conflictsVerifiedPublicationDate(left: CatalogItem, right: CatalogItem): Boolean {
     if (!conflictsSearchPublicationDate(left, right)) return false
     if (left.provider == right.provider || left.hasIdentityConflict || right.hasIdentityConflict) return true
-    val kitsu = when {
+    val source = when {
+        left.provider == "hikka" -> left
+        right.provider == "hikka" -> right
         left.provider == "kitsu" -> left
         right.provider == "kitsu" -> right
         else -> return true
     }
-    val peer = if (kitsu === left) right else left
-    val malId = kitsu.externalIds["mal"]?.takeIf(String::isNotBlank) ?: return true
+    val peer = if (source === left) right else left
+    val malId = source.externalIds["mal"]?.takeIf(String::isNotBlank) ?: return true
     val peerMalId = if (peer.provider == "mal") peer.providerId else peer.externalIds["mal"]
-    if (malId != peerMalId || kitsu.format == CatalogItemFormat.UNKNOWN || kitsu.format != peer.format) return true
-    val kitsuIds = kitsu.externalIds + (kitsu.provider to kitsu.providerId)
+    if (malId != peerMalId || source.format == CatalogItemFormat.UNKNOWN || source.format != peer.format) return true
+    val sourceIds = source.externalIds + (source.provider to source.providerId)
     val peerIds = peer.externalIds + (peer.provider to peer.providerId)
-    if (kitsu.externalIds[kitsu.provider]?.let { it != kitsu.providerId } == true ||
+    if (source.externalIds[source.provider]?.let { it != source.providerId } == true ||
         peer.externalIds[peer.provider]?.let { it != peer.providerId } == true ||
-        kitsuIds.any { (provider, id) -> peerIds[provider]?.let { it != id } == true }
+        sourceIds.any { (provider, id) -> peerIds[provider]?.let { it != id } == true }
     ) {
         return true
     }
-    if (!sharesCorroboratableSearchName(kitsu, peer)) return true
-    if (contradictsCreatorRoles(kitsu, peer)) return true
-    val sameChapters = kitsu.chapterCount?.let { it > 0 && it == peer.chapterCount } == true
-    val conflictingVolumes = kitsu.volumeCount?.let { count ->
+    if (!sharesCorroboratableSearchName(source, peer)) return true
+    if (contradictsCreatorRoles(source, peer)) return true
+    val conflictingChapters = source.chapterCount?.let { count ->
+        count > 0 && peer.chapterCount?.let { it > 0 && it != count } == true
+    } == true
+    val conflictingVolumes = source.volumeCount?.let { count ->
         count > 0 && peer.volumeCount?.let { it > 0 && it != count } == true
     } == true
-    if (!sameChapters || conflictingVolumes) return true
-    val kitsuDate = runCatching { LocalDate.parse(kitsu.startDate.orEmpty()) }.getOrNull() ?: return true
+    val sameChapters = source.chapterCount?.let { it > 0 && it == peer.chapterCount } == true
+    if (conflictingChapters || conflictingVolumes || (source.provider == "kitsu" && !sameChapters)) return true
+    val sourceDate = runCatching { LocalDate.parse(source.startDate.orEmpty()) }.getOrNull() ?: return true
     val peerDate = runCatching { LocalDate.parse(peer.startDate.orEmpty()) }.getOrNull() ?: return true
     // Do not treat a different publication year as a confirmed adjacent-date variant.
-    return kitsuDate.year != peerDate.year || kotlin.math.abs(ChronoUnit.DAYS.between(kitsuDate, peerDate)) != 1L
+    return sourceDate.year != peerDate.year || kotlin.math.abs(ChronoUnit.DAYS.between(sourceDate, peerDate)) != 1L
 }
 
 /**

@@ -165,6 +165,50 @@ class CatalogSearchIdentityReplayTest {
     }
 
     @Test
+    fun `Hikka one day publication variants require its exact MAL crosswalk and compatible work evidence`() {
+        val mal = CatalogItem(
+            "mal",
+            "11514",
+            "Otoyomegatari",
+            titles = mapOf("en" to "A Bride's Story"),
+            format = CatalogItemFormat.MANGA,
+            startDate = "2008-10-14",
+        )
+        val hikka = mal.copy(
+            provider = "hikka",
+            providerId = "otoyomegatari-fixture",
+            title = "Otoyomegatari",
+            startDate = "2008-10-13",
+            externalIds = mapOf("mal" to "11514"),
+        )
+        conflictsSearchPublicationDate(mal, hikka) shouldBe true
+        conflictsVerifiedPublicationDate(mal, hikka) shouldBe false
+        mergeSearchCatalogItemsByVerifiedIdentity(listOf(mal, hikka)).single().let { merged ->
+            merged.hasIdentityConflict shouldBe false
+            merged.startDate shouldBe mal.startDate
+            merged.externalIds["hikka"] shouldBe hikka.providerId
+        }
+        listOf(
+            hikka.copy(externalIds = emptyMap()),
+            hikka.copy(externalIds = mapOf("mal" to "wrong")),
+            hikka.copy(startDate = "2008-10-12"),
+            hikka.copy(startDate = "2009-10-13"),
+            hikka.copy(format = CatalogItemFormat.NOVEL),
+            hikka.copy(chapterCount = 10),
+            hikka.copy(authors = listOf("Unrelated creator")),
+            hikka.copy(title = "Unrelated title", titles = emptyMap()),
+        ).forEach { candidate ->
+            conflictsVerifiedPublicationDate(mal, candidate) shouldBe true
+        }
+
+        val kitsu = hikka.copy(provider = "kitsu", providerId = "fixture-kitsu")
+        conflictsVerifiedPublicationDate(mal, kitsu) shouldBe true
+        val kitsuWithMatchingExtent = kitsu.copy(chapterCount = 120)
+        val malWithMatchingExtent = mal.copy(chapterCount = 120)
+        conflictsVerifiedPublicationDate(malWithMatchingExtent, kitsuWithMatchingExtent) shouldBe false
+    }
+
+    @Test
     fun `native details corroborate the principal edition without absorbing a same title extras record`() {
         val main = CatalogItem(
             "mal",
