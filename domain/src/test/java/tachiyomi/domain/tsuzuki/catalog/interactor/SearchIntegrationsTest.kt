@@ -1297,6 +1297,7 @@ class SearchIntegrationsTest {
             aliases: List<String>,
             workId: String = item.providerId,
             role: CreatorCreditRole = CreatorCreditRole.AUTHOR,
+            onAliasCall: () -> Unit = {},
         ): CreatorAliasProvider {
             val creditedName = when (role) {
                 CreatorCreditRole.AUTHOR -> item.authors.single()
@@ -1305,8 +1306,9 @@ class SearchIntegrationsTest {
             return object : CreatorAliasProvider {
                 override val integrationId = IntegrationId(item.provider)
                 override suspend fun getDetails(externalId: String): Result<CatalogItem> = Result.success(item)
-                override suspend fun creatorAliases(externalId: String): Result<List<CatalogCreatorAliasEvidence>> =
-                    Result.success(
+                override suspend fun creatorAliases(externalId: String): Result<List<CatalogCreatorAliasEvidence>> {
+                    onAliasCall()
+                    return Result.success(
                         listOf(
                             CatalogCreatorAliasEvidence(
                                 workExternalId = workId,
@@ -1318,6 +1320,7 @@ class SearchIntegrationsTest {
                             ),
                         ),
                     )
+                }
             }
         }
         val mu = provider(updates, listOf("ODA Eiichirou"))
@@ -1340,14 +1343,28 @@ class SearchIntegrationsTest {
         val rejected = SearchIntegrations(registry(metadataProviders = listOf(mu, wrong)))
         rejected.projectSearchResults(rows, rejected.fetchSearchDuplicateEvidence(rows)) shouldBe rows
 
+        var aliasCalls = 0
+        val roleMu = provider(updates, listOf("ODA Eiichirou"), onAliasCall = { aliasCalls++ })
         val artistItem = bangumi.copy(authors = emptyList(), artists = listOf("尾田栄一郎"))
-        val artistProvider = provider(artistItem, listOf("Oda Eiichirou"), role = CreatorCreditRole.ARTIST)
-        val roleAware = SearchIntegrations(registry(metadataProviders = listOf(mu, artistProvider)))
+        val artistProvider = provider(
+            artistItem,
+            listOf("Oda Eiichirou"),
+            role = CreatorCreditRole.ARTIST,
+            onAliasCall = { aliasCalls++ },
+        )
+        val roleAware = SearchIntegrations(registry(metadataProviders = listOf(roleMu, artistProvider)))
         val roleRows = listOf(kitsu, updates, artistItem)
         val roleEvidence = roleAware.fetchSearchDuplicateEvidence(roleRows)
         roleEvidence.creatorAliases[artistItem.provider to artistItem.providerId]?.map { it.role } shouldBe
             listOf(CreatorCreditRole.ARTIST)
         roleAware.projectSearchResults(roleRows, roleEvidence) shouldBe listOf(kitsu, artistItem)
+        aliasCalls shouldBe 2
+        roleAware.fetchVerifiedCreatorAliases(
+            roleRows,
+            roleEvidence.details,
+            existing = roleEvidence.creatorAliases,
+        )
+        aliasCalls shouldBe 2
     }
 
     @Test
