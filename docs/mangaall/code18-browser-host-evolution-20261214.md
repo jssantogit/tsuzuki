@@ -36,6 +36,13 @@ The code17 package pin, publication gate and production source permissions remai
 - For the pinned code17 only, an unresolved but independently verified source portfolio can enter the existing 15 s independent read budget after discovery. Reuse exact discovery previews and the existing source association, cursor and native grant checks; do not repeat lookup or create a preferred binding. All evidence remains additive and provisional; a newly available preferred binding, changed registration or revoked identity invalidates the pending result. Older provider versions retain their existing scheduling.
 - Added a virtual-time regression for a slow lookup and multiple independent provisional sources. This may lengthen an unresolved facet compared with the former 20 s combined deadline; physical completeness and latency are still unmeasured. No new source permissions, release, publication or CI execution.
 
+## Additional correctness pass
+
+- MangaBall inventory HTTP diagnostics now retain declared response Content-Length and decoded upstream character counts observed before projection. On size rejection the character count is a lower bound at the bounded reader's crossing point; when the body is fully consumed it is exact. These counters are emitted only for the exact MangaAll/MangaBall inventory route, are bounded and sanitized, and never include URL, headers or response content.
+- Repaired the AniList provider's duplicated/truncated GraphQL query block. The reverse MAL-ID rating query now has one valid declaration and requests the fields needed for native format/origin validation. Added regression coverage for exact MAL ID, query shape, mismatched format and conflicting identities. AniList remains unvalidated against the live API in this branch.
+- Reader release grouping now includes the exact external work ID. Two distinct MangaAll work HIDs from the same source and language are separate work candidates, not interchangeable chapter releases. The picker labels repeated source/facet candidates separately and localizes the candidate label in Brazilian Portuguese. A regression covers same-provider, same-language, different-work IDs.
+- Tests added/updated for these changes remain unexecuted; no CI, APK, publication or physical validation has been started.
+
 ## Deferred until physical validation
 
 - Evaluate measured lifecycle and cache costs using authorized local fixtures. Existing isolated profiles are retained.
