@@ -11,7 +11,9 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import org.junit.jupiter.api.Test
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogIdentityEvidence
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogScore
 import tachiyomi.domain.tsuzuki.integration.IntegrationId
 import tachiyomi.domain.tsuzuki.integration.RatingsProvider
 import tachiyomi.domain.tsuzuki.integration.model.CatalogRatingMatch
@@ -225,6 +227,45 @@ class RatingEnrichmentCacheTest {
         cache.ratingFor(first, provider, "cfg").getOrThrow()
         cache.ratingFor(first.copy(authors = listOf("Other author")), provider, "cfg").getOrThrow()
         provider.ratingCalls shouldBe 2
+    }
+
+    @Test
+    fun `unanchored rating cache isolates different country evidence`() = runTest {
+        val provider = CountingRatingsProvider()
+        val cache = cache()
+        val first = item(emptyMap()).copy(country = "KR")
+        cache.ratingFor(first, provider, "cfg").getOrThrow()
+        cache.ratingFor(first.copy(country = "JP"), provider, "cfg").getOrThrow()
+        provider.ratingCalls shouldBe 2
+    }
+
+    @Test
+    fun `conflicting identity evidence cannot consume or seed a rating cache`() = runTest {
+        val provider = CountingRatingsProvider()
+        val cache = cache()
+        val identified = item(mapOf("mal" to "m1"))
+        val anchors = identified.externalIds + (identified.provider to identified.providerId)
+        cache.ratingFor(identified, provider, "cfg").getOrThrow()?.rating?.value shouldBe 8.4
+        cache.rememberDetailRatings(anchors, listOf(CatalogScore("mal", 8.4, 10.0)), "cfg")
+        val unsafe = listOf(
+            identified.copy(identityConflict = true),
+            identified.copy(hasIdentityConflict = true),
+            identified.copy(identityEvidence = listOf(CatalogIdentityEvidence("kitsu", "k1", "mal", "m2"))),
+        )
+        for (row in unsafe) {
+            cache.resolveExternalIds(row, provider, "cfg").getOrThrow() shouldBe emptyMap()
+            cache.ratingFor(row, provider, "cfg").getOrThrow() shouldBe null
+            cache.detailRatingsFor(row, "cfg") shouldBe null
+            cache.rememberCorroborated(
+                row,
+                listOf(CatalogRatingMatch("a1", ExternalRating("anilist", "AniList", 84.0, 100.0), false)),
+                "cfg",
+            )
+        }
+        cache.corroboratedFor(anchors, "anilist", "cfg") shouldBe null
+        provider.ratingCalls shouldBe 1
+        provider.resolveCalls shouldBe 0
+        cache.detailRatingsFor(identified, "cfg") shouldBe listOf(CatalogScore("mal", 8.4, 10.0))
     }
 
     @Test
