@@ -413,6 +413,74 @@ class RefreshProviderReadingChaptersTest {
     }
 
     @Test
+    fun `native continuation cannot switch generation facet work offset or cursor format`() = runBlocking {
+        val mangaAll = ProviderId("app.tsuzuki.mangaall")
+        val nativeBinding = binding.copy(ref = ProviderBindingRef(mangaAll, "en", "mangadot:317"))
+        val next = ProviderCursor("m1:317:en:0123456789abcdef:1")
+        val invalidCursors = listOf(
+            "m1:317:en:fedcba9876543210:2",
+            "m1:317:pt-br:0123456789abcdef:2",
+            "m1:318:en:0123456789abcdef:2",
+            "m1:317:en:0123456789abcdef:3",
+            "opaque",
+        )
+        for (invalid in invalidCursors) {
+            val accepted = mutableListOf<String?>()
+            val refresher = RefreshProviderReadingChapters(
+                gateway = gateway(expectedProviderId = mangaAll, nativeGrant = true) { request ->
+                    val first = request.cursor == null
+                    ProviderCallResult.Success(
+                        ProviderPage(
+                            listOf(
+                                ProviderChapterObservation(
+                                    "mangadot:uploads:${if (first) 1 else 2}",
+                                    "Chapter",
+                                    language = "en",
+                                ),
+                            ),
+                            if (first) next else ProviderCursor(invalid),
+                        ),
+                    )
+                },
+                evidenceAdapter = ProviderChapterEvidenceAdapter(),
+                publishSnapshot = { _, _, _, _ -> error("Invalid continuation cannot publish") },
+                onPageAccepted = { accepted += it?.value },
+            )
+            refresher.execute(nativeBinding, nativeSnapshotVersionCode = 17L) shouldBe
+                ProviderCallResult.Failure(ProviderError(ProviderErrorCode.MALFORMED_RESULT, false))
+            accepted shouldBe listOf(next.value)
+        }
+    }
+
+    @Test
+    fun `native resumed cursor must match work facet and prior prefix length before requesting chapters`() = runBlocking {
+        val mangaAll = ProviderId("app.tsuzuki.mangaall")
+        val nativeBinding = binding.copy(ref = ProviderBindingRef(mangaAll, "en", "mangadot:317"))
+        val invalidCursors = listOf(
+            "m1:317:en:0123456789abcdef:2",
+            "m1:318:en:0123456789abcdef:1",
+            "m1:317:es:0123456789abcdef:1",
+            "opaque",
+        )
+        for (invalid in invalidCursors) {
+            val refresher = RefreshProviderReadingChapters(
+                gateway = gateway(expectedProviderId = mangaAll, nativeGrant = true) {
+                    error("Mismatched cursor must fail before transport")
+                },
+                evidenceAdapter = ProviderChapterEvidenceAdapter(),
+                publishSnapshot = null,
+            )
+            refresher.execute(
+                nativeBinding,
+                startingCursor = ProviderCursor(invalid),
+                nativeSnapshotVersionCode = 17L,
+                completedPagesBeforeResume = 1,
+                priorNativeChapterKeys = setOf("mangadot:uploads:1"),
+            ) shouldBe ProviderCallResult.Failure(ProviderError(ProviderErrorCode.MALFORMED_RESULT, false))
+        }
+    }
+
+    @Test
     fun `native terminal empty page is valid and ordinary providers retain empty continuation behavior`() = runBlocking {
         val mangaAll = ProviderId("app.tsuzuki.mangaall")
         val nativeBinding = binding.copy(ref = ProviderBindingRef(mangaAll, "en", "mangadot:317"))
