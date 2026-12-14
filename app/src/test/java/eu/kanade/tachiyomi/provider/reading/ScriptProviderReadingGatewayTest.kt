@@ -162,6 +162,81 @@ class ScriptProviderReadingGatewayTest {
     }
 
     @Test
+    fun `code18 chapter and page requests reach runtime without widening locale permissions`() = runBlocking {
+        val id = ProviderId("app.tsuzuki.mangaall")
+        val version = ProviderManifestVersion("0.7.5", 18)
+        val languages = setOf("en", "pt-br", "pt", "es")
+        val code18Manifest = manifest.copy(
+            id = id.value,
+            name = "MangaALL",
+            version = version,
+            minHostApi = 2,
+            contentLanguages = languages,
+            permissions = ProviderManifestPermissions(
+                network = ProviderManifestNetworkPermission(origins = setOf("https://mangadot.net")),
+                mangaAllChapterSnapshot = ProviderManifestMangaAllChapterSnapshotPermission(enabled = true),
+            ),
+        )
+        val code18Package = activePackage.copy(
+            versionCode = 18,
+            parsed = activePackage.parsed.copy(manifest = code18Manifest),
+        )
+        val descriptor = ProviderDescriptor(
+            id = id,
+            name = "MangaALL",
+            version = ProviderVersion("0.7.5", 18),
+            origin = ProviderOrigin.Repository("repo.example"),
+            runtime = ProviderRuntimeKind.SCRIPT,
+            capabilities = setOf(
+                ProviderCapabilities.ReadingLookupV1,
+                ProviderCapabilities.ReadingChaptersV1,
+                ProviderCapabilities.ReadingPagesV1,
+            ),
+            permissions = ProviderPermissionSet(),
+            settings = emptyList(),
+            contentLanguages = languages,
+        )
+        val invoked = mutableListOf<String>()
+        val gateway = gateway(
+            providerIdOverride = id,
+            packageOverride = code18Package,
+            descriptorOverride = descriptor,
+        ) { request, _, _, _ ->
+            request.artifactVersionCode shouldBe 18L
+            invoked += request.capabilityId
+            when (request.capabilityId) {
+                "reading.chapters" -> ProviderRuntimeInvocationResponse.success(
+                    """{"items":[{"providerChapterId":"mangadot:uploads:7","rawLabel":"7","language":"pt-br"}]}""",
+                )
+                "reading.pages" -> ProviderRuntimeInvocationResponse.success(
+                    """{"type":"page_list","pages":[{"url":"https://mangadot.net/001.jpg"}]}""",
+                )
+                else -> error("Unexpected capability")
+            }
+        }
+        val binding = ProviderBindingRef(id, "pt-br", "mangadot:131")
+        val result = gateway.chapters(id, ProviderReadingChaptersRequest(binding)) as ProviderCallResult.Success
+        result.value.items.single().providerChapterId shouldBe "mangadot:uploads:7"
+        result.value.items.single().language shouldBe "pt-br"
+        val pageRequest = ProviderReadingPagesRequest(binding, "mangadot:uploads:7")
+        val pages = gateway.pages(id, pageRequest) as ProviderCallResult.Success
+        (pages.value as ProviderReadingDelivery.PageList).pages.single().url shouldBe "https://mangadot.net/001.jpg"
+        invoked shouldBe listOf("reading.chapters", "reading.pages")
+
+        for (denied in listOf(
+            binding.copy(facetId = "es-la"),
+            binding.copy(externalWorkId = "kagane:series"),
+            binding.copy(externalWorkId = "onisaga:fixture"),
+        )) {
+            (gateway.chapters(id, ProviderReadingChaptersRequest(denied)) as ProviderCallResult.Failure)
+                .error.code shouldBe ProviderErrorCode.UNAVAILABLE
+            (gateway.pages(id, pageRequest.copy(binding = denied)) as ProviderCallResult.Failure)
+                .error.code shouldBe ProviderErrorCode.UNAVAILABLE
+        }
+        invoked shouldBe listOf("reading.chapters", "reading.pages")
+    }
+
+    @Test
     fun `lookup invokes exact capability with manifest-derived authority and decodes bounded result`() = runBlocking {
         var captured: ProviderRuntimeInvocationRequest? = null
         var capturedPolicy: ProviderHostInvocationPolicy? = null
