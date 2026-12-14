@@ -279,12 +279,9 @@ class MangaAllSmokeProbe(
                                 )
                                 val native = selectCorroboratedSmokeCandidate(eligible, projection)
                                 if (native != null) {
-                                    // Preserve independently verified native credits and dates needed by
-                                    // downstream work association; do not import visual peers' IDs or facts.
-                                    selected = searchIntegrations.enrichSearchRatingMetadata(
-                                        listOf(native),
-                                        nativeDetails,
-                                    ).single()
+                                    // Retain verified native aliases and extent for materialization.
+                                    // Never import the visual peers' IDs or metadata.
+                                    selected = searchIntegrations.enrichSearchNativeBibliography(native, nativeDetails)
                                     corroborated = true
                                 }
                             }
