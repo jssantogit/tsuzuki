@@ -495,6 +495,72 @@ class ResolveCanonicalMetadataTest {
     }
 
     @Test
+    fun `detail rating discovery preserves known origin and isolates ordinary provider exceptions`() = runTest {
+        val repository = FakeCanonicalTitleRepository(identities = listOf(identity("kitsu", "k1")))
+        val kitsu = FakeMetadataProvider("kitsu", CatalogItem("kitsu", "k1", "Work", country = "Japan"))
+        val broken = object : RatingsProvider {
+            override val integrationId = IntegrationId("mal")
+
+            override suspend fun ratings(externalId: String): Result<List<ExternalRating>> =
+                error("Unavailable rating provider")
+
+            override suspend fun ratingFor(item: CatalogItem): Result<CatalogRatingMatch?> =
+                error("Unavailable rating provider")
+        }
+        var receivedOrigin: String? = null
+        val healthy = object : RatingsProvider {
+            override val integrationId = IntegrationId("anilist")
+
+            override suspend fun ratings(externalId: String): Result<List<ExternalRating>> =
+                Result.success(emptyList())
+
+            override suspend fun ratingFor(item: CatalogItem): Result<CatalogRatingMatch?> {
+                receivedOrigin = item.country
+                return FakeSupplementalRatingsProvider("anilist", 8.0).ratingFor(item)
+            }
+        }
+        val resolver = ResolveCanonicalMetadata(
+            repository,
+            FakeRegistry(listOf(kitsu), ratingProviders = listOf(broken, healthy)),
+            mockk(relaxed = true),
+            NoOpStructuredDiagnosticRecorder,
+        )
+
+        resolver.execute(TITLE_ID).getOrThrow().ratings.map { it.providerId.value } shouldBe listOf("anilist")
+        receivedOrigin shouldBe "JP"
+    }
+
+    @Test
+    fun `conflicting detail origins cannot seed a new rating-only lookup`() = runTest {
+        val repository = FakeCanonicalTitleRepository(
+            identities = listOf(identity("kitsu", "k1"), identity("mal", "m1")),
+        )
+        val kitsu = FakeMetadataProvider("kitsu", CatalogItem("kitsu", "k1", "Work", country = "JP"))
+        val mal = FakeMetadataProvider("mal", CatalogItem("mal", "m1", "Work", country = "KR"))
+        var calls = 0
+        val supplemental = object : RatingsProvider {
+            override val integrationId = IntegrationId("anilist")
+
+            override suspend fun ratings(externalId: String): Result<List<ExternalRating>> =
+                Result.success(emptyList())
+
+            override suspend fun ratingFor(item: CatalogItem): Result<CatalogRatingMatch?> {
+                calls++
+                return FakeSupplementalRatingsProvider("anilist", 8.0).ratingFor(item)
+            }
+        }
+        val resolver = ResolveCanonicalMetadata(
+            repository,
+            FakeRegistry(listOf(kitsu, mal), ratingProviders = listOf(supplemental)),
+            mockk(relaxed = true),
+            NoOpStructuredDiagnosticRecorder,
+        )
+
+        resolver.execute(TITLE_ID).getOrThrow().ratings shouldBe emptyList()
+        calls shouldBe 0
+    }
+
+    @Test
     fun `disabling Tsuzuki ratings preserves native provider ratings only`() = runTest {
         val repository = FakeCanonicalTitleRepository(
             identities = listOf(
