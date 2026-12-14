@@ -313,6 +313,54 @@ class CollectProviderReadingEvidenceTest {
     }
 
     @Test
+    fun `provider registration revocation prevents queued facets from starting and publishing`() = runTest {
+        val initial = registry(facets = setOf("en", "es", "pt", "pt-br")).providers()
+        var enabled = true
+        val mutableRegistry = DefaultProviderRegistry(registrations = {
+            if (enabled) initial else emptyList()
+        })
+        val bothStarted = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        var starts = 0
+        val collector = CollectProviderReadingEvidence(
+            canonicalTitleRepository = titleRepository(canonicalTitle),
+            providerRegistry = mutableRegistry,
+            gateway = gateway(
+                lookupHandler = {
+                    starts++
+                    if (starts == 2) bothStarted.complete(Unit)
+                    release.await()
+                    ProviderCallResult.Failure(ProviderError(ProviderErrorCode.UNAVAILABLE, false))
+                },
+                chaptersHandler = { error("Revoked provider must not read chapters") },
+            ),
+            bindingRepository = MemoryBindingRepository(),
+            evidenceAdapter = ProviderChapterEvidenceAdapter(),
+            clock = { 42L },
+        )
+        val publications = mutableListOf<ProviderReadingEvidenceCollection>()
+        var result: ProviderReadingEvidenceCollection? = null
+        val job = launch {
+            result = collector.executeProgressively(canonicalTitle.id) {
+                publications += it
+                it
+            }
+        }
+
+        bothStarted.await()
+        enabled = false
+        release.complete(Unit)
+        job.join()
+
+        starts shouldBe 2
+        publications.size shouldBe 4
+        publications.all {
+            !it.complete && it.snapshots.isEmpty() && it.partialEvidence.isEmpty() && it.cursorProgress.isEmpty()
+        } shouldBe true
+        result?.complete shouldBe false
+    }
+
+    @Test
     fun `cancelled queued facets are distinguished from started provider requests`() = runTest {
         val recorder = CapturingProviderDiagnostics(captureActive = true)
         val bothStarted = CompletableDeferred<Unit>()
