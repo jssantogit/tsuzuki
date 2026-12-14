@@ -246,6 +246,22 @@ class CatalogSearchResultPresentationTest {
     }
 
     @Test
+    fun `exact identities fill blank credits while preserving verified native names`() {
+        val first = CatalogItem("mal", "m1", "Example Work", authors = listOf(" "), artists = listOf(""))
+        val peer = first.copy(
+            provider = "kitsu", providerId = "k1", authors = listOf("Author"), artists = listOf("Artist"),
+            externalIds = mapOf("mal" to "m1"),
+        )
+        val merged = mergeSearchCatalogItemsByVerifiedIdentity(listOf(first, peer)).single()
+        merged.authors shouldBe listOf("Author")
+        merged.artists shouldBe listOf("Artist")
+        val withNative = first.copy(authors = listOf("Author", " "), artists = listOf("Artist"))
+        val preserved = mergeSearchCatalogItemsByVerifiedIdentity(listOf(withNative, peer)).single()
+        preserved.authors shouldBe listOf("Author")
+        preserved.artists shouldBe listOf("Artist")
+    }
+
+    @Test
     fun `verified search rejects a dated spinoff crosswalk without losing the clean pair`() {
         val original = CatalogItem(
             provider = "kitsu",
