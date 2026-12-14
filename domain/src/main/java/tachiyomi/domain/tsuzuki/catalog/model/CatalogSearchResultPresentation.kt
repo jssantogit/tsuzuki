@@ -1214,7 +1214,8 @@ internal fun mergeSearchCatalogItemsByVerifiedIdentity(items: List<CatalogItem>)
     fun conflictsClaim(item: CatalogItem, target: CatalogItem): Boolean {
         val formatConflict = item.format != CatalogItemFormat.UNKNOWN &&
             target.format != CatalogItemFormat.UNKNOWN && item.format != target.format
-        return formatConflict || conflictsCatalogOrigin(item, target) || conflictsVerifiedPublicationDate(item, target) ||
+        return formatConflict || conflictsCatalogOrigin(item, target) ||
+            conflictsVerifiedPublicationDate(item, target) ||
             hasDistinctPrimaryEdition(item, target) || contradictsCreatorRoles(item, target)
     }
     val rejectedClaims = items.map { item ->
