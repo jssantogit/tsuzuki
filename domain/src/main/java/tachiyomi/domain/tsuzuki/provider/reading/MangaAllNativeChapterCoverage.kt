@@ -48,24 +48,9 @@ object MangaAllNativeChapterCoverage {
         page: ProviderPage<ProviderChapterObservation>,
     ): ProviderWorkCandidate? {
         if (!acceptsCandidate(version, binding, candidate)) return null
-        if (page.items.isEmpty() || page.items.size > MAX_PAGE_ROWS) return null
+        if (page.items.isEmpty() || !acceptsInventoryPage(binding, page)) return null
 
-        val seen = mutableSetOf<String>()
-        val numbers = mutableListOf<Int>()
-        for (row in page.items) {
-            if (!CHAPTER_KEY.matches(row.providerChapterId) ||
-                !seen.add(row.providerChapterId) ||
-                !row.language.equals(binding.facetId, ignoreCase = true)
-            ) {
-                return null
-            }
-            val value = row.rawNumber ?: continue
-            if (value !in 0.0..1_000_000.0) return null
-            val scaled = value * 1000
-            val milli = scaled.roundToInt()
-            if (abs(scaled - milli) > 0.000001) return null
-            numbers += milli
-        }
+        val numbers = page.items.mapNotNull { row -> row.rawNumber?.let { (it * 1000).roundToInt() } }
         // Numberless rows remain source observations, never fabricated chapters.
         return candidate.copy(
             coverageOutcome = ProviderCoverageOutcome.OBSERVED,
@@ -74,6 +59,29 @@ object MangaAllNativeChapterCoverage {
             coverageMaxMilli = numbers.maxOrNull(),
             coverageHasMore = page.nextCursor != null || page.items.size > MAX_PREVIEW_ROWS,
         )
+    }
+
+    /** Validate an authorized native inventory page before it can advance a cursor.
+     * A terminal empty page is valid, but a nonterminal empty page cannot attest progress.
+     */
+    internal fun acceptsInventoryPage(
+        binding: ProviderBindingRef,
+        page: ProviderPage<ProviderChapterObservation>,
+    ): Boolean {
+        if (page.items.size > MAX_PAGE_ROWS || (page.items.isEmpty() && page.nextCursor != null)) return false
+        val seen = mutableSetOf<String>()
+        return page.items.all { row ->
+            if (!CHAPTER_KEY.matches(row.providerChapterId) ||
+                !seen.add(row.providerChapterId) ||
+                !row.language.equals(binding.facetId, ignoreCase = true)
+            ) {
+                return@all false
+            }
+            val value = row.rawNumber ?: return@all true
+            if (value !in 0.0..1_000_000.0) return@all false
+            val scaled = value * 1000
+            abs(scaled - scaled.roundToInt()) <= 0.000001
+        }
     }
 
     private const val MAX_PAGE_ROWS = 256
