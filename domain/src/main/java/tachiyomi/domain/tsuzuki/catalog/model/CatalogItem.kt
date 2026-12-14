@@ -142,7 +142,14 @@ fun CatalogItem.safeTagEvidence(): List<CatalogTagEvidence> =
  * Never guess a transliteration from Japanese/Chinese/Korean script or a translated title.
  */
 fun CatalogItem.preferredDisplayTitle(): String {
-    val normalized = titles.entries
+    val displayTitles = if (safeExternalIdsOrNull() != null) {
+        titles
+    } else {
+        titleEvidence.filter {
+            it.provider == provider && it.providerWorkId == providerId && it.sourceKey != "primary"
+        }.associate { it.sourceKey to it.value }
+    }
+    val normalized = displayTitles.entries
         .filter { it.value.isNotBlank() }
         .associate { it.key.trim().lowercase().replace('-', '_') to it.value.trim() }
     fun firstTitle(vararg keys: String): String? = keys.firstNotNullOfOrNull { normalized[it] }
@@ -229,9 +236,15 @@ internal fun mergeCatalogItemsByVerifiedIdentity(
             .groupBy({ it.first }, { it.second })
             .any { (_, ids) -> ids.distinct().size > 1 }
         val publicationConflict = rejectPublicationConflicts && groupHasPublicationConflict(group)
-        if (conflicting || publicationConflict || group.any { it.hasIdentityConflict || it.identityConflict || it.hasDisconnectedIdentityEvidence() }) {
+        val quarantined = group.any {
+            it.hasIdentityConflict || it.identityConflict || it.hasDisconnectedIdentityEvidence()
+        }
+        if (conflicting || publicationConflict || quarantined) {
+            val evidence = group.flatMap(CatalogItem::sourceIdentityEvidence).distinct()
             group.groupBy { it.provider to it.providerId }.values.map { nativeRows ->
                 mergeVerifiedCatalogGroup(nativeRows.map { it.withQuarantinedIdentity() })
+                    .withQuarantinedIdentity()
+                    .copy(identityEvidence = evidence)
             }
         } else {
             listOf(mergeVerifiedCatalogGroup(group))
@@ -254,12 +267,18 @@ private fun groupHasPublicationConflict(group: List<CatalogItem>): Boolean {
 internal fun CatalogItem.withQuarantinedIdentity(): CatalogItem {
     val nativeScores = scores.ifEmpty { listOfNotNull(score) }.filter { it.provider == provider }
     val nativeTitles = sourceTitleEvidence().filter { it.provider == provider && it.providerWorkId == providerId }
+    val nativeMetadata = sourceMetadataEvidence().firstOrNull {
+        it.provider == provider && it.providerWorkId == providerId
+    }
     return copy(
+        format = nativeMetadata?.format ?: CatalogItemFormat.UNKNOWN,
+        country = nativeMetadata?.country,
         title = nativeTitles.firstOrNull { it.sourceKey == "primary" }?.value ?: title,
         titles = nativeTitles.filterNot { it.sourceKey == "primary" }.associate { it.sourceKey to it.value },
         titleEvidence = nativeTitles,
         identityEvidence = sourceIdentityEvidence(),
         metadataEvidence = sourceMetadataEvidence(),
+        tagEvidence = tagEvidence.filter { it.provider == provider && it.providerWorkId == providerId },
         externalIds = mapOf(provider to providerId),
         score = nativeScores.firstOrNull(),
         scores = nativeScores,
@@ -350,14 +369,19 @@ fun harmonizeCatalogTitlesAcrossSections(sections: List<List<CatalogItem>>): Lis
     }
     return sections.map { rows ->
         rows.map { item ->
-            val shared = item.identityKeys().firstNotNullOfOrNull { sharedById[it] }
-            if (shared == null) {
-                item
-            } else {
-                item.copy(
+            val shared = sharedById[item.provider to item.providerId]
+                ?: item.identityKeys().firstNotNullOfOrNull { sharedById[it] }
+            when {
+                shared == null -> item
+                shared.hasIdentityConflict || shared.identityConflict ->
+                    item.withQuarantinedIdentity().copy(identityEvidence = shared.identityEvidence)
+                else -> item.copy(
                     titles = shared.titles + item.titles,
                     format = if (item.format == CatalogItemFormat.UNKNOWN) shared.format else item.format,
                     country = item.country ?: shared.country,
+                    titleEvidence = shared.titleEvidence,
+                    identityEvidence = shared.identityEvidence,
+                    metadataEvidence = shared.metadataEvidence,
                 )
             }
         }
@@ -529,7 +553,7 @@ private fun CatalogItem.sourceMetadataEvidence(): List<CatalogMetadataEvidence> 
 }
 
 private fun CatalogItem.sourceIdentityEvidence(): List<CatalogIdentityEvidence> {
-    if (titles.keys.any { it.startsWith("source:") }) {
+    if (hasIdentityConflict || identityConflict || titles.keys.any { it.startsWith("source:") }) {
         return identityEvidence.distinct()
     }
     if (provider.isBlank() || providerId.isBlank()) return identityEvidence.distinct()
@@ -573,7 +597,7 @@ fun CatalogItem.safeExternalIdsOrNull(): Map<String, String>? {
     if (
         identityConflict || hasIdentityConflict ||
         hasDisconnectedIdentityEvidence() ||
-        (identityEvidence.isEmpty() && titles.keys.any { it.startsWith("source:") })
+        (identityEvidence.isEmpty() && titles.keys.any { it.startsWith("source:") && it != "source:$provider" })
     ) {
         return null
     }
