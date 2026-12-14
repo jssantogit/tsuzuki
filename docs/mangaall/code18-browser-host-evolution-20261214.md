@@ -43,6 +43,13 @@ The code17 package pin, publication gate and production source permissions remai
 - Reader release grouping now includes the exact external work ID. Two distinct MangaAll work HIDs from the same source and language are separate work candidates, not interchangeable chapter releases. The picker labels repeated source/facet candidates separately and localizes the candidate label in Brazilian Portuguese. The source-name allowlist now covers all nine Reader-ready families, including previously hidden Kagane and Webtoon options. Regressions cover same-provider/same-language/different-work IDs and visibility of all nine families.
 - Tests added/updated for these changes remain unexecuted; no CI, APK, publication or physical validation has been started.
 
+## Reader picker follow-up
+
+- Resolve candidate labels in the composable scope before building lazy-list items; the lazy-list DSL is not a composable context. Keep candidate numbering and exact source work grouping unchanged.
+- Base the visible-source section, edition explanation and empty/error recovery actions on recognized, deduplicated release groups rather than raw provider option count. An unrecognized source no longer produces a blank MangaAll section or suppresses recovery.
+- Added a regression for an unrecognized source. Compilation and tests remain pending the cumulative gate.
+- The HTTP Content-Length metric is the length exposed by the OkHttp response body, when known; transparent compression or unknown lengths can leave it absent. The observed character count remains distinct from byte length.
+
 ## Deferred until physical validation
 
 - Evaluate measured lifecycle and cache costs using authorized local fixtures. Existing isolated profiles are retained.
