@@ -51,6 +51,7 @@ internal object MangaBallResponseProjection {
     fun project(body: String, maxChars: Int, scope: MangaBallInventoryScope? = null): String {
         if (body.length > MAX_UPSTREAM_CHARS) responseLimit()
         if (body.length <= maxChars && fitsEnvelope(body)) return body
+        if (scope != null && scope.workId == null) responseLimit()
         requireBoundedNesting(body)
         val root = try {
             Json.parseToJsonElement(body) as? JsonObject

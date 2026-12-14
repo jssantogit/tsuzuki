@@ -5,12 +5,19 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
 /** Host-only scope derived from the verified package invocation, not a script header. */
-data class MangaBallInventoryScope private constructor(val workId: String, val language: String) {
+data class MangaBallInventoryScope private constructor(val workId: String?, val language: String) {
 
-    fun matchesRequest(body: String?): Boolean {
-        val request = parseObject(body) ?: return false
-        val id = request["title_id"] as? JsonPrimitive ?: return false
-        return request.keys == setOf("title_id") && id.isString && id.content == workId
+    /** Lookup obtains the native work ID from the reviewed endpoint request, not from the title. */
+    fun forRequest(body: String?): MangaBallInventoryScope? {
+        val request = parseObject(body) ?: return null
+        val id = request["title_id"] as? JsonPrimitive ?: return null
+        if (
+            request.keys != setOf("title_id") || !id.isString ||
+            !workIdPattern.matches(id.content) || (workId != null && workId != id.content)
+        ) {
+            return null
+        }
+        return MangaBallInventoryScope(id.content, language)
     }
 
     companion object {
@@ -24,12 +31,18 @@ data class MangaBallInventoryScope private constructor(val workId: String, val l
             if (
                 request.providerId != "app.tsuzuki.mangaall" ||
                 request.artifactVersionCode != 17L ||
-                request.capabilityId != "reading.chapters" ||
                 request.capabilityVersion != 1
             ) {
                 return null
             }
-            val binding = parseObject(inputJson)?.get("binding") as? JsonObject ?: return null
+            val input = parseObject(inputJson) ?: return null
+            if (request.capabilityId == "reading.lookup") {
+                val language = (input["requestedLanguage"] as? JsonPrimitive)
+                    ?.takeIf { it.isString }?.content ?: return null
+                return MangaBallInventoryScope(null, language).takeIf { language in languages }
+            }
+            if (request.capabilityId !in setOf("reading.chapters", "reading.pages")) return null
+            val binding = input["binding"] as? JsonObject ?: return null
             fun string(key: String): String? = (binding[key] as? JsonPrimitive)
                 ?.takeIf { it.isString }?.content
             if (string("providerId") != request.providerId) return null

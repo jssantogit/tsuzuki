@@ -147,9 +147,16 @@ class MangaBallResponseProjectionTest {
         )
         val input = """{"binding":{"providerId":"app.tsuzuki.mangaall","externalWorkId":"mangaball:work","facetId":"pt"}}"""
         val scope = requireNotNull(MangaBallInventoryScope.fromInvocation(request, input))
-        scope.matchesRequest("""{"title_id":"work"}""") shouldBe true
-        scope.matchesRequest("""{"title_id":"other"}""") shouldBe false
+        scope.forRequest("""{"title_id":"work"}""") shouldBe scope
+        scope.forRequest("""{"title_id":"other"}""") shouldBe null
         MangaBallInventoryScope.fromInvocation(request.copy(capabilityId = "reading.lookup"), input) shouldBe null
+        val lookup = MangaBallInventoryScope.fromInvocation(
+            request.copy(capabilityId = "reading.lookup"),
+            """{"requestedLanguage":"pt","titles":["Title"]}""",
+        )
+        lookup?.forRequest("""{"title_id":"work"}""") shouldBe scope
+        lookup?.forRequest("""{"title_id":"work","unexpected":true}""") shouldBe null
+        lookup?.forRequest("""{"title_id":"invalid/work"}""") shouldBe null
         MangaBallInventoryScope.fromInvocation(request.copy(artifactVersionCode = 16), input) shouldBe null
         val other = """{"id":"en","title_id":"work","language":"en","name":"${"x".repeat(500)}"}"""
         val chosen = """{"id":"pt","title_id":"work","language":"pt-pt"}"""

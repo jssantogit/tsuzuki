@@ -102,7 +102,7 @@ class DefaultProviderHttpHostService(
                             MangaBallResponseProjection.project(
                                 it,
                                 maxTextChars,
-                                mangaBallInventoryScope?.takeIf { scope -> scope.matchesRequest(request.body) },
+                                mangaBallInventoryScope?.forRequest(request.body),
                             )
                         }.orEmpty()
                     otherInventory != null -> body?.readBoundedText(MangaAllChapterResponseProjection.MAX_UPSTREAM_CHARS)
