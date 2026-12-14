@@ -2,9 +2,12 @@ package tachiyomi.domain.tsuzuki.integration.model
 
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
+import tachiyomi.domain.tsuzuki.catalog.model.conflictsCatalogOrigin
 import tachiyomi.domain.tsuzuki.catalog.model.conflictsSearchPublicationDate
+import tachiyomi.domain.tsuzuki.catalog.model.contradictsCreatorRoles
 import tachiyomi.domain.tsuzuki.catalog.model.creatorComparisonKeys
 import tachiyomi.domain.tsuzuki.catalog.model.hasDistinctPrimaryEdition
+import tachiyomi.domain.tsuzuki.catalog.model.safeExternalIdsOrNull
 
 /**
  * Resolves an ephemeral rating-only candidate without promoting it to canonical identity.
@@ -37,7 +40,9 @@ fun matchRatingOnlyCandidate(
             ) {
                 return@filter false
             }
-            if (hasDistinctPrimaryEdition(item, candidate) || conflictsSearchPublicationDate(item, candidate)) {
+            if (conflictsCatalogOrigin(item, candidate) || contradictsCreatorRoles(item, candidate) ||
+                hasDistinctPrimaryEdition(item, candidate) || conflictsSearchPublicationDate(item, candidate)
+            ) {
                 return@filter false
             }
             val candidateTitles = candidate.ratingMatchTitles()
@@ -60,10 +65,9 @@ fun matchRatingOnlyCandidate(
 }
 
 private fun CatalogItem.ratingIdentityClaims(): Map<String, String>? {
-    if (hasIdentityConflict || provider.isBlank() || providerId.isBlank()) return null
-    if (externalIds[provider]?.let { it != providerId } == true) return null
-    return externalIds.filter { (namespace, id) -> namespace.isNotBlank() && id.isNotBlank() } +
-        (provider to providerId)
+    if (provider.isBlank() || providerId.isBlank()) return null
+    val safeIds = safeExternalIdsOrNull() ?: return null
+    return safeIds + (provider to providerId)
 }
 
 private fun CatalogItem.ratingMatchTitles(): Set<String> = buildSet {
