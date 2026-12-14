@@ -219,6 +219,33 @@ class CatalogSearchResultPresentationTest {
     }
 
     @Test
+    fun `native detail aliases and credits replace blank placeholders without copying mappings in presentation`() {
+        val original = CatalogItem(
+            "mal", "m1", "Example Work", format = CatalogItemFormat.MANGA,
+            startDate = "2020", authors = listOf("Creator"),
+        )
+        val sparse = original.copy(
+            provider = "kitsu", providerId = "k1", authors = listOf(" "),
+            artists = listOf(""), titles = mapOf("en" to ""),
+        )
+        val detail = sparse.copy(
+            authors = listOf("Creator"), artists = listOf("Artist"),
+            titles = mapOf("en" to "Example Work", "ja" to "Native title"),
+            externalIds = mapOf("mal" to "m1"),
+        )
+        val key = sparse.provider to sparse.providerId
+        val rows = listOf(original, sparse)
+        val result = applySearchDuplicateEvidence(rows, mapOf(key to detail), collapse = false).last()
+        result.authors shouldBe listOf("Creator")
+        result.artists shouldBe listOf("Artist")
+        result.titles shouldBe detail.titles
+        result.externalIds shouldBe emptyMap()
+        mergeVerifiedNativeRatingMetadata(sparse, detail)?.authors shouldBe listOf("Creator")
+        reconcileNativeCatalogDetailIdentities(rows, mapOf(key to detail)).last().externalIds shouldBe
+            mapOf("mal" to "m1")
+    }
+
+    @Test
     fun `verified search rejects a dated spinoff crosswalk without losing the clean pair`() {
         val original = CatalogItem(
             provider = "kitsu",
