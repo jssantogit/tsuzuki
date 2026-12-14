@@ -3,6 +3,7 @@ package eu.kanade.tachiyomi.ui.tsuzuki.search
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import io.mockk.mockk
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -10,6 +11,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -1254,6 +1256,106 @@ class TsuzukiSearchScreenModelTest {
         val state = model.state.value.shouldBeInstanceOf<SearchState.Results>()
         state.query shouldBe "new"
         state.items.map(CatalogItem::providerId) shouldBe listOf("new")
+    }
+
+    @Test
+    fun `integration change restarts the active typed search instead of replacing it with discover`() = runTest(
+        dispatcher,
+    ) {
+        val changes = MutableSharedFlow<Unit>()
+        val lateRelease = CompletableDeferred<Unit>()
+        val lateEntered = CompletableDeferred<Unit>()
+        var enabled = true
+        val native = object : SearchProvider {
+            override val integrationId = IntegrationId("mal")
+            override suspend fun search(query: CatalogQuery): Result<CatalogPage> =
+                Result.success(CatalogPage(listOf(CatalogItem("mal", "10", "Work")), false))
+        }
+        val late = object : SearchProvider {
+            override val integrationId = IntegrationId("anilist")
+            override suspend fun search(query: CatalogQuery): Result<CatalogPage> {
+                lateEntered.complete(Unit)
+                lateRelease.await()
+                return Result.success(CatalogPage(listOf(CatalogItem("anilist", "20", "Work")), false))
+            }
+        }
+        val registry = object : IntegrationRegistry by emptyRegistry() {
+            override fun observeChanges(): Flow<Unit> = changes
+            override fun configurationFingerprint(): String = if (enabled) "initial" else "revoked"
+            override fun searchProviders(): List<SearchProvider> = if (enabled) listOf(native, late) else listOf(native)
+        }
+        val preferences = TsuzukiSearchPreferences(InMemoryPreferenceStore())
+        val model = TsuzukiSearchScreenModel(
+            searchIntegrations = SearchIntegrations(
+                registry = registry,
+                diagnosticRecorder = NoOpStructuredDiagnosticRecorder,
+                ratingEnrichmentCache = RatingEnrichmentCache(CoroutineScope(dispatcher)),
+            ),
+            registry = registry,
+            diagnosticRecorder = NoOpStructuredDiagnosticRecorder,
+            searchPreferences = preferences,
+            materializeCanonicalTitleFromCatalog = MaterializeCanonicalTitleFromCatalog(
+                MaterializeCanonicalTitle(FakeCanonicalTitleRepository()),
+                mockk(relaxed = true),
+            ),
+            addCatalogItemToLibrary = mockk(relaxed = true),
+            computationDispatcher = dispatcher,
+        )
+        dispatcher.scheduler.runCurrent()
+        val old = model.search("Work")
+        dispatcher.scheduler.runCurrent()
+        lateEntered.isCompleted shouldBe true
+
+        enabled = false
+        changes.emit(Unit)
+        advanceUntilIdle()
+        lateRelease.complete(Unit)
+        advanceUntilIdle()
+
+        old.isCancelled shouldBe true
+        val state = model.state.value.shouldBeInstanceOf<SearchState.Results>()
+        state.query shouldBe "Work"
+        state.items.map(CatalogItem::providerId) shouldBe listOf("10")
+        preferences.getRecentSearches() shouldBe listOf("Work")
+    }
+
+    @Test
+    fun `cancelled discover shelf finishes operation rather than awaiting a missing channel message`() = runTest(
+        dispatcher,
+    ) {
+        val discovery = object : DiscoveryProvider {
+            override val integrationId = IntegrationId("mal")
+            override suspend fun trending(offset: Int, limit: Int): Result<CatalogPage> {
+                throw CancellationException("fixture shelf cancellation")
+            }
+            override suspend fun popular(offset: Int, limit: Int): Result<CatalogPage> =
+                Result.success(CatalogPage(emptyList(), false))
+            override suspend fun recentlyUpdated(offset: Int, limit: Int): Result<CatalogPage> =
+                Result.success(CatalogPage(emptyList(), false))
+        }
+        val registry = object : IntegrationRegistry by emptyRegistry() {
+            override fun discoveryProviders(): List<DiscoveryProvider> = listOf(discovery)
+        }
+        val model = TsuzukiSearchScreenModel(
+            searchIntegrations = SearchIntegrations(
+                registry = registry,
+                diagnosticRecorder = NoOpStructuredDiagnosticRecorder,
+                ratingEnrichmentCache = RatingEnrichmentCache(CoroutineScope(dispatcher)),
+            ),
+            registry = registry,
+            diagnosticRecorder = NoOpStructuredDiagnosticRecorder,
+            searchPreferences = TsuzukiSearchPreferences(InMemoryPreferenceStore()),
+            materializeCanonicalTitleFromCatalog = MaterializeCanonicalTitleFromCatalog(
+                MaterializeCanonicalTitle(FakeCanonicalTitleRepository()),
+                mockk(relaxed = true),
+            ),
+            addCatalogItemToLibrary = mockk(relaxed = true),
+            computationDispatcher = dispatcher,
+        )
+        val operation = model.loadDiscover()
+        advanceUntilIdle()
+        operation.isCompleted shouldBe true
+        operation.isCancelled shouldBe true
     }
 
     @Test
