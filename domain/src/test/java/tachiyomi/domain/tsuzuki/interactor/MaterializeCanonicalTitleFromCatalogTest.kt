@@ -8,12 +8,15 @@ import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
+import tachiyomi.domain.tsuzuki.catalog.model.mergeVerifiedNativeBibliographyMetadata
 import tachiyomi.domain.tsuzuki.metadata.ReportedChapterCount
 import tachiyomi.domain.tsuzuki.metadata.repository.ReportedChapterCountRepository
 import tachiyomi.domain.tsuzuki.model.CanonicalIdentityState
 import tachiyomi.domain.tsuzuki.model.CanonicalTitle
 import tachiyomi.domain.tsuzuki.model.ExternalIdentity
+import tachiyomi.domain.tsuzuki.model.TitleNameObservation
 import tachiyomi.domain.tsuzuki.repository.CanonicalTitleRepository
+import tachiyomi.domain.tsuzuki.repository.TitleNameObservationRepository
 
 class MaterializeCanonicalTitleFromCatalogTest {
 
@@ -122,6 +125,45 @@ class MaterializeCanonicalTitleFromCatalogTest {
             chapterCount = 430,
             updatedAt = 6000L,
         )
+    }
+
+    @Test
+    fun `verified native detail aliases and counts survive materialization without transferring mapping claims`() = runTest {
+        val repository = FakeCanonicalTitleRepository()
+        val counts = FakeReportedChapterCountRepository()
+        val names = mutableListOf<TitleNameObservation>()
+        val nameRepository = object : TitleNameObservationRepository {
+            override suspend fun getByTitle(canonicalTitleId: String) =
+                names.filter { it.canonicalTitleId == canonicalTitleId }
+
+            override suspend fun upsert(observation: TitleNameObservation) {
+                names += observation
+            }
+        }
+        val interactor = MaterializeCanonicalTitleFromCatalog(
+            materializeCanonicalTitle = MaterializeCanonicalTitle(
+                repository = repository,
+                idFactory = { "uuid-native-detail" },
+                clock = { 5000L },
+            ),
+            reportedChapterCountRepository = counts,
+            clock = { 6000L },
+            titleNameObservationRepository = nameRepository,
+        )
+        val base = CatalogItem("kitsu", "k1", "Example Work", format = CatalogItemFormat.MANHWA)
+        val detail = base.copy(
+            titles = mapOf("ko" to "Native Alias"),
+            chapterCount = 120,
+            externalIds = mapOf("mal" to "m1"),
+        )
+        val enriched = requireNotNull(mergeVerifiedNativeBibliographyMetadata(base, detail))
+        val title = interactor.execute(enriched)
+
+        repository.identities.map { it.provider to it.externalId } shouldBe listOf("kitsu" to "k1")
+        counts.values.single().chapterCount shouldBe 120
+        names.single().canonicalTitleId shouldBe title.id
+        names.single().provider shouldBe "kitsu"
+        names.single().value shouldBe "Native Alias"
     }
 
     @Test
