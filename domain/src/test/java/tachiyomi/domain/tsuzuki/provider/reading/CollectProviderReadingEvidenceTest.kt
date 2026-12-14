@@ -4366,11 +4366,16 @@ class CollectProviderReadingEvidenceTest {
         )
         val fire = dex.copy(externalWorkId = fireId)
         val reads = mutableListOf<String>()
+        var grant = true
+        var revokeOnLookup = false
         val collector = CollectProviderReadingEvidence(
             canonicalTitleRepository = titleRepository(canonicalTitle),
             providerRegistry = registry(provider = mangaAll, versionCode = 11L),
             gateway = gateway(
-                lookupHandler = { ProviderCallResult.Success(ProviderPage(listOf(dex, fire), null)) },
+                lookupHandler = {
+                    if (revokeOnLookup) grant = false
+                    ProviderCallResult.Success(ProviderPage(listOf(dex, fire), null))
+                },
                 chaptersHandler = { request ->
                     val hid = request.binding.externalWorkId
                     reads += hid
@@ -4389,7 +4394,7 @@ class CollectProviderReadingEvidenceTest {
                 },
                 expectedProviderId = mangaAll,
                 nativeSourceGrant = true,
-                nativeCoverage = { ref, version -> ref == preferred.ref && version == 11L },
+                nativeCoverage = { ref, version -> grant && ref == preferred.ref && version == 11L },
             ),
             bindingRepository = bindings,
             evidenceAdapter = ProviderChapterEvidenceAdapter(),
@@ -4405,6 +4410,17 @@ class CollectProviderReadingEvidenceTest {
         result.partialEvidence.size shouldBe 2
         result.partialEvidence.all { it.authority == ChapterEvidenceAuthority.PROVIDER_PROVISIONAL } shouldBe true
         reads shouldBe listOf(preferred.ref.externalWorkId, dexId, fireId)
+        bindings.getByTitle(canonicalTitle.id) shouldBe listOf(preferred)
+
+        // The preferred snapshot is still in memory while supplementary
+        // discovery runs. A revoked grant cannot publish that snapshot.
+        reads.clear()
+        revokeOnLookup = true
+        val revoked = collector.execute(canonicalTitle.id)
+        revoked.snapshots shouldBe emptyList()
+        revoked.partialEvidence.mapNotNull { it.externalChapterKey }.toSet() shouldBe
+            setOf("mangadex:aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee", "mangafire:chapter-1")
+        revoked.complete shouldBe false
         bindings.getByTitle(canonicalTitle.id) shouldBe listOf(preferred)
     }
 
