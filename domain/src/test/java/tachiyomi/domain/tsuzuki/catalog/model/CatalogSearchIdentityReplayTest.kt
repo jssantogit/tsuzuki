@@ -322,6 +322,64 @@ class CatalogSearchIdentityReplayTest {
     }
 
     @Test
+    fun `adjacent Kitsu date uses only a native AniList MAL bridge inside exact identity group`() {
+        val mal = CatalogItem(
+            "mal",
+            "162043",
+            "The Crown Princess Scandal",
+            format = CatalogItemFormat.MANHWA,
+            authors = listOf("Jeonghyeon"),
+            artists = listOf("Kitrow"),
+            startDate = "2021-10-29",
+            chapterCount = 89,
+        )
+        val ani = mal.copy(
+            provider = "anilist",
+            providerId = "147567",
+            externalIds = mapOf("mal" to mal.providerId),
+            authors = listOf("Jeong-Hyeon", "KITROW"),
+            artists = listOf("KITROW"),
+        )
+        val kitsu = mal.copy(
+            provider = "kitsu",
+            providerId = "67921",
+            externalIds = mapOf("anilist" to ani.providerId, "mangaupdates" to "66696614576"),
+            startDate = "2021-10-30",
+            authors = emptyList(),
+            artists = emptyList(),
+        )
+        conflictsVerifiedPublicationDate(mal, kitsu) shouldBe true
+        conflictsVerifiedPublicationDate(ani, kitsu) shouldBe false
+        val rows = listOf(mal, ani, kitsu)
+        conflictsVerifiedPublicationDateInIdentityGroup(mal, kitsu, rows) shouldBe false
+        mergeSearchCatalogItemsByVerifiedIdentity(rows).single().let {
+            it.externalIds shouldBe mapOf(
+                "mal" to "162043",
+                "anilist" to "147567",
+                "kitsu" to "67921",
+                "mangaupdates" to "66696614576",
+            )
+            it.hasIdentityConflict shouldBe false
+            it.startDate shouldBe mal.startDate
+        }
+        val wrongBridge = listOf(
+            ani.copy(externalIds = emptyMap()),
+            ani.copy(externalIds = mapOf("mal" to "other")),
+            ani.copy(chapterCount = 90),
+            ani.copy(authors = listOf("Other")),
+            ani.copy(startDate = "2021-10-31"),
+            ani.copy(format = CatalogItemFormat.NOVEL),
+            ani.copy(hasIdentityConflict = true),
+        )
+        wrongBridge.forEach { bridge ->
+            conflictsVerifiedPublicationDateInIdentityGroup(mal, kitsu, listOf(mal, bridge, kitsu)) shouldBe true
+        }
+        conflictsVerifiedPublicationDateInIdentityGroup(mal, kitsu, listOf(mal, kitsu)) shouldBe true
+        conflictsVerifiedPublicationDateInIdentityGroup(mal, kitsu.copy(chapterCount = null), rows) shouldBe true
+        conflictsVerifiedPublicationDateInIdentityGroup(mal, kitsu.copy(startDate = "2021-10-31"), rows) shouldBe true
+    }
+
+    @Test
     fun `The Kings Avatar adaptations and same provider Blue Period records remain distinct`() {
         val kingMal = CatalogItem(
             "mal",

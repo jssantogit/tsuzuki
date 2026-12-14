@@ -652,6 +652,59 @@ internal fun conflictsVerifiedPublicationDate(left: CatalogItem, right: CatalogI
 }
 
 /**
+ * Pairwise comparison is deliberately strict before identity grouping. Inside
+ * a conflict-free exact-ID component only, a native AniList record can attest
+ * the Kitsu -> AniList -> MAL chain observed for The Crown Princess Scandal.
+ * No synthetic IDs are added. Every edge, exact title, date, role and positive
+ * chapter extent must be compatible; no unrelated claimant can serve as a bridge.
+ */
+internal fun conflictsVerifiedPublicationDateInIdentityGroup(
+    left: CatalogItem,
+    right: CatalogItem,
+    group: List<CatalogItem>,
+): Boolean {
+    if (!conflictsVerifiedPublicationDate(left, right)) return false
+    val kitsu = when {
+        left.provider == "kitsu" -> left
+        right.provider == "kitsu" -> right
+        else -> return true
+    }
+    val peer = if (kitsu === left) right else left
+    if (peer.provider !in setOf("mal", "shikimori", "hikka") ||
+        kitsu.hasIdentityConflict || peer.hasIdentityConflict ||
+        kitsu.format == CatalogItemFormat.UNKNOWN || kitsu.format != peer.format ||
+        !sharesCorroboratableSearchName(kitsu, peer) ||
+        contradictsCreatorRoles(kitsu, peer) || conflictsCatalogOrigin(kitsu, peer) ||
+        hasDistinctPrimaryEdition(kitsu, peer)
+    ) {
+        return true
+    }
+    val aniId = kitsu.externalIds["anilist"]?.takeIf(String::isNotBlank) ?: return true
+    val malId = if (peer.provider == "mal") peer.providerId else peer.externalIds["mal"] ?: return true
+    if (kitsu.externalIds["mal"]?.let { it != malId } == true) return true
+    val count = kitsu.chapterCount?.takeIf { it > 0 && it == peer.chapterCount } ?: return true
+    val kitsuDate = runCatching { LocalDate.parse(kitsu.startDate.orEmpty()) }.getOrNull() ?: return true
+    val peerDate = runCatching { LocalDate.parse(peer.startDate.orEmpty()) }.getOrNull() ?: return true
+    if (kitsuDate.year != peerDate.year || kotlin.math.abs(ChronoUnit.DAYS.between(kitsuDate, peerDate)) != 1L) {
+        return true
+    }
+    val bridge = group.singleOrNull { it.provider == "anilist" && it.providerId == aniId } ?: return true
+    if (bridge.hasIdentityConflict || bridge.externalIds["mal"] != malId ||
+        bridge.format != kitsu.format || bridge.chapterCount != count ||
+        !sharesCorroboratableSearchName(kitsu, bridge) || !sharesCorroboratableSearchName(peer, bridge) ||
+        !sharesSameRoleCreator(peer, bridge) || conflictsCatalogOrigin(kitsu, bridge) ||
+        conflictsCatalogOrigin(peer, bridge) || hasDistinctPrimaryEdition(kitsu, bridge) ||
+        hasDistinctPrimaryEdition(peer, bridge) ||
+        contradictsCreatorRoles(kitsu, bridge) || contradictsCreatorRoles(peer, bridge)
+    ) {
+        return true
+    }
+    val volumes = listOf(kitsu, peer, bridge).mapNotNull { it.volumeCount?.takeIf { n -> n > 0 } }.distinct()
+    if (volumes.size > 1) return true
+    return conflictsVerifiedPublicationDate(kitsu, bridge) || conflictsVerifiedPublicationDate(peer, bridge)
+}
+
+/**
  * Retrieval only: a published alias may describe a work whose primary title is
  * in another language. Keep plausible peers for detail validation even if a
  * prior consolidation quarantined them. This does not establish identity.
