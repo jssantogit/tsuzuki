@@ -199,11 +199,11 @@ private fun mergeVerifiedCatalogGroup(group: List<CatalogItem>): CatalogItem {
     val mostPreciseDate = dates.maxByOrNull(String::length)?.takeIf { precise ->
         dates.all { precise.startsWith(it) }
     }
-    val authors = group.map(CatalogItem::authors).filter { it.isNotEmpty() }
-    val artists = group.map(CatalogItem::artists).filter { it.isNotEmpty() }
+    val authors = group.map { it.authors.filter(String::isNotBlank) }.filter { it.isNotEmpty() }
+    val artists = group.map { it.artists.filter(String::isNotBlank) }.filter { it.isNotEmpty() }
     return representative.copy(
-        authors = representative.authors.ifEmpty { authors.firstOrNull().orEmpty() },
-        artists = representative.artists.ifEmpty { artists.firstOrNull().orEmpty() },
+        authors = representative.authors.filter(String::isNotBlank).ifEmpty { authors.firstOrNull().orEmpty() },
+        artists = representative.artists.filter(String::isNotBlank).ifEmpty { artists.firstOrNull().orEmpty() },
         startDate = mostPreciseDate ?: representative.startDate,
         chapterCount = representative.chapterCount?.takeIf { it > 0 }
             ?: group.mapNotNull { it.chapterCount?.takeIf { count -> count > 0 } }.distinct().singleOrNull()
