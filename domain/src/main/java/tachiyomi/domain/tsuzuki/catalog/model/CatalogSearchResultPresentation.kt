@@ -690,9 +690,8 @@ internal fun conflictsVerifiedPublicationDateInIdentityGroup(
         return true
     }
     val count = kitsu.chapterCount?.takeIf { it > 0 } ?: return true
-    if (malAnchor.chapterCount?.let { it > 0 && it != count } != false ||
-        peer.chapterCount?.let { it > 0 && it != count } == true
-    ) {
+    val malCount = malAnchor.chapterCount?.takeIf { it > 0 } ?: return true
+    if (malCount != count || peer.chapterCount?.let { it > 0 && it != count } == true) {
         return true
     }
     val kitsuDate = runCatching { LocalDate.parse(kitsu.startDate.orEmpty()) }.getOrNull() ?: return true
