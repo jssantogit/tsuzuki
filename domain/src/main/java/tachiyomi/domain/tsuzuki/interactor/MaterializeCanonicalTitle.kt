@@ -28,6 +28,9 @@ class MaterializeCanonicalTitle internal constructor(
         externalId: String,
         externalIds: Map<String, String> = emptyMap(),
     ): CanonicalTitle {
+        require(!provider.equals("anilist", ignoreCase = true)) {
+            "AniList-native identities cannot be persisted as canonical anchors"
+        }
         return repository.materializeCatalogIdentities(
             candidate = {
                 val now = clock()
@@ -44,6 +47,26 @@ class MaterializeCanonicalTitle internal constructor(
             externalIds = externalIds,
             observedAt = clock(),
         )
+    }
+
+    suspend fun replaceLegacyAniListDisplayTitleIfUnchanged(
+        title: CanonicalTitle,
+        displayTitle: String,
+    ): CanonicalTitle {
+        val normalized = displayTitle.trim()
+        if (normalized.isEmpty() || normalized == title.displayTitle) return title
+        val updatedAt = clock()
+        val updated = repository.replaceLegacyAniListDisplayTitleIfUnchanged(
+            canonicalTitleId = title.id,
+            expectedDisplayTitle = title.displayTitle,
+            newDisplayTitle = normalized,
+            updatedAt = updatedAt,
+        )
+        return if (updated) {
+            title.copy(displayTitle = normalized, updatedAt = updatedAt)
+        } else {
+            repository.getById(title.id) ?: title
+        }
     }
 
     suspend fun fromSource(displayTitle: String): CanonicalTitle {
