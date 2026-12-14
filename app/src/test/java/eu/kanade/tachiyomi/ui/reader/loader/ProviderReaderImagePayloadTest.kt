@@ -2,6 +2,9 @@ package eu.kanade.tachiyomi.ui.reader.loader
 
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+import java.io.File
+import java.util.Base64
 
 class ProviderReaderImagePayloadTest {
 
@@ -50,4 +53,44 @@ class ProviderReaderImagePayloadTest {
             ProviderReaderImagePayload.hasRecognizedHeader(header) shouldBe false
         }
     }
+
+    @TempDir
+    lateinit var tempDir: File
+
+    @Test
+    fun `PNG container requires valid checksums and terminal image chunk`() {
+        val png = Base64.getDecoder().decode(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4//8/AAX+Av4N70a4AAAAAElFTkSuQmCC",
+        )
+        val file = File(tempDir, "page.png")
+        file.writeBytes(png)
+        ProviderReaderImagePayload.hasValidContainer(file) shouldBe true
+
+        val corrupt = png.copyOf().apply { this[45] = (this[45].toInt() xor 1).toByte() }
+        file.writeBytes(corrupt)
+        ProviderReaderImagePayload.hasValidContainer(file) shouldBe false
+
+        file.writeBytes(png.copyOf(png.size - 12))
+        ProviderReaderImagePayload.hasValidContainer(file) shouldBe false
+
+        file.writeBytes(png + byteArrayOf(0))
+        ProviderReaderImagePayload.hasValidContainer(file) shouldBe false
+    }
+
+    @Test
+    fun `WebP container rejects truncated and inconsistent chunk sizes`() {
+        // Small structural fixture, not a decoded image.
+        val webp = "RIFF".encodeToByteArray() + byteArrayOf(14, 0, 0, 0) +
+            "WEBPVP8L".encodeToByteArray() + byteArrayOf(1, 0, 0, 0, 0x2f, 0)
+        val file = File(tempDir, "page.webp")
+        file.writeBytes(webp)
+        ProviderReaderImagePayload.hasValidContainer(file) shouldBe true
+
+        file.writeBytes(webp.copyOf(webp.size - 1))
+        ProviderReaderImagePayload.hasValidContainer(file) shouldBe false
+
+        file.writeBytes(webp.copyOf().apply { this[16] = 127 })
+        ProviderReaderImagePayload.hasValidContainer(file) shouldBe false
+    }
+
 }
