@@ -20,9 +20,11 @@ import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemStatus
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogScore
+import tachiyomi.domain.tsuzuki.catalog.model.conflictsCatalogOrigin
 import tachiyomi.domain.tsuzuki.catalog.model.conflictsSearchPublicationDate
 import tachiyomi.domain.tsuzuki.catalog.model.contradictsCreatorRoles
 import tachiyomi.domain.tsuzuki.catalog.model.hasCyrillicTitleScript
+import tachiyomi.domain.tsuzuki.catalog.model.knownCatalogOriginCode
 import tachiyomi.domain.tsuzuki.catalog.model.preferredDisplayTitle
 import tachiyomi.domain.tsuzuki.catalog.model.sharesCorroboratableSearchName
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttribute
@@ -393,6 +395,7 @@ class ResolveCanonicalMetadata private constructor(
                     peer.item.format == muCandidate.item.format
                 compatibleFormat &&
                     sharesCorroboratableSearchName(peer.item, muCandidate.item) &&
+                    !conflictsCatalogOrigin(peer.item, muCandidate.item) &&
                     !conflictsSearchPublicationDate(peer.item, muCandidate.item) &&
                     !contradictsCreatorRoles(peer.item, muCandidate.item)
             }
@@ -1160,7 +1163,12 @@ class ResolveCanonicalMetadata private constructor(
         val knownIds = identities.groupBy(ExternalIdentity::provider)
             .mapValues { (_, entries) -> entries.map(ExternalIdentity::externalId).distinct().singleOrNull() }
         val conflictingPublishedIds = publishedRatingMappings(candidates).filterValues { it.size > 1 }.keys
-        val seed = buildRatingSeed(candidates, identities.filter { knownIds[it.provider] != null })
+        val originConflict = candidates.mapNotNull { it.item.knownCatalogOriginCode() }.distinct().size > 1
+        val seed = if (originConflict) {
+            null
+        } else {
+            buildRatingSeed(candidates, identities.filter { knownIds[it.provider] != null })
+        }
 
         val supplemental = registry.ratingsProviders()
             .filter { provider ->
@@ -1175,7 +1183,7 @@ class ResolveCanonicalMetadata private constructor(
                     if (knownId == null && owner in conflictingPublishedIds) return@async null
                     // A verified native ID is enough for a direct rating lookup even
                     // if no metadata provider is enabled or its detail request failed.
-                    val transferred = if (knownIds.values.none { it == null }) {
+                    val transferred = if (!originConflict && knownIds.values.none { it == null }) {
                         ratingEnrichmentCache?.corroboratedFor(
                             identities = knownIds.mapValues { requireNotNull(it.value) },
                             providerId = owner,
@@ -1190,14 +1198,20 @@ class ResolveCanonicalMetadata private constructor(
                         val ratingSeed = seed ?: knownId?.let {
                             CatalogItem(provider = owner, providerId = it, title = "")
                         } ?: return@async null
-                        ratingEnrichmentCache?.ratingFor(
-                            item = ratingSeed,
-                            provider = provider,
-                            configurationFingerprint = configurationFingerprint,
-                        ) ?: provider.ratingFor(ratingSeed)
+                        try {
+                            ratingEnrichmentCache?.ratingFor(
+                                item = ratingSeed,
+                                provider = provider,
+                                configurationFingerprint = configurationFingerprint,
+                            ) ?: provider.ratingFor(ratingSeed)
+                        } catch (error: CancellationException) {
+                            throw error
+                        } catch (error: Exception) {
+                            Result.failure(error)
+                        }
                     }
                     val error = result.exceptionOrNull()
-                    if (error is CancellationException) throw error
+                    if (error is CancellationException || error is Error) throw error
                     if (error != null) onTransportFailure(provider.integrationId)
                     val match = result.getOrNull()?.takeIf { match ->
                         match.rating.providerId == owner && match.externalId.isNotBlank() &&
@@ -1327,6 +1341,7 @@ class ResolveCanonicalMetadata private constructor(
             startDate = startDate,
             endDate = endDate,
             format = format,
+            country = ordered.firstNotNullOfOrNull { it.item.knownCatalogOriginCode() } ?: base.country,
         )
     }
 
