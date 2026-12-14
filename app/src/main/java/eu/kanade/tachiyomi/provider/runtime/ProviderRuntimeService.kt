@@ -24,6 +24,7 @@ import tachiyomi.core.provider.runtime.ProviderHttpHostService
 import tachiyomi.core.provider.runtime.ProviderHttpProtocol
 import tachiyomi.core.provider.runtime.ProviderHttpRequest
 import tachiyomi.core.provider.runtime.ProviderHttpResponse
+import tachiyomi.core.provider.runtime.ProviderHttpResponseTransfer
 import tachiyomi.core.provider.runtime.ProviderImageHostService
 import tachiyomi.core.provider.runtime.ProviderInvocationLimiter
 import tachiyomi.core.provider.runtime.ProviderLogHostService
@@ -389,6 +390,16 @@ private fun IProviderHostBridge?.toHostServices(
                         ),
                     ).orEmpty()
                     return ProviderHttpProtocol.decodeResponse(response)
+                }
+
+                override suspend fun requestEncoded(request: ProviderHttpRequest): String {
+                    val encoded = ProviderHttpProtocol.encodeRequest(request)
+                    val start = bridge.httpRequestStart(encoded).orEmpty()
+                    return ProviderHttpResponseTransfer.receive(
+                        initial = start,
+                        read = { token, offset -> bridge.httpResponseRead(token, offset).orEmpty() },
+                        discard = { token -> bridge.httpResponseDiscard(token) },
+                    )
                 }
 
                 override suspend fun getText(url: String): String =

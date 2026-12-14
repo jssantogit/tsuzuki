@@ -76,6 +76,12 @@ class DefaultProviderHttpHostService(
     }
 
     override suspend fun request(request: ProviderHttpRequest): ProviderHttpResponse =
+        ProviderHttpProtocol.decodeResponse(requestEnvelope(request, allowInventoryTransport = false))
+
+    override suspend fun requestEncoded(request: ProviderHttpRequest): String =
+        requestEnvelope(request, allowInventoryTransport = true)
+
+    private suspend fun requestEnvelope(request: ProviderHttpRequest, allowInventoryTransport: Boolean): String =
         withContext(Dispatchers.IO) {
             execute(
                 request = request,
@@ -83,41 +89,36 @@ class DefaultProviderHttpHostService(
             ) { statusCode, body, finalRequest ->
                 val original = request.url.toHttpUrlOrNull()
                 val finalUrl = finalRequest.url
-                val mangaBallInventory = statusCode == 200 &&
-                    original == finalUrl &&
-                    finalRequest.method == ProviderHttpMethod.POST.name &&
+                val unchanged = statusCode == 200 && original == finalUrl && finalRequest.method == request.method.name
+                val mangaBallInventory = unchanged &&
                     MangaBallResponseProjection.applies(owner.providerId, request.method, finalUrl)
+                val scope = if (mangaBallInventory) mangaBallInventoryScope?.forRequest(request.body) else null
                 val otherInventory = if (
-                    mangaAllCode17InventoryProjection &&
-                    owner.providerId == "app.tsuzuki.mangaall" &&
-                    statusCode == 200 && original == finalUrl && finalRequest.method == request.method.name
+                    mangaAllCode17InventoryProjection && owner.providerId == "app.tsuzuki.mangaall" && unchanged
                 ) {
                     MangaAllChapterResponseProjection.shape(request.method, finalUrl)
                 } else {
                     null
                 }
+                // Production defaults only; deliberately smaller injected test/host limits remain effective.
+                val extended = allowInventoryTransport && maxTextChars == ProviderHttpProtocol.MAX_RESPONSE_BODY_CHARS &&
+                    ((mangaBallInventory && scope != null) || otherInventory != null)
+                val limit = when {
+                    !extended -> maxTextChars
+                    otherInventory == MangaAllChapterResponseProjection.Shape.MANGADEX -> 1024 * 1024
+                    else -> ProviderHttpProtocol.MAX_INVENTORY_BODY_CHARS
+                }
                 val text = when {
                     mangaBallInventory -> body?.readBoundedText(MangaBallResponseProjection.MAX_UPSTREAM_CHARS)
-                        ?.let {
-                            MangaBallResponseProjection.project(
-                                it,
-                                maxTextChars,
-                                mangaBallInventoryScope?.forRequest(request.body),
-                            )
-                        }.orEmpty()
+                        ?.let { MangaBallResponseProjection.project(it, limit, scope, extended) }.orEmpty()
                     otherInventory != null -> body?.readBoundedText(MangaAllChapterResponseProjection.MAX_UPSTREAM_CHARS)
-                        ?.let { MangaAllChapterResponseProjection.project(it, maxTextChars, otherInventory) }.orEmpty()
+                        ?.let { MangaAllChapterResponseProjection.project(it, limit, otherInventory, extended) }.orEmpty()
                     else -> body?.readBoundedText(maxTextChars).orEmpty()
                 }
-                ProviderHttpResponse(
-                    statusCode = statusCode,
-                    body = text,
-                ).also { response ->
-                    // Escaping can exceed the Binder envelope even when the raw body fits.
-                    // Validate before emitting SUCCEEDED; tiny payloads fit even at 6x escaping.
-                    if (text.length > (ProviderHttpProtocol.MAX_RESPONSE_JSON_CHARS - 128) / 6) {
-                        ProviderHttpProtocol.encodeResponse(response)
-                    }
+                if (extended) {
+                    ProviderHttpProtocol.encodeInventoryResponse(statusCode, text)
+                } else {
+                    ProviderHttpProtocol.encodeResponse(ProviderHttpResponse(statusCode, text))
                 }
             }
         }

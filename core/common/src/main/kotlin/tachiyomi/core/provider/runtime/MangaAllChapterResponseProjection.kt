@@ -40,9 +40,16 @@ internal object MangaAllChapterResponseProjection {
         }
     }
 
-    fun project(body: String, maxChars: Int, shape: Shape): String {
+    fun project(
+        body: String,
+        maxChars: Int,
+        shape: Shape,
+        inventoryTransport: Boolean = false,
+    ): String {
         if (body.length > MAX_UPSTREAM_CHARS) responseLimit()
-        if (body.length <= maxChars && fitsEnvelope(body)) return body
+        if (body.length <= maxChars && fitsEnvelope(body, inventoryTransport) &&
+            (!inventoryTransport || body.length <= ProviderHttpProtocol.MAX_RESPONSE_BODY_CHARS)
+        ) return body
         requireBoundedNesting(body)
         val root = try {
             Json.parseToJsonElement(body) as? JsonObject
@@ -61,7 +68,7 @@ internal object MangaAllChapterResponseProjection {
                     }
                 })),
         ).toString()
-        if (result.length > maxChars || !fitsEnvelope(result)) responseLimit()
+        if (result.length > maxChars || !fitsEnvelope(result, inventoryTransport)) responseLimit()
         return result
     }
 
@@ -124,8 +131,14 @@ internal object MangaAllChapterResponseProjection {
         if (quoted || depth != 0) responseLimit()
     }
 
-    private fun fitsEnvelope(body: String): Boolean =
-        runCatching { ProviderHttpProtocol.encodeResponse(ProviderHttpResponse(200, body)) }.isSuccess
+    private fun fitsEnvelope(body: String, inventoryTransport: Boolean): Boolean =
+        runCatching {
+            if (inventoryTransport) {
+                ProviderHttpProtocol.encodeInventoryResponse(200, body)
+            } else {
+                ProviderHttpProtocol.encodeResponse(ProviderHttpResponse(200, body))
+            }
+        }.isSuccess
 
     private fun responseLimit(): Nothing =
         throw ProviderHostServiceException("Provider HTTP text response exceeds the size limit")

@@ -4,6 +4,8 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 @Serializable
 enum class ProviderHttpMethod {
@@ -95,6 +97,10 @@ object ProviderHttpProtocol {
     const val MAX_RESPONSE_JSON_CHARS = 256 * 1024
     const val MAX_RESPONSE_BODY_CHARS = 192 * 1024
 
+    // Separate runtime-only budget for the reviewed inventory transport, never a Binder String.
+    const val MAX_INVENTORY_BODY_CHARS = 2 * 1024 * 1024
+    const val MAX_INVENTORY_JSON_CHARS = 4 * 1024 * 1024
+
     private val json = Json {
         encodeDefaults = true
         explicitNulls = false
@@ -115,6 +121,20 @@ object ProviderHttpProtocol {
 
     fun encodeResponse(response: ProviderHttpResponse): String =
         json.encodeToString(response).also(::requireResponseBound)
+
+    internal fun encodeInventoryResponse(statusCode: Int, body: String): String {
+        require(statusCode == 200)
+        if (body.length > MAX_INVENTORY_BODY_CHARS) {
+            throw ProviderHostServiceException("Provider HTTP text response exceeds the size limit")
+        }
+        val encoded = JsonObject(
+            mapOf("statusCode" to JsonPrimitive(statusCode), "body" to JsonPrimitive(body)),
+        ).toString()
+        if (encoded.length > MAX_INVENTORY_JSON_CHARS) {
+            throw ProviderHostServiceException("Provider HTTP response exceeds the IPC size limit")
+        }
+        return encoded
+    }
 
     fun decodeResponse(value: String): ProviderHttpResponse {
         requireResponseBound(value)

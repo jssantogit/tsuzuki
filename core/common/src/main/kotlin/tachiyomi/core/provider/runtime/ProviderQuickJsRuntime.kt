@@ -121,14 +121,12 @@ internal fun QuickJs.installHostServices(
                             )
                         }
                         val headers = decodeHttpHeaders(args.stringArgument(2))
-                        ProviderHttpProtocol.encodeResponse(
-                            http.request(
-                                ProviderHttpRequest(
-                                    method = method,
-                                    url = args.stringArgument(1),
-                                    headers = headers,
-                                    body = args.optionalStringArgument(3),
-                                ),
+                        http.requestEncoded(
+                            ProviderHttpRequest(
+                                method = method,
+                                url = args.stringArgument(1),
+                                headers = headers,
+                                body = args.optionalStringArgument(3),
                             ),
                         )
                     }

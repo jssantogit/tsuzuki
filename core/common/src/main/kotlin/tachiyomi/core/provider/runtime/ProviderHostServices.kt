@@ -4,6 +4,10 @@ interface ProviderHttpHostService {
     suspend fun request(request: ProviderHttpRequest): ProviderHttpResponse =
         throw ProviderHostServiceException("Provider HTTP request API is unavailable")
 
+    /** Encoded JSON envelope consumed by the JS runtime; ordinary services retain their original bounds. */
+    suspend fun requestEncoded(request: ProviderHttpRequest): String =
+        ProviderHttpProtocol.encodeResponse(request(request))
+
     suspend fun getText(url: String): String
 
     suspend fun getResource(url: String): ProviderResourceHandle

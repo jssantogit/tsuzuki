@@ -48,9 +48,16 @@ internal object MangaBallResponseProjection {
 
     private val detailPath = Regex("/api/v1/title/detail/[A-Za-z0-9_-]{1,128}")
 
-    fun project(body: String, maxChars: Int, scope: MangaBallInventoryScope? = null): String {
+    fun project(
+        body: String,
+        maxChars: Int,
+        scope: MangaBallInventoryScope? = null,
+        inventoryTransport: Boolean = false,
+    ): String {
         if (body.length > MAX_UPSTREAM_CHARS) responseLimit()
-        if (body.length <= maxChars && fitsEnvelope(body)) return body
+        if (body.length <= maxChars && fitsEnvelope(body, inventoryTransport) &&
+            (!inventoryTransport || body.length <= ProviderHttpProtocol.MAX_RESPONSE_BODY_CHARS)
+        ) return body
         if (scope != null && scope.workId == null) responseLimit()
         requireBoundedNesting(body)
         val root = try {
@@ -108,7 +115,7 @@ internal object MangaBallResponseProjection {
             },
         )
         val result = JsonObject(root.filterKeys { it == "code" } + (key to projected)).toString()
-        if (result.length > maxChars || !fitsEnvelope(result)) responseLimit()
+        if (result.length > maxChars || !fitsEnvelope(result, inventoryTransport)) responseLimit()
         return result
     }
 
@@ -141,8 +148,14 @@ internal object MangaBallResponseProjection {
         if (depth != 0 || quoted) responseLimit()
     }
 
-    private fun fitsEnvelope(body: String): Boolean =
-        runCatching { ProviderHttpProtocol.encodeResponse(ProviderHttpResponse(200, body)) }.isSuccess
+    private fun fitsEnvelope(body: String, inventoryTransport: Boolean): Boolean =
+        runCatching {
+            if (inventoryTransport) {
+                ProviderHttpProtocol.encodeInventoryResponse(200, body)
+            } else {
+                ProviderHttpProtocol.encodeResponse(ProviderHttpResponse(200, body))
+            }
+        }.isSuccess
 
     private fun responseLimit(): Nothing =
         throw ProviderHostServiceException("Provider HTTP text response exceeds the size limit")

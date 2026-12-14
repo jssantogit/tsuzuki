@@ -21,4 +21,8 @@ interface IProviderHostBridge {
     // Future code11-only. Append transactions; never renumber existing methods.
     String mangaAllChapterSnapshotStart(String workId, String language);
     String mangaAllChapterSnapshotNext(String workId, String language, String cursor);
+    // Internal bounded HTTP envelope transfer; no script-visible capability.
+    String httpRequestStart(String requestJson);
+    String httpResponseRead(String token, int offset);
+    void httpResponseDiscard(String token);
 }

@@ -18,6 +18,7 @@ import tachiyomi.core.provider.runtime.ProviderHostModule
 import tachiyomi.core.provider.runtime.ProviderHostServices
 import tachiyomi.core.provider.runtime.ProviderHttpDiagnostic
 import tachiyomi.core.provider.runtime.ProviderHttpProtocol
+import tachiyomi.core.provider.runtime.ProviderHttpResponseTransfer
 import tachiyomi.core.provider.runtime.ProviderHttpSessionStore
 import tachiyomi.core.provider.runtime.ProviderManagedResourceFormat
 import tachiyomi.core.provider.runtime.ProviderNetworkPolicy
@@ -333,15 +334,16 @@ class ProviderHostInvocationFactory(
             },
         )
 
+        val bridge = ProviderHostBridgeAdapter(
+            providerId = policy.providerId,
+            services = services,
+            operationBudget = ProviderHostOperationBudget(policy.maxHostOperations),
+        )
         return ProviderHostInvocation(
             owner = owner,
             resources = resources,
-            closeables = listOfNotNull<AutoCloseable>(http, browser),
-            bridge = ProviderHostBridgeAdapter(
-                providerId = policy.providerId,
-                services = services,
-                operationBudget = ProviderHostOperationBudget(policy.maxHostOperations),
-            ),
+            closeables = listOfNotNull<AutoCloseable>(http, browser, bridge),
+            bridge = bridge,
         )
     }
 
@@ -400,7 +402,22 @@ private class ProviderHostBridgeAdapter(
     private val providerId: String,
     private val services: ProviderHostServices,
     private val operationBudget: ProviderHostOperationBudget,
-) : IProviderHostBridge.Stub() {
+) : IProviderHostBridge.Stub(), AutoCloseable {
+
+    private val responseTransfer = ProviderHttpResponseTransfer()
+
+    override fun close() = responseTransfer.close()
+
+    override fun httpRequestStart(requestJson: String?): String = runBlocking {
+        val service = requireService(services.http, "http")
+        val request = ProviderHttpProtocol.decodeRequest(requestJson.orEmpty())
+        responseTransfer.start(service.requestEncoded(request))
+    }
+
+    override fun httpResponseRead(token: String?, offset: Int): String =
+        responseTransfer.read(token.orEmpty(), offset)
+
+    override fun httpResponseDiscard(token: String?) = responseTransfer.discard(token.orEmpty())
 
     override fun httpGet(url: String?): String =
         runBlocking { requireService(services.http, "http").getText(url.orEmpty()) }
