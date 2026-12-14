@@ -40,6 +40,8 @@ import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemStatus
 import tachiyomi.domain.tsuzuki.catalog.model.preferredDisplayTitle
+import tachiyomi.domain.tsuzuki.catalog.model.safeExternalIdsOrNull
+import tachiyomi.domain.tsuzuki.catalog.model.safeTagEvidence
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -205,6 +207,43 @@ fun CatalogItemDetailSheet(
                             SuggestionChip(
                                 onClick = {},
                                 label = { Text(text = genre, style = MaterialTheme.typography.labelSmall) },
+                            )
+                        }
+                    }
+                }
+            }
+
+            val visibleTags = if (item.tagEvidence.isNotEmpty()) {
+                item.safeTagEvidence()
+                    .filter { tag ->
+                        tag.isSpoiler != true && tag.isGeneralSpoiler != true && tag.isAdult != true &&
+                            (!tag.provider.equals("anilist", ignoreCase = true) || tag.isSpoiler == false)
+                    }
+                    .map { it.label }
+                    .distinct()
+            } else if (item.safeExternalIdsOrNull() != null && !item.provider.equals("anilist", ignoreCase = true)) {
+                item.tags.distinct()
+            } else {
+                emptyList()
+            }
+            if (visibleTags.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(12.dp))
+                Text(
+                    text = "Tags",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    visibleTags.take(12).forEach { tag ->
+                        if (colors.isProgressive) {
+                            DefaultSkinTag(text = tag)
+                        } else {
+                            SuggestionChip(
+                                onClick = {},
+                                label = { Text(text = tag, style = MaterialTheme.typography.labelSmall) },
                             )
                         }
                     }
