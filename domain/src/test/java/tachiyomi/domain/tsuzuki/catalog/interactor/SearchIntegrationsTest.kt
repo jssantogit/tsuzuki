@@ -99,6 +99,44 @@ class SearchIntegrationsTest {
     }
 
     @Test
+    fun `native bibliography enrichment retains materializable aliases and extent without crosswalks`() {
+        val search = SearchIntegrations(registry())
+        val item = CatalogItem(
+            provider = "kitsu",
+            providerId = "k1",
+            title = "Example Work",
+            format = CatalogItemFormat.MANGA,
+            externalIds = mapOf("kitsu" to "k1"),
+        )
+        val detail = item.copy(
+            titles = mapOf("en" to "Example Work", "ja" to "Native title"),
+            authors = listOf("Creator"),
+            chapterCount = 120,
+            volumeCount = 10,
+            startDate = "2020-01-02",
+            externalIds = mapOf("mal" to "m1"),
+        )
+        val key = item.provider to item.providerId
+        val enriched = search.enrichSearchNativeBibliography(item, mapOf(key to detail))
+        enriched.titles shouldBe detail.titles
+        enriched.chapterCount shouldBe 120
+        enriched.volumeCount shouldBe 10
+        enriched.authors shouldBe detail.authors
+        enriched.startDate shouldBe detail.startDate
+        enriched.externalIds shouldBe item.externalIds
+
+        listOf(
+            detail.copy(providerId = "k2"),
+            detail.copy(title = "Other Work", titles = emptyMap()),
+            detail.copy(format = CatalogItemFormat.NOVEL),
+            detail.copy(hasIdentityConflict = true),
+        ).forEach { rejected ->
+            search.enrichSearchNativeBibliography(item, mapOf(key to rejected)) shouldBe item
+        }
+        search.enrichSearchNativeBibliography(item, emptyMap()) shouldBe item
+    }
+
+    @Test
     fun `complete quarantined groups acquire even rich native rows before individual sparse candidates`() = runTest {
         val mal = CatalogItem(
             "mal",
