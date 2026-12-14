@@ -37,6 +37,7 @@ import okhttp3.Request
 import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import tachiyomi.core.common.util.lang.withIOContext
+import tachiyomi.domain.tsuzuki.catalog.model.areEquivalentCatalogCreatorSets
 import tachiyomi.core.common.util.system.logcat
 import uy.kohesive.injekt.injectLazy
 import kotlin.time.Instant
@@ -104,11 +105,11 @@ internal fun KitsuPublicMangaCredits.hasArtistCredit(): Boolean =
 internal fun KitsuPublicMangaCredits.hasUsableCreatorCredit(): Boolean =
     hasStoryCredit() || hasArtistCredit()
 
-private fun KitsuPublicMangaCredits.namesFor(roles: Set<String>): Set<String> =
+private fun KitsuPublicMangaCredits.namesFor(roles: Set<String>): List<String> =
     staff.nodes.filter { it.role.trim().lowercase() in roles }
-        .map { it.person.name.trim().lowercase() }
+        .map { it.person.name.trim() }
         .filter { it.isNotBlank() && it.length <= 128 }
-        .toSet()
+        .distinct()
 
 /**
  * Combine role coverage only when both public endpoints identify the same exact
@@ -132,8 +133,11 @@ internal fun selectKitsuPublicCreatorCredits(
     val restStory = rest.namesFor(storyRoles)
     val graphArtist = graphql.namesFor(artistRoles)
     val restArtist = rest.namesFor(artistRoles)
-    val conflict = (graphStory.isNotEmpty() && restStory.isNotEmpty() && graphStory != restStory) ||
-        (graphArtist.isNotEmpty() && restArtist.isNotEmpty() && graphArtist != restArtist)
+    val conflict = (graphStory.isNotEmpty() && restStory.isNotEmpty() &&
+        !areEquivalentCatalogCreatorSets(graphStory, restStory)
+        ) || (graphArtist.isNotEmpty() && restArtist.isNotEmpty() &&
+        !areEquivalentCatalogCreatorSets(graphArtist, restArtist)
+        )
     if (conflict) return null
 
     val validRoles = storyRoles + artistRoles

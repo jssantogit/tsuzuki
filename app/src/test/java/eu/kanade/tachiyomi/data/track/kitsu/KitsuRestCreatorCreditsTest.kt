@@ -64,6 +64,22 @@ class KitsuRestCreatorCreditsTest {
             ),
         )
         selectKitsuPublicCreatorCredits(conflictingAuthor, both) shouldBe null
+        val romanizedGraph = author.copy(
+            staff = author.staff.copy(
+                nodes = listOf(KitsuMangaStaff("Story", KitsuMangaStaffPerson("Xian Zhe Xu"))),
+            ),
+        )
+        val romanizedRest = both.copy(
+            staff = both.staff.copy(
+                nodes = listOf(
+                    KitsuMangaStaff("Story", KitsuMangaStaffPerson("Xu Xian Zhe")),
+                    KitsuMangaStaff("Art", KitsuMangaStaffPerson("Artist")),
+                ),
+            ),
+        )
+        val romanizedMerge = requireNotNull(selectKitsuPublicCreatorCredits(romanizedGraph, romanizedRest))
+        romanizedMerge.hasStoryCredit() shouldBe true
+        romanizedMerge.hasArtistCredit() shouldBe true
         val differentWork = both.copy(titles = KitsuPublicMangaTitles("Another manga"))
         selectKitsuPublicCreatorCredits(author, differentWork) shouldBe null
     }
