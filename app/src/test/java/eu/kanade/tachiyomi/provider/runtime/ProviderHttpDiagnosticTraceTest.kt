@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test
 import tachiyomi.core.provider.runtime.ProviderHttpDiagnostic
 import tachiyomi.core.provider.runtime.ProviderHttpDiagnosticPhase
 import tachiyomi.core.provider.runtime.ProviderHttpFailureFamily
+import tachiyomi.core.provider.runtime.ProviderMangaAllHttpOperation
 import tachiyomi.core.provider.runtime.ProviderMangaBallHttpOperation
 import tachiyomi.core.provider.runtime.ProviderRedirectPolicyReason
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttribute
@@ -74,6 +75,10 @@ class ProviderHttpDiagnosticTraceTest {
             "cdn.mangaina.com" to DiagnosticMangaAllNetworkSource.WEBCOMICS,
             "kagane.moe" to DiagnosticMangaAllNetworkSource.KAGANE,
             "kstatic.to" to DiagnosticMangaAllNetworkSource.KAGANE,
+            "www.webtoons.com" to DiagnosticMangaAllNetworkSource.WEBTOON,
+            "webtoon-phinf.pstatic.net" to DiagnosticMangaAllNetworkSource.WEBTOON,
+            "webtoon-image-phinf.pstatic.net" to DiagnosticMangaAllNetworkSource.WEBTOON,
+            "swebtoon-phinf.pstatic.net" to DiagnosticMangaAllNetworkSource.WEBTOON,
         )
         for ((host, source) in sources) {
             val event = ProviderHttpDiagnostic(
@@ -104,6 +109,8 @@ class ProviderHttpDiagnosticTraceTest {
             "app.tsuzuki.mangaall" to "kagane.moe.evil.example",
             "app.tsuzuki.mangaall" to "evil-kstatic.to",
             "app.tsuzuki.mangaall" to "cdn.kstatic.to",
+            "app.tsuzuki.mangaall" to "www.webtoons.com.evil.example",
+            "app.tsuzuki.mangaall" to "webtoon-phinf.pstatic.net.evil.example",
             "app.tsuzuki.other" to "kagane.moe",
             "app.tsuzuki.other" to "mangafire.to",
         )) {
@@ -189,6 +196,43 @@ class ProviderHttpDiagnosticTraceTest {
         sanitized.attributes[DiagnosticAttribute.HTTP_STATUS] shouldBe DiagnosticAttributeValue.Number(403)
         sanitized.attributes[DiagnosticAttribute.PROVIDER_HTTP_FAILURE] shouldBe null
         sanitized.attributes.size shouldBe 2
+    }
+
+    @Test
+    fun `lookup response limits retain size evidence for reviewed source operations only`() {
+        for ((host, source) in listOf(
+            "api.mangadex.org" to DiagnosticMangaAllNetworkSource.MANGADEX,
+            "atsu.moe" to DiagnosticMangaAllNetworkSource.ATSUMARU,
+            "www.webtoons.com" to DiagnosticMangaAllNetworkSource.WEBTOON,
+        )) {
+            val diagnostic = ProviderHttpDiagnostic(
+                phase = ProviderHttpDiagnosticPhase.FAILED,
+                host = host,
+                elapsedMs = 100,
+                timeoutMs = 5_000,
+                statusCode = 200,
+                failureFamily = ProviderHttpFailureFamily.RESPONSE_LIMIT,
+                responseCharsObserved = 200_000,
+                mangaAllOperation = ProviderMangaAllHttpOperation.SEARCH,
+            )
+            val event = diagnostic.toStructuredDiagnosticEvent("app.tsuzuki.mangaall", session, 2000)
+            val attrs = requireNotNull(StructuredDiagnosticSanitizer.sanitize(event)).attributes
+            attrs[DiagnosticAttribute.MANGAALL_NETWORK_SOURCE] shouldBe DiagnosticAttributeValue.Code(source)
+            attrs[DiagnosticAttribute.PROVIDER_HTTP_OPERATION] shouldBe
+                DiagnosticAttributeValue.Code(DiagnosticRouterHttpOperation.SEARCH)
+            attrs[DiagnosticAttribute.HTTP_RESPONSE_CHARS_OBSERVED] shouldBe DiagnosticAttributeValue.Number(200_000)
+            val spoofed = event.copy(
+                attributes = event.attributes +
+                    ("provider_http_operation" to DiagnosticAttributeValue.Code(DiagnosticRouterHttpOperation.INTEGRITY)),
+            )
+            val rejected = requireNotNull(StructuredDiagnosticSanitizer.sanitize(spoofed)).attributes
+            rejected[DiagnosticAttribute.HTTP_RESPONSE_CHARS_OBSERVED] shouldBe null
+            rejected[DiagnosticAttribute.PROVIDER_HTTP_OPERATION] shouldBe null
+            val unknown = diagnostic.copy(host = "secret.example")
+                .toStructuredDiagnosticEvent("app.tsuzuki.mangaall", session, 2000)
+            requireNotNull(StructuredDiagnosticSanitizer.sanitize(unknown))
+                .attributes[DiagnosticAttribute.HTTP_RESPONSE_CHARS_OBSERVED] shouldBe null
+        }
     }
 
     @Test

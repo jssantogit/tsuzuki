@@ -258,6 +258,7 @@ class DefaultProviderHttpHostService(
             val startedNanos = System.nanoTime()
             val operationId = UUID.randomUUID().toString()
             val mangaBallOperation = MangaBallResponseProjection.operation(owner.providerId, currentMethod, currentUrl)
+            val mangaAllOperation = MangaAllHttpDiagnosticRoute.operation(owner.providerId, currentMethod, currentUrl)
             emitDiagnostic(
                 ProviderHttpDiagnostic(
                     phase = ProviderHttpDiagnosticPhase.STARTED,
@@ -267,6 +268,7 @@ class DefaultProviderHttpHostService(
                     operationId = operationId,
                     parentOperationId = previousHop,
                     mangaBallOperation = mangaBallOperation,
+                    mangaAllOperation = mangaAllOperation,
                 ),
             )
 
@@ -332,6 +334,7 @@ class DefaultProviderHttpHostService(
                         operationId = operationId,
                         parentOperationId = previousHop,
                         mangaBallOperation = mangaBallOperation,
+                        mangaAllOperation = mangaAllOperation,
                     )
                     previousHop = operationId
                     continue
@@ -351,6 +354,7 @@ class DefaultProviderHttpHostService(
                     operationId = operationId,
                     parentOperationId = previousHop,
                     mangaBallOperation = mangaBallOperation,
+                    mangaAllOperation = mangaAllOperation,
                     responseContentLengthBytes = responseContentLengthBytes,
                     responseCharsObserved = responseCharsObserved,
                 )
@@ -366,6 +370,7 @@ class DefaultProviderHttpHostService(
                     parentOperationId = previousHop,
                     redirectPolicyReason = redirectPolicyReason,
                     mangaBallOperation = mangaBallOperation,
+                    mangaAllOperation = mangaAllOperation,
                     responseContentLengthBytes = responseContentLengthBytes,
                     responseCharsObserved = responseCharsObserved,
                 )
@@ -392,6 +397,7 @@ class DefaultProviderHttpHostService(
         parentOperationId: String? = null,
         redirectPolicyReason: ProviderRedirectPolicyReason? = null,
         mangaBallOperation: ProviderMangaBallHttpOperation? = null,
+        mangaAllOperation: ProviderMangaAllHttpOperation? = null,
         responseContentLengthBytes: Long? = null,
         responseCharsObserved: Long? = null,
     ) {
@@ -409,6 +415,7 @@ class DefaultProviderHttpHostService(
                 parentOperationId = parentOperationId,
                 redirectPolicyReason = redirectPolicyReason,
                 mangaBallOperation = mangaBallOperation,
+                mangaAllOperation = mangaAllOperation,
                 responseContentLengthBytes = responseContentLengthBytes,
                 responseCharsObserved = responseCharsObserved,
             ),

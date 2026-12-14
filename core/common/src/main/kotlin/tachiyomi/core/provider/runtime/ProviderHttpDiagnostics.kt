@@ -34,12 +34,15 @@ enum class ProviderRedirectPolicyReason {
     UNKNOWN,
 }
 
-enum class ProviderMangaBallHttpOperation {
+enum class ProviderMangaAllHttpOperation {
     SEARCH,
     DETAIL,
     INVENTORY,
     READER_ACCESS,
 }
+
+// Historical API retained for existing MangaBall diagnostic callers.
+typealias ProviderMangaBallHttpOperation = ProviderMangaAllHttpOperation
 
 data class ProviderHttpDiagnostic(
     val phase: ProviderHttpDiagnosticPhase,
@@ -58,4 +61,5 @@ data class ProviderHttpDiagnostic(
     val responseContentLengthBytes: Long? = null,
     /** Decoded upstream text characters observed before projection, including limit crossings. */
     val responseCharsObserved: Long? = null,
+    val mangaAllOperation: ProviderMangaAllHttpOperation? = null,
 )

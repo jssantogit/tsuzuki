@@ -924,6 +924,19 @@ object StructuredDiagnosticSanitizer {
         RegexOption.IGNORE_CASE,
     )
 
+    private val httpOperationSources = setOf(
+        DiagnosticMangaAllNetworkSource.MANGABALL,
+        DiagnosticMangaAllNetworkSource.MANGADEX,
+        DiagnosticMangaAllNetworkSource.ATSUMARU,
+        DiagnosticMangaAllNetworkSource.WEBTOON,
+    )
+    private val httpOperations = setOf(
+        DiagnosticRouterHttpOperation.SEARCH,
+        DiagnosticRouterHttpOperation.DETAIL,
+        DiagnosticRouterHttpOperation.INVENTORY,
+        DiagnosticRouterHttpOperation.READER_ACCESS,
+    )
+
     fun sanitize(event: StructuredDiagnosticEvent): SanitizedStructuredDiagnosticEvent? {
         if (event.schemaVersion != StructuredDiagnosticEvent.CURRENT_SCHEMA_VERSION) return null
         if (!event.sessionId.isSafeUuid()) return null
@@ -934,6 +947,16 @@ object StructuredDiagnosticSanitizer {
         if (event.durationMillis?.let { it !in 0..MAX_DURATION_MILLIS } == true) return null
         if (event.attempt?.let { it !in 1..MAX_COUNT.toInt() } == true) return null
 
+        val httpSource = (event.attributes["mangaall_network_source"] as? DiagnosticAttributeValue.Code)
+            ?.value as? DiagnosticMangaAllNetworkSource
+        val httpOperation = (event.attributes["provider_http_operation"] as? DiagnosticAttributeValue.Code)
+            ?.value as? DiagnosticRouterHttpOperation
+        val validHttpOperation = event.name == DiagnosticEventName.PROVIDER_HTTP_REQUEST &&
+            event.attributes["provider_id"] == DiagnosticAttributeValue.Text("app.tsuzuki.mangaall") &&
+            httpSource in httpOperationSources && httpOperation in httpOperations
+        val validHttpSize = validHttpOperation &&
+            (httpSource != DiagnosticMangaAllNetworkSource.MANGABALL ||
+                httpOperation == DiagnosticRouterHttpOperation.INVENTORY)
         val attributes = event.attributes.mapNotNull { (key, value) ->
             val attribute = attributesByKey[key]
                 ?: return@mapNotNull null
@@ -956,26 +979,11 @@ object StructuredDiagnosticSanitizer {
             if (attribute in setOf(
                     DiagnosticAttribute.HTTP_RESPONSE_CONTENT_LENGTH_BYTES,
                     DiagnosticAttribute.HTTP_RESPONSE_CHARS_OBSERVED,
-                ) &&
-                (
-                    event.name != DiagnosticEventName.PROVIDER_HTTP_REQUEST ||
-                        event.attributes["provider_id"] != DiagnosticAttributeValue.Text("app.tsuzuki.mangaall") ||
-                        event.attributes["mangaall_network_source"] !=
-                        DiagnosticAttributeValue.Code(DiagnosticMangaAllNetworkSource.MANGABALL) ||
-                        event.attributes["provider_http_operation"] !=
-                        DiagnosticAttributeValue.Code(DiagnosticRouterHttpOperation.INVENTORY)
-                    )
+                ) && !validHttpSize
             ) {
                 return@mapNotNull null
             }
-            if (attribute == DiagnosticAttribute.PROVIDER_HTTP_OPERATION &&
-                (
-                    event.name != DiagnosticEventName.PROVIDER_HTTP_REQUEST ||
-                        event.attributes["provider_id"] != DiagnosticAttributeValue.Text("app.tsuzuki.mangaall") ||
-                        event.attributes["mangaall_network_source"] !=
-                        DiagnosticAttributeValue.Code(DiagnosticMangaAllNetworkSource.MANGABALL)
-                    )
-            ) {
+            if (attribute == DiagnosticAttribute.PROVIDER_HTTP_OPERATION && !validHttpOperation) {
                 return@mapNotNull null
             }
             if (attribute.name.startsWith("WEBCOMICS_") &&

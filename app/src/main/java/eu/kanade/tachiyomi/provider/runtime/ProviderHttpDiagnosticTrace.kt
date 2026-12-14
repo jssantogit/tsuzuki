@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.provider.runtime
 
 import tachiyomi.core.provider.runtime.ProviderHttpDiagnostic
 import tachiyomi.core.provider.runtime.ProviderHttpDiagnosticPhase
+import tachiyomi.core.provider.runtime.ProviderMangaAllHttpOperation
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttributeValue
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticEventName
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticMangaAllNetworkSource
@@ -35,19 +36,24 @@ internal fun ProviderHttpDiagnostic.toStructuredDiagnosticEvent(
         if (providerId == "app.tsuzuki.mangaall") {
             sourceFamilyForMangaAllHost(host)?.let { source ->
                 put("mangaall_network_source", DiagnosticAttributeValue.Code(source))
-                if (source == DiagnosticMangaAllNetworkSource.MANGABALL && host == "mangaball.net") {
-                    mangaBallOperation?.let {
-                        put(
-                            "provider_http_operation",
-                            DiagnosticAttributeValue.Code(DiagnosticRouterHttpOperation.valueOf(it.name)),
-                        )
-                        if (it == tachiyomi.core.provider.runtime.ProviderMangaBallHttpOperation.INVENTORY) {
-                            responseContentLengthBytes?.takeIf { size -> size in 0..64L * 1024 * 1024 }?.let { size ->
-                                put("http_response_content_length_bytes", DiagnosticAttributeValue.Number(size))
-                            }
-                            responseCharsObserved?.takeIf { size -> size in 0..64L * 1024 * 1024 }?.let { size ->
-                                put("http_response_chars_observed", DiagnosticAttributeValue.Number(size))
-                            }
+                val operation = when (host) {
+                    "mangaball.net" -> mangaAllOperation ?: mangaBallOperation
+                    "api.mangadex.org", "atsu.moe", "www.webtoons.com" -> mangaAllOperation
+                    else -> null
+                }
+                operation?.let {
+                    put(
+                        "provider_http_operation",
+                        DiagnosticAttributeValue.Code(DiagnosticRouterHttpOperation.valueOf(it.name)),
+                    )
+                    if (source != DiagnosticMangaAllNetworkSource.MANGABALL ||
+                        it == ProviderMangaAllHttpOperation.INVENTORY
+                    ) {
+                        responseContentLengthBytes?.takeIf { size -> size in 0..64L * 1024 * 1024 }?.let { size ->
+                            put("http_response_content_length_bytes", DiagnosticAttributeValue.Number(size))
+                        }
+                        responseCharsObserved?.takeIf { size -> size in 0..64L * 1024 * 1024 }?.let { size ->
+                            put("http_response_chars_observed", DiagnosticAttributeValue.Number(size))
                         }
                     }
                 }
@@ -119,6 +125,12 @@ internal fun sourceFamilyForMangaAllHost(host: String): DiagnosticMangaAllNetwor
             value.endsWith(".mangaina.com") -> DiagnosticMangaAllNetworkSource.WEBCOMICS
         value == "kagane.moe" ||
             value == "kstatic.to" -> DiagnosticMangaAllNetworkSource.KAGANE
+        value in setOf(
+            "www.webtoons.com",
+            "webtoon-phinf.pstatic.net",
+            "webtoon-image-phinf.pstatic.net",
+            "swebtoon-phinf.pstatic.net",
+        ) -> DiagnosticMangaAllNetworkSource.WEBTOON
         else -> null
     }
 }
