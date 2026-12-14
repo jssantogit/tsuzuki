@@ -17,6 +17,8 @@ import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.selects.select
@@ -25,6 +27,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import org.json.JSONTokener
@@ -109,26 +112,38 @@ class AndroidProviderBrowserHostService(
     private suspend fun readTextWithinDeadline(
         initialUrl: String,
         cssSelector: String,
+    ): String {
+        val webView = AtomicReference<WebView?>(null)
+        try {
+            return awaitText(initialUrl, cssSelector, webView)
+        } finally {
+            // Keep admission until destruction completes on the owner thread,
+            // including cancellation before the navigation has completed.
+            withContext(NonCancellable + Dispatchers.Main.immediate) {
+                destroyWebView(webView)
+            }
+        }
+    }
+
+    private fun destroyWebView(webView: AtomicReference<WebView?>) {
+        webView.getAndSet(null)?.let { view ->
+            runCatching { view.stopLoading() }
+            runCatching { view.destroy() }
+        }
+    }
+
+    private suspend fun awaitText(
+        initialUrl: String,
+        cssSelector: String,
+        webView: AtomicReference<WebView?>,
     ): String = suspendCancellableCoroutine { continuation ->
         val operationId = UUID.randomUUID().toString()
         val finished = AtomicBoolean(false)
-        val webView = AtomicReference<WebView?>(null)
 
         fun complete(outcome: Result<String>) {
             if (!finished.compareAndSet(false, true)) return
 
             activeCancellations.remove(operationId)
-            val destroy = {
-                webView.getAndSet(null)?.let { view ->
-                    runCatching { view.stopLoading() }
-                    runCatching { view.destroy() }
-                }
-            }
-            if (Looper.myLooper() == Looper.getMainLooper()) {
-                destroy()
-            } else {
-                mainHandler.post { destroy() }
-            }
             continuation.resumeWith(outcome)
         }
 
@@ -318,6 +333,7 @@ class AndroidProviderBrowserHostService(
                                 ProviderHostServiceException("Provider browser renderer exited"),
                             ),
                         )
+                        destroyWebView(webView)
                         return true
                     }
                 }
