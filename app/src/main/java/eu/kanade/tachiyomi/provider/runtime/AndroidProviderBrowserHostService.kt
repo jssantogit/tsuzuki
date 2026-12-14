@@ -4,9 +4,11 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.http.SslError
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.webkit.RenderProcessGoneDetail
+import android.webkit.ServiceWorkerClient
 import android.webkit.SslErrorHandler
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -40,6 +42,69 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
+
+
+private fun blockedProviderBrowserResponse(): WebResourceResponse =
+    WebResourceResponse(
+        "text/plain",
+        "utf-8",
+        403,
+        "Blocked by Provider network policy",
+        emptyMap(),
+        ByteArrayInputStream(ByteArray(0)),
+    )
+
+/**
+ * Service workers have a profile-scoped request path separate from WebViewClient.
+ * Keep the same origin policy on that path, and fail closed when interception is
+ * unavailable. Concurrent invocations for one profile must all permit a request.
+ */
+private object ProviderBrowserServiceWorkerPolicyRegistry {
+    private val activePolicies =
+        ConcurrentHashMap<String, ConcurrentHashMap<String, ProviderNetworkPolicy>>()
+    private val installedProfiles = ConcurrentHashMap.newKeySet<String>()
+    private val installLock = Any()
+
+    fun register(profileName: String, policy: ProviderNetworkPolicy): AutoCloseable {
+        val registrationId = UUID.randomUUID().toString()
+        activePolicies.computeIfAbsent(profileName) { ConcurrentHashMap() }[registrationId] = policy
+        return AutoCloseable {
+            activePolicies[profileName]?.let { registrations ->
+                registrations.remove(registrationId)
+                if (registrations.isEmpty()) activePolicies.remove(profileName, registrations)
+            }
+        }
+    }
+
+    @SuppressLint("NewApi")
+    fun install(view: WebView, profileName: String) {
+        synchronized(installLock) {
+            if (profileName in installedProfiles) return
+            val controller = WebViewCompat.getProfile(view).serviceWorkerController
+            if (
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.N &&
+                WebViewFeature.isFeatureSupported(WebViewFeature.SERVICE_WORKER_BASIC_USAGE)
+            ) {
+                if (WebViewFeature.isFeatureSupported(WebViewFeature.SERVICE_WORKER_SHOULD_INTERCEPT_REQUEST)) {
+                    controller.setServiceWorkerClient(
+                        object : ServiceWorkerClient() {
+                            override fun shouldInterceptRequest(request: WebResourceRequest): WebResourceResponse? {
+                                val policies = activePolicies[profileName]?.values?.toList().orEmpty()
+                                val allowed = policies.isNotEmpty() && policies.all { policy ->
+                                    runCatching { policy.validate(request.url.toString()) }.isSuccess
+                                }
+                                return if (allowed) null else blockedProviderBrowserResponse()
+                            }
+                        },
+                    )
+                } else {
+                    controller.serviceWorkerWebSettings.blockNetworkLoads = true
+                }
+            }
+            installedProfiles.add(profileName)
+        }
+    }
+}
 
 class AndroidProviderBrowserHostService(
     context: Context,
@@ -77,6 +142,7 @@ class AndroidProviderBrowserHostService(
             throw ProviderHostServiceException("Provider browser broker is closed")
         }
         val initialUrl = policy.validate(url, resolveAddress = false)
+        val serviceWorkerPolicy = ProviderBrowserServiceWorkerPolicyRegistry.register(providerProfileName, policy)
         return try {
             withTimeoutOrNull(TimeUnit.SECONDS.toMillis(timeoutSeconds)) {
                 coroutineScope {
@@ -109,6 +175,8 @@ class AndroidProviderBrowserHostService(
             throw error
         } catch (error: Exception) {
             throw ProviderHostServiceException("Provider browser operation failed", error)
+        } finally {
+            serviceWorkerPolicy.close()
         }
     }
 
@@ -174,6 +242,7 @@ class AndroidProviderBrowserHostService(
                 val view = WebView(context)
                 webView.set(view)
                 WebViewCompat.setProfile(view, providerProfileName)
+                ProviderBrowserServiceWorkerPolicyRegistry.install(view, providerProfileName)
                 configure(view)
 
                 var navigationGeneration = 0L
@@ -401,15 +470,7 @@ class AndroidProviderBrowserHostService(
         }
     }
 
-    private fun blockedResponse(): WebResourceResponse =
-        WebResourceResponse(
-            "text/plain",
-            "utf-8",
-            403,
-            "Blocked by Provider network policy",
-            emptyMap(),
-            ByteArrayInputStream(ByteArray(0)),
-        )
+    private fun blockedResponse(): WebResourceResponse = blockedProviderBrowserResponse()
 
     private fun decodeJavascriptText(rawValue: String): String? {
         val value = try {
