@@ -135,7 +135,8 @@ class ReaderEditionDefaultSkinContractTest {
         sources shouldContain "items("
         sources shouldContain "readerReleaseGroups(providerOptions)"
         sources shouldContain "first.contentSourceId"
-        sources shouldContain "itemsIndexed(releases, key = { _, option -> option.readerSourceKey })"
+        sources.replace(Regex("\\s+"), " ") shouldContain
+            "itemsIndexed(releases, key = { _, option -> option.readerSourceKey })"
         sources shouldContain "onSelectProvider(first)"
         sources shouldContain "option.scanlationGroup?.trim()?.takeIf(String::isNotBlank)"
         sources shouldContain "onSelectProvider(option)"
