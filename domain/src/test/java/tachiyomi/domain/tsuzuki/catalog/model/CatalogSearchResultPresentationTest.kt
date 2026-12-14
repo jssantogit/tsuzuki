@@ -733,6 +733,16 @@ class CatalogSearchResultPresentationTest {
 
         val publishedPeer = other.copy(externalIds = mapOf("mal" to "extent-main"))
         collapseCorroboratedSearchDuplicates(listOf(main, publishedPeer)) shouldBe listOf(main)
+        collapseFastCatalogPresentation(listOf(main, publishedPeer)) shouldBe listOf(main)
+    }
+
+    @Test
+    fun `fast grouping keeps conflicting full dates even within the same year`() {
+        val first = naruto.copy(startDate = "2020-01-01", authors = listOf("Creator"))
+        val other = first.copy(provider = "kitsu", providerId = "other", startDate = "2020-06-01")
+        collapseFastCatalogPresentation(listOf(first, other)) shouldBe listOf(first, other)
+        val yearOnly = other.copy(startDate = "2020")
+        collapseFastCatalogPresentation(listOf(first, yearOnly)) shouldBe listOf(first)
     }
 
     @Test
