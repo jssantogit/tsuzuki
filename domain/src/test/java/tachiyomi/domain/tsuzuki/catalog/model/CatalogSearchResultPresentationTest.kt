@@ -661,7 +661,12 @@ class CatalogSearchResultPresentationTest {
 
         val crossed = artist.copy(authors = listOf("Different author"), artists = listOf("Eiichiro Oda"))
         collapseCorroboratedSearchDuplicates(listOf(author, crossed)) shouldBe listOf(author, crossed)
-        val missingRole = author.copy(provider = "kitsu", providerId = "role-missing", artists = listOf("Eiichiro Oda"))
+        val missingRole = author.copy(
+            provider = "kitsu",
+            providerId = "role-missing",
+            authors = emptyList(),
+            artists = listOf("Eiichiro Oda"),
+        )
         collapseCorroboratedSearchDuplicates(listOf(author, missingRole)) shouldBe listOf(author, missingRole)
     }
 
