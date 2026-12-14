@@ -480,7 +480,7 @@ class CollectProviderReadingEvidence private constructor(
                             // own bounded lane after the primary deadline has finished.
                             val blockedFallback = preferredBinding == null && blockedPreferredBinding != null &&
                                 target.registration.descriptor.id.value == "app.tsuzuki.mangaall" &&
-                                target.registration.descriptor.version.code in setOf(11L, 12L, 13L, 14L, 15L, 16L, 17L)
+                                target.registration.descriptor.version.code in 11L..18L
                             val selected = preferredBinding ?: blockedPreferredBinding.takeIf { blockedFallback }
                             val independent = unresolvedDiscovery
                             if (stillEnabled && finished != null && selected == null && independent != null) {
@@ -769,7 +769,7 @@ class CollectProviderReadingEvidence private constructor(
                         diagnosticStage = DiagnosticStage.READ
                         onStageChanged(diagnosticStage)
                         val descriptor = target.registration.descriptor
-                        if (descriptor.id.value == "app.tsuzuki.mangaall" && descriptor.version.code == 17L) {
+                        if (descriptor.id.value == "app.tsuzuki.mangaall" && descriptor.version.code in 17L..18L) {
                             // Keep the independently verified portfolio, but do not spend
                             // the remaining discovery deadline on its chapter collection.
                             onUnresolvedSourcesReady(discovery.value)
@@ -1153,8 +1153,8 @@ class CollectProviderReadingEvidence private constructor(
         val collectedWorkSources = linkedMapOf<ProviderBindingRef, ProviderWorkSourceAssessment>()
         val nativePreviews = mutableMapOf<ProviderBindingRef, NativePreview>()
         val fairDiscovery = target.registration.descriptor.id.value == "app.tsuzuki.mangaall" &&
-            target.registration.descriptor.version.code in setOf(12L, 13L, 14L, 15L, 16L, 17L)
-        val boundedDiscovery = fairDiscovery && target.registration.descriptor.version.code in setOf(14L, 15L, 16L, 17L)
+            target.registration.descriptor.version.code in 12L..18L
+        val boundedDiscovery = fairDiscovery && target.registration.descriptor.version.code in 14L..18L
         val supportedFamilies = supportedCollectionFamilies(target)
         val sourceCollectionLimit = maxOf(MAX_COVERAGE_CONTENDERS, supportedFamilies.size)
         fun coverageFamiliesSatisfied(sources: List<ProviderWorkSourceAssessment>): Boolean =
@@ -1760,7 +1760,7 @@ class CollectProviderReadingEvidence private constructor(
         val providerVersionCode = target.registration.descriptor.version.code
         if (diagnostics.detailedCaptureActive &&
             target.registration.descriptor.id.value == "app.tsuzuki.mangaall" &&
-            providerVersionCode in setOf(13L, 14L, 15L, 16L, 17L)
+            providerVersionCode in 13L..18L
         ) {
             val expandedSources = setOf("mangaball", "atsumaru", "webcomics", "webtoon")
             for ((source, rows) in matches.groupBy { it.externalWorkId.substringBefore(':') }) {
@@ -1870,7 +1870,7 @@ class CollectProviderReadingEvidence private constructor(
         preferredInventoryEmpty: Boolean,
     ): ProviderReadingEvidenceCollection {
         val descriptor = target.registration.descriptor
-        val fullSupplementation = descriptor.version.code in setOf(11L, 12L, 13L, 14L, 15L, 16L, 17L)
+        val fullSupplementation = descriptor.version.code in 11L..18L
         val supportedFacets = if (fullSupplementation) MANGAALL_MANGADEX_LANGUAGES else setOf("en", "pt-br")
         if (descriptor.id.value != "app.tsuzuki.mangaall" ||
             target.facetId !in supportedFacets ||
@@ -2056,7 +2056,7 @@ class CollectProviderReadingEvidence private constructor(
     ): ProviderReadingEvidenceCollection {
         var allLookupsComplete = titles.size <= MAX_EMPTY_BINDING_FALLBACK_QUERIES
         val fullSupplementation =
-            target.registration.descriptor.version.code in setOf(11L, 12L, 13L, 14L, 15L, 16L, 17L)
+            target.registration.descriptor.version.code in 11L..18L
         val attemptedRefs = mutableSetOf<ProviderBindingRef>()
         val accumulatedEvidence = mutableListOf<ChapterEvidence>()
         val accumulatedProgress = mutableListOf<ProviderProvisionalCursorProgress>()
@@ -2166,7 +2166,7 @@ class CollectProviderReadingEvidence private constructor(
             ).filter { assessment ->
                 assessment.ref != preferredRef && assessment.canCollectProvisionalChapters
             }
-            val verified = if (target.registration.descriptor.version.code in setOf(12L, 13L, 14L, 15L, 16L, 17L)) {
+            val verified = if (target.registration.descriptor.version.code in 12L..18L) {
                 reserveSourceFamilySlots(
                     eligible,
                     attemptedRefs,
@@ -2349,7 +2349,7 @@ class CollectProviderReadingEvidence private constructor(
         // A slow source must not consume the entire alternative-source deadline.
         // Keep two independent lanes only for the expanded candidate; serialize
         // publication so callback-owned evidence and cursor buffers stay atomic.
-        val parallelism = if (target.registration.descriptor.version.code in setOf(13L, 14L, 15L, 16L, 17L)) 2 else 1
+        val parallelism = if (target.registration.descriptor.version.code in 13L..18L) 2 else 1
         val publicationMutex = Mutex()
         try {
             collectSourceLanes(selected, parallelism) { source ->

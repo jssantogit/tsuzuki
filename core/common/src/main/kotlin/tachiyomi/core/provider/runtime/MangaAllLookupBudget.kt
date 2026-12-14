@@ -1,7 +1,7 @@
 package tachiyomi.core.provider.runtime
 
 /**
- * Keep code17 lookup's ordinary five-second wall deadline. Reserve time for the
+ * Keep code17/18 lookup's ordinary five-second wall deadline. Reserve time for the
  * JS router to settle rejected source promises, emit valid independent candidates
  * and serialize the result instead of losing the entire parallel lookup.
  */
@@ -29,5 +29,5 @@ object MangaAllLookupBudget {
         }
 
     private fun applies(providerId: String, versionCode: Long, capabilityId: String): Boolean =
-        providerId == "app.tsuzuki.mangaall" && versionCode == 17L && capabilityId == "reading.lookup"
+        providerId == "app.tsuzuki.mangaall" && versionCode in 17L..18L && capabilityId == "reading.lookup"
 }

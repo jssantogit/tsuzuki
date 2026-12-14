@@ -160,6 +160,8 @@ class MangaBallResponseProjectionTest {
         lookup?.forRequest("""{"title_id":"work","unexpected":true}""") shouldBe null
         lookup?.forRequest("""{"title_id":"invalid/work"}""") shouldBe null
         MangaBallInventoryScope.fromInvocation(request.copy(artifactVersionCode = 16), input) shouldBe null
+        MangaBallInventoryScope.fromInvocation(request.copy(artifactVersionCode = 18), input) shouldBe scope
+        MangaBallInventoryScope.fromInvocation(request.copy(artifactVersionCode = 19), input) shouldBe null
         val other = """{"id":"en","title_id":"work","language":"en","name":"${"x".repeat(500)}"}"""
         val chosen = """{"id":"pt","title_id":"work","language":"pt-pt"}"""
         val brazil = """{"id":"br","title_id":"work","language":"pt-br"}"""

@@ -71,6 +71,20 @@ class MangaAllInventoryContinuationCacheTest {
     }
 
     @Test
+    fun `code18 continuation stays isolated from code17 and unreviewed future packages`() {
+        val cache = MangaAllInventoryContinuationCache()
+        val nextRequest = request.copy(artifactVersionCode = 18)
+        val nextBytes = byteArrayOf(1, 2, 4)
+        val first = requireNotNull(cache.open(nextRequest, input(), nextBytes))
+        first.capture(http, "code18 inventory")
+        first.complete(reply(cursor))
+        requireNotNull(cache.open(request, input(cursor), bytes)).cachedEnvelope(http) shouldBe null
+        requireNotNull(cache.open(nextRequest, input(cursor), nextBytes))
+            .cachedEnvelope(http) shouldBe "code18 inventory"
+        cache.open(request.copy(artifactVersionCode = 19), input(cursor), nextBytes) shouldBe null
+    }
+
+    @Test
     fun `failed or unrelated acquisition cannot publish continuation`() {
         val cache = MangaAllInventoryContinuationCache()
         val initial = requireNotNull(cache.open(request, input(), bytes))

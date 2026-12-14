@@ -7,7 +7,7 @@ import kotlinx.serialization.json.JsonObject
 import okhttp3.HttpUrl
 
 /**
- * Size-only projection for the reviewed code17 inventory endpoints. Retains every row
+ * Size-only projection for the reviewed code17/18 inventory endpoints. Retains every row
  * (including invalid rows), the source pagination fields and adapter-consumed evidence.
  * No filtering, new network permission, or inferred terminal page.
  */

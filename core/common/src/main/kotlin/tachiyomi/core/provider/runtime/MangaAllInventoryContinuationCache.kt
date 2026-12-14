@@ -8,7 +8,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.security.MessageDigest
 
 /**
- * Short-lived, in-memory transport snapshot for code17 adapters that download the
+ * Short-lived, in-memory transport snapshot for code17/18 adapters that download the
  * entire public inventory for each page. Only a successful runtime response can
  * associate that snapshot with its exact next cursor. A fresh scan always fetches
  * from the network. This cache is not a source association or Reader grant.
@@ -93,7 +93,7 @@ class MangaAllInventoryContinuationCache(
         inputJson: String,
         packageBytes: ByteArray,
     ): Session? {
-        if (request.providerId != "app.tsuzuki.mangaall" || request.artifactVersionCode != 17L ||
+        if (request.providerId != "app.tsuzuki.mangaall" || request.artifactVersionCode !in 17L..18L ||
             request.capabilityId != "reading.chapters" || request.capabilityVersion != 1
         ) {
             return null
