@@ -126,6 +126,34 @@ class ProviderBrowserEvolutionTest {
         }
     }
 
+    @Test
+    fun closeRejectsActiveAndQueuedReads() = runBlocking {
+        withBrowser("<html><body></body></html>") { browser, server ->
+            val first = async(Dispatchers.IO) {
+                runCatching { browser.readText(server.url("/active").toString(), "#probe") }
+            }
+            val request = withContext(Dispatchers.IO) { server.takeRequest(5, TimeUnit.SECONDS) }
+            assertTrue(request != null)
+            val second = async(Dispatchers.IO) {
+                runCatching { browser.readText(server.url("/queued").toString(), "#probe") }
+            }
+            browser.close()
+            withTimeout(2_000) {
+                assertTrue(first.await().isFailure)
+                assertTrue(second.await().isFailure)
+            }
+        }
+    }
+
+    @Test
+    fun invalidSelectorIsTerminal() = runBlocking {
+        withBrowser("<html><body><div>ready</div></body></html>") { browser, server ->
+            val failure = runCatching { browser.readText(server.url("/page").toString(), "[") }
+                .exceptionOrNull()
+            assertEquals("Provider browser selector is invalid", failure?.message)
+        }
+    }
+
     private suspend fun withBrowser(
         html: String,
         status: Int = 200,
