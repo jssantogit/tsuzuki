@@ -188,24 +188,27 @@ class CatalogSearchIdentityReplayTest {
             merged.startDate shouldBe mal.startDate
             merged.externalIds["hikka"] shouldBe hikka.providerId
         }
+        val malWithExtent = mal.copy(chapterCount = 120, volumeCount = 10, authors = listOf("Creator"))
+        val hikkaWithExtent = hikka.copy(chapterCount = 120, volumeCount = 10, authors = listOf("Creator"))
+        conflictsVerifiedPublicationDate(malWithExtent, hikkaWithExtent) shouldBe false
         listOf(
             hikka.copy(externalIds = emptyMap()),
             hikka.copy(externalIds = mapOf("mal" to "wrong")),
             hikka.copy(startDate = "2008-10-12"),
             hikka.copy(startDate = "2009-10-13"),
             hikka.copy(format = CatalogItemFormat.NOVEL),
-            hikka.copy(chapterCount = 10),
-            hikka.copy(authors = listOf("Unrelated creator")),
+            hikkaWithExtent.copy(chapterCount = 10),
+            hikkaWithExtent.copy(volumeCount = 2),
+            hikkaWithExtent.copy(authors = listOf("Unrelated creator")),
             hikka.copy(title = "Unrelated title", titles = emptyMap()),
         ).forEach { candidate ->
-            conflictsVerifiedPublicationDate(mal, candidate) shouldBe true
+            conflictsVerifiedPublicationDate(malWithExtent, candidate) shouldBe true
         }
 
         val kitsu = hikka.copy(provider = "kitsu", providerId = "fixture-kitsu")
         conflictsVerifiedPublicationDate(mal, kitsu) shouldBe true
         val kitsuWithMatchingExtent = kitsu.copy(chapterCount = 120)
-        val malWithMatchingExtent = mal.copy(chapterCount = 120)
-        conflictsVerifiedPublicationDate(malWithMatchingExtent, kitsuWithMatchingExtent) shouldBe false
+        conflictsVerifiedPublicationDate(malWithExtent, kitsuWithMatchingExtent) shouldBe false
     }
 
     @Test
