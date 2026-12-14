@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogIdentityEvidence
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogPage
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogQuery
@@ -732,6 +733,11 @@ class ResolveCanonicalMetadataTest {
                 authors = listOf("Foreign writer"),
                 hasIdentityConflict = true,
             ),
+            CatalogItem(
+                "kitsu", "k1", "Foreign title",
+                identityEvidence = listOf(CatalogIdentityEvidence("kitsu", "k1", "mal", "wrong")),
+            ),
+            CatalogItem("kitsu", "k1", "Foreign title", identityConflict = true),
         )
         for ((index, detail) in wrongDetails.withIndex()) {
             val registry = FakeRegistry(listOf(FakeMetadataProvider("kitsu", detail), mal))
