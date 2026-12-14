@@ -165,7 +165,31 @@ class AnilistCatalogProviderTest {
         match?.rating?.providerId shouldBe "anilist"
         match?.rating?.scaleMax shouldBe 100.0
         client.lastVariables["idMal"]?.jsonPrimitive?.content shouldBe "202"
-        client.lastQuery.contains("query MangaRatingByMal(${'
+        client.lastQuery.contains("query MangaRatingByMal(") shouldBe true
+        client.lastQuery.contains("idMal: Int!") shouldBe true
+        client.lastQuery.contains("Media(idMal:") shouldBe true
+        client.lastQuery.contains("countryOfOrigin") shouldBe true
+        client.lastQuery.contains("title { romaji english native }") shouldBe true
+    }
+
+    @Test
+    fun `rating-only MAL lookup rejects a different catalog format without promoting the mapping`() = runTest {
+        val client = FakeAnilistGraphqlClient(mediaResponse(media()))
+        val provider = AnilistCatalogProvider(client, json)
+        val item = CatalogItem(
+            provider = "mal",
+            providerId = "202",
+            title = "Solo Leveling",
+            format = CatalogItemFormat.MANGA,
+        )
+
+        provider.ratingFor(item).getOrThrow() shouldBe null
+        client.lastVariables["idMal"]?.jsonPrimitive?.content shouldBe "202"
+        client.callCount shouldBe 1
+    }
+
+    @Test
+    fun `rating-only MAL lookup rejects conflicts and mismatched returned identities`() = runTest {
         val client = FakeAnilistGraphqlClient(mediaResponse(media(idMal = 999)))
         val provider = AnilistCatalogProvider(client, json)
         val item = CatalogItem(provider = "mal", providerId = "202", title = "Solo Leveling")
