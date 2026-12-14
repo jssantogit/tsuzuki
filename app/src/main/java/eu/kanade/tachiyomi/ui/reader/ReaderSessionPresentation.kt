@@ -81,6 +81,8 @@ internal fun readerProviderSourceName(id: String?): String? = when (id) {
     "atsumaru" -> "Atsumaru"
     "onisaga" -> "OniSaga"
     "webcomics" -> "Webcomics"
+    "kagane" -> "Kagane"
+    "webtoon" -> "Webtoon"
     else -> null
 }
 
