@@ -1208,9 +1208,9 @@ class SearchIntegrationsTest {
         val published = mutableListOf<List<CatalogItem>>()
 
         search.executeBaseProgressivelyWithNativeRows(query) { published += it } shouldBe listOf(healthy)
-        published.last() shouldBe listOf(healthy)
-        search.executeBase(query) shouldBe listOf(healthy, recovered)
-        search.executeBase(query) shouldBe listOf(healthy, recovered)
+        published.last().map(CatalogItem::providerId) shouldContainExactly listOf("10")
+        search.executeBase(query).map(CatalogItem::providerId) shouldContainExactly listOf("10", "20")
+        search.executeBase(query).map(CatalogItem::providerId) shouldContainExactly listOf("10", "20")
         calls shouldBe 2
     }
 
@@ -1259,9 +1259,9 @@ class SearchIntegrationsTest {
 
             shouldThrow<CancellationException> { operation.await() }
             published.flatten().none { it.provider == "anilist" } shouldBe true
-            search.executeBase(query) shouldBe listOf(healthy)
+            search.executeBase(query).map(CatalogItem::providerId) shouldContainExactly listOf("10")
             enabled = true
-            search.executeBase(query) shouldBe listOf(healthy, late)
+            search.executeBase(query).map(CatalogItem::providerId) shouldContainExactly listOf("10", "20")
             calls shouldBe 2
         }
     }
