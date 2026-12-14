@@ -330,6 +330,31 @@ class RatingEnrichmentCacheTest {
     }
 
     @Test
+    fun `conflicting identity revokes both handoffs and rejects late writers`() = runTest {
+        val cache = cache()
+        val work = item(emptyMap()).copy(country = "JP")
+        val match = CatalogRatingMatch("m1", ExternalRating("mal", "MAL", 8.4, 10.0), false)
+        val anchors = mapOf("kitsu" to "k1")
+        val scores = listOf(CatalogScore("mal", 8.4, 10.0))
+        cache.rememberCorroborated(work, listOf(match), "cfg")
+        cache.rememberDetailRatings(anchors, scores, "cfg", "JP")
+        val previousRevision = cache.detailRatingChanges.value
+
+        cache.blockConflictingTransfers(anchors, "cfg")
+        cache.rememberCorroborated(work, listOf(match), "cfg")
+        cache.rememberDetailRatings(anchors, scores, "cfg", "JP")
+
+        cache.hasBlockedTransfers(work, "cfg") shouldBe true
+        cache.corroboratedFor(anchors, "mal", "cfg", "JP") shouldBe null
+        cache.detailRatingsFor(work, "cfg") shouldBe null
+        (cache.detailRatingChanges.value > previousRevision) shouldBe true
+        cache.hasBlockedTransfers(work, "other") shouldBe false
+
+        cache.rememberCorroborated(work, listOf(match), "other")
+        cache.corroboratedFor(anchors, "mal", "other", "JP") shouldBe match
+    }
+
+    @Test
     fun `quarantined catalog rows cannot seed corroborated handoff`() = runTest {
         val cache = cache()
         val match = CatalogRatingMatch("m1", ExternalRating("mal", "MAL", 8.4, 10.0), false)
