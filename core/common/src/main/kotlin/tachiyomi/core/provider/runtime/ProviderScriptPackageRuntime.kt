@@ -105,7 +105,7 @@ class ProviderScriptPackageRuntime(
                     mangaAllChapterSnapshot = hostServices.mangaAllChapterSnapshot?.takeIf {
                         capabilityId == "reading.chapters" &&
                             providerPackage.manifest.id == "app.tsuzuki.mangaall" &&
-                            providerPackage.manifest.version.code >= 11L &&
+                            providerPackage.manifest.version.code in 11L..18L &&
                             providerPackage.manifest.minHostApi >= 2 &&
                             providerPackage.manifest.permissions.mangaAllChapterSnapshot.enabled &&
                             providerPackage.manifest.permissions.network?.localNetwork == false &&

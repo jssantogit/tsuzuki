@@ -457,8 +457,8 @@ class SearchIntegrations(
         val unresolvedGroups = searchDuplicateCandidateGroups(items).filter { indices ->
             applySearchDuplicateEvidence(indices.map { items[it] }, details, collapse = true).size > 1
         }
-        val aliasCandidates = (unresolvedIdentityGroups + unresolvedGroups).flatten().distinct()
-            .map { items[it] }.mapNotNull { item ->
+        val unresolvedIndices = (unresolvedIdentityGroups + unresolvedGroups).flatten().distinct()
+        val aliasCandidates = unresolvedIndices.map { items[it] }.mapNotNull { item ->
             val key = item.provider to item.providerId
             if (key in existing) return@mapNotNull null
             val provider = providers[item.provider] as? CreatorAliasProvider ?: return@mapNotNull null

@@ -245,13 +245,19 @@ class ProviderScriptPackageRuntimeTest {
         }
         val services = ProviderHostServices(mangaAllChapterSnapshot = bridge)
         val runtime = ProviderScriptPackageRuntime()
-        runtime.invoke(granted, "reading.chapters", 1, "{}", services) shouldBe
-            ProviderPackageExecution.Success("""{"chapters":["first","second"]}""")
-        calls.size shouldBe 2
+        for (version in 11L..18L) {
+            val reviewed = granted.copy(
+                manifest = granted.manifest.copy(version = ProviderManifestVersion("fixture", version)),
+            )
+            runtime.invoke(reviewed, "reading.chapters", 1, "{}", services) shouldBe
+                ProviderPackageExecution.Success("""{"chapters":["first","second"]}""")
+        }
+        calls.size shouldBe 16
 
         // All invalid/legacy grants deny the *same injected* native bridge.
         val denied = listOf(
             granted.copy(manifest = granted.manifest.copy(version = ProviderManifestVersion("0.5.5", 10))),
+            granted.copy(manifest = granted.manifest.copy(version = ProviderManifestVersion("unreviewed", 19))),
             granted.copy(manifest = granted.manifest.copy(id = "foreign.provider")),
             granted.copy(manifest = granted.manifest.copy(minHostApi = 1)),
             granted.copy(manifest = granted.manifest.copy(permissions = ProviderManifestPermissions())),
@@ -260,7 +266,7 @@ class ProviderScriptPackageRuntimeTest {
             runtime.invoke(candidate, "reading.chapters", 1, "{}", services) shouldBe
                 ProviderPackageExecution.Failure(ProviderPackageFailure.MODULE_ERROR)
         }
-        calls.size shouldBe 2
+        calls.size shouldBe 16
     }
 
     @Test
