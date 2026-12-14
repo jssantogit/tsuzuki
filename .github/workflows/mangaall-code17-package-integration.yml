@@ -82,7 +82,7 @@ jobs:
       - name: Run exact package compatibility test and reject skipped tests
         run: |
           set -euo pipefail
-          ./gradlew :app:testDebugUnitTest --tests '*MangaAllCode17PackageIntegrationTest' --stacktrace
+          bash .github/scripts/gradle-maven-retry.sh :app:testDebugUnitTest --tests '*MangaAllCode17PackageIntegrationTest' --stacktrace
           python3 - <<'PY'
           import os
           from pathlib import Path
