@@ -299,47 +299,63 @@ class SearchIntegrations(
                     response?.let { (item.provider to item.providerId) to it }
                 }
             }.awaitAll().filterNotNull().toMap()
-            val unresolved = unresolvedGroups.filter { indices ->
-                applySearchDuplicateEvidence(indices.map { items[it] }, details, collapse = true).size > 1
-            }
-            val aliasCandidates = unresolved.flatten().distinct().map { items[it] }.mapNotNull { item ->
-                val provider = providers[item.provider] as? CreatorAliasProvider ?: return@mapNotNull null
-                val detail = details[item.provider to item.providerId] ?: item
-                if (mergeVerifiedNativeRatingMetadata(item, detail) == null) return@mapNotNull null
-                if (detail.authors.isEmpty() && detail.artists.isEmpty()) return@mapNotNull null
-                detail to provider
-            }.distinctBy { (item, _) -> item.provider to item.providerId }.take(4)
             // Native details can settle duplicates without waiting for the separate alias phase.
-            if (details.isNotEmpty() && aliasCandidates.isNotEmpty()) {
+            if (details.isNotEmpty()) {
                 onDetailsReady(SearchDuplicateEvidence(details = details))
             }
-            val aliases = aliasCandidates.map { (item, provider) ->
-                async {
-                    val names = gate.withPermit {
-                        withTimeoutOrNull(8_000L) {
-                            try {
-                                val evidence =
-                                    provider.creatorAliases(item.providerId).getOrNullPreservingCancellation()
-                                        ?: return@withTimeoutOrNull emptyList()
-                                val credits = item.authors.map { CreatorCreditRole.AUTHOR to it } +
-                                    item.artists.map { CreatorCreditRole.ARTIST to it }
-                                verifiedCatalogCreatorAliasGroups(item.providerId, credits, evidence).flatMap { group ->
-                                    group.credits.map { it.first }.distinct().map { role ->
-                                        SearchCreatorAliasGroup(role, group.names)
-                                    }
-                                }
-                            } catch (error: CancellationException) {
-                                throw error
-                            } catch (_: Exception) {
-                                emptyList()
-                            }
-                        }.orEmpty()
-                    }
-                    (item.provider to item.providerId) to names
-                }
-            }.awaitAll().toMap()
+            val aliases = fetchVerifiedCreatorAliases(items, details)
             SearchDuplicateEvidence(details, aliases)
         }
+
+    /**
+     * Reuse already acquired native details to obtain source-attested creator aliases.
+     * This keeps smoke and normal Search on the same role-aware comparison path
+     * without issuing duplicate detail requests or persisting aliases as credits.
+     */
+    suspend fun fetchVerifiedCreatorAliases(
+        items: List<CatalogItem>,
+        details: Map<Pair<String, String>, CatalogItem>,
+    ): Map<Pair<String, String>, List<SearchCreatorAliasGroup>> = coroutineScope {
+        val providers = registry.metadataProviders().associateBy { it.integrationId.value }
+        val unresolvedGroups = searchDuplicateCandidateGroups(items).filter { indices ->
+            applySearchDuplicateEvidence(indices.map { items[it] }, details, collapse = true).size > 1
+        }
+        val aliasCandidates = unresolvedGroups.flatten().distinct().map { items[it] }.mapNotNull { item ->
+            val provider = providers[item.provider] as? CreatorAliasProvider ?: return@mapNotNull null
+            val detail = details[item.provider to item.providerId] ?: item
+            if (detail.hasIdentityConflict || mergeVerifiedNativeRatingMetadata(item, detail) == null) {
+                return@mapNotNull null
+            }
+            if (detail.authors.isEmpty() && detail.artists.isEmpty()) return@mapNotNull null
+            detail to provider
+        }.distinctBy { (item, _) -> item.provider to item.providerId }.take(4)
+        val gate = Semaphore(3)
+        aliasCandidates.map { (item, provider) ->
+            async {
+                val names = gate.withPermit {
+                    withTimeoutOrNull(8_000L) {
+                        try {
+                            val evidence =
+                                provider.creatorAliases(item.providerId).getOrNullPreservingCancellation()
+                                    ?: return@withTimeoutOrNull emptyList()
+                            val credits = item.authors.map { CreatorCreditRole.AUTHOR to it } +
+                                item.artists.map { CreatorCreditRole.ARTIST to it }
+                            verifiedCatalogCreatorAliasGroups(item.providerId, credits, evidence).flatMap { group ->
+                                group.credits.map { it.first }.distinct().map { role ->
+                                    SearchCreatorAliasGroup(role, group.names)
+                                }
+                            }
+                        } catch (error: CancellationException) {
+                            throw error
+                        } catch (_: Exception) {
+                            emptyList()
+                        }
+                    }.orEmpty()
+                }
+                (item.provider to item.providerId) to names
+            }
+        }.awaitAll().toMap()
+    }
 
     fun projectSearchResults(
         items: List<CatalogItem>,

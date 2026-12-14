@@ -257,9 +257,16 @@ class MangaAllSmokeProbe(
                                 explicitPrincipalEdition = selected != null
                             }
                             if (selected == null) {
+                                val creatorAliases = searchIntegrations.fetchVerifiedCreatorAliases(
+                                    detailCandidates,
+                                    nativeDetails,
+                                )
                                 val projection = searchIntegrations.projectSearchResultsWithGroups(
                                     detailCandidates,
-                                    SearchDuplicateEvidence(details = nativeDetails),
+                                    SearchDuplicateEvidence(
+                                        details = nativeDetails,
+                                        creatorAliases = creatorAliases,
+                                    ),
                                 )
                                 val native = selectCorroboratedSmokeCandidate(eligible, projection)
                                 if (native != null) {
