@@ -34,6 +34,7 @@ import tachiyomi.domain.tsuzuki.catalog.model.mergeVerifiedNativeBibliographyMet
 import tachiyomi.domain.tsuzuki.catalog.model.mergeVerifiedNativeRatingMetadata
 import tachiyomi.domain.tsuzuki.catalog.model.prioritizeCatalogSearchResults
 import tachiyomi.domain.tsuzuki.catalog.model.reconcileSearchIdentityGroupsAfterDetails
+import tachiyomi.domain.tsuzuki.catalog.model.safeExternalIdsOrNull
 import tachiyomi.domain.tsuzuki.catalog.model.searchDuplicateCandidateGroups
 import tachiyomi.domain.tsuzuki.catalog.model.verifiesNativeCatalogDetail
 import tachiyomi.domain.tsuzuki.catalog.model.withQuarantinedIdentity
@@ -152,7 +153,7 @@ class SearchIntegrations(
     fun refreshProjectedRatings(items: List<CatalogItem>): List<CatalogItem> {
         val activeProviderIds = registry.ratingsProviders().map { it.integrationId.value }.toSet()
         return items.map { item ->
-            val safeItem = if (item.hasIdentityConflict) item.withQuarantinedIdentity() else item
+            val safeItem = if (item.safeExternalIdsOrNull() == null) item.withQuarantinedIdentity() else item
             safeItem.withRatingScores(safeItem.activeScores(activeProviderIds))
         }
     }
@@ -802,7 +803,7 @@ class SearchIntegrations(
         if (!configurationCurrent()) return@coroutineScope restoreCurrentRatings()
         if (providers.isEmpty()) {
             val cleared = items.map { item ->
-                val safeItem = if (item.hasIdentityConflict) item.withQuarantinedIdentity() else item
+                val safeItem = if (item.safeExternalIdsOrNull() == null) item.withQuarantinedIdentity() else item
                 safeItem.copy(
                     score = null,
                     scores = emptyList(),
@@ -830,7 +831,7 @@ class SearchIntegrations(
         val publishMutex = Mutex()
 
         val preparedItems = items.map { item ->
-            val safeItem = if (item.hasIdentityConflict) item.withQuarantinedIdentity() else item
+            val safeItem = if (item.safeExternalIdsOrNull() == null) item.withQuarantinedIdentity() else item
             safeItem.withRatingScores(safeItem.activeScores(activeProviderIds))
         }
         preparedItems.forEachIndexed { index, prepared ->
@@ -840,7 +841,7 @@ class SearchIntegrations(
         }
 
         val preparedPeers = additionalCandidates.map { item ->
-            val safeItem = if (item.hasIdentityConflict) item.withQuarantinedIdentity() else item
+            val safeItem = if (item.safeExternalIdsOrNull() == null) item.withQuarantinedIdentity() else item
             safeItem.withRatingScores(safeItem.activeScores(activeProviderIds))
         }
         val candidatesByProvider = (preparedItems + preparedPeers).groupBy(CatalogItem::provider)
@@ -1317,7 +1318,7 @@ class SearchIntegrations(
         providerCandidates: List<CatalogItem>,
     ): CatalogRatingMatch? {
         val candidate = matchRatingOnlyCandidate(item, providerCandidates) ?: return null
-        if (candidate.hasIdentityConflict) return null
+        if (candidate.safeExternalIdsOrNull() == null || item.safeExternalIdsOrNull() == null) return null
         val knownId = if (item.provider == providerId) item.providerId else item.externalIds[providerId]
         if (knownId != null && candidate.providerId != knownId) return null
         val score = (candidate.scores + listOfNotNull(candidate.score))
