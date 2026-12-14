@@ -101,7 +101,7 @@ class DefaultProviderHttpHostService(
             execute(
                 request = request,
                 requireSuccessful = false,
-            ) { statusCode, body, finalRequest ->
+            ) { statusCode, body, finalRequest, onCharsObserved ->
                 val original = request.url.toHttpUrlOrNull()
                 val finalUrl = finalRequest.url
                 val unchanged = statusCode == 200 && original == finalUrl && finalRequest.method == request.method.name
@@ -124,11 +124,15 @@ class DefaultProviderHttpHostService(
                     else -> ProviderHttpProtocol.MAX_INVENTORY_BODY_CHARS
                 }
                 val text = when {
-                    mangaBallInventory -> body?.readBoundedText(MangaBallResponseProjection.MAX_UPSTREAM_CHARS)
-                        ?.let { MangaBallResponseProjection.project(it, limit, scope, extended) }.orEmpty()
-                    otherInventory != null -> body?.readBoundedText(MangaAllChapterResponseProjection.MAX_UPSTREAM_CHARS)
-                        ?.let { MangaAllChapterResponseProjection.project(it, limit, otherInventory, extended) }.orEmpty()
-                    else -> body?.readBoundedText(maxTextChars).orEmpty()
+                    mangaBallInventory -> body?.readBoundedText(
+                        MangaBallResponseProjection.MAX_UPSTREAM_CHARS,
+                        onCharsObserved,
+                    )?.let { MangaBallResponseProjection.project(it, limit, scope, extended) }.orEmpty()
+                    otherInventory != null -> body?.readBoundedText(
+                        MangaAllChapterResponseProjection.MAX_UPSTREAM_CHARS,
+                        onCharsObserved,
+                    )?.let { MangaAllChapterResponseProjection.project(it, limit, otherInventory, extended) }.orEmpty()
+                    else -> body?.readBoundedText(maxTextChars, onCharsObserved).orEmpty()
                 }
                 if (extended) {
                     ProviderHttpProtocol.encodeInventoryResponse(statusCode, text).also {
@@ -147,8 +151,8 @@ class DefaultProviderHttpHostService(
                 url = url,
             ),
             requireSuccessful = true,
-        ) { _, body, _ ->
-            body?.readBoundedText(maxTextChars).orEmpty()
+        ) { _, body, _, onCharsObserved ->
+            body?.readBoundedText(maxTextChars, onCharsObserved).orEmpty()
         }
     }
 
@@ -159,7 +163,7 @@ class DefaultProviderHttpHostService(
                 url = url,
             ),
             requireSuccessful = true,
-        ) { _, body, _ ->
+        ) { _, body, _, _ ->
             body?.readBoundedBytes(maxResponseBytes) ?: ByteArray(0)
         }
         resources.put(
@@ -176,7 +180,7 @@ class DefaultProviderHttpHostService(
                 url = url,
             ),
             requireSuccessful = true,
-        ) { _, body, _ ->
+        ) { _, body, _, _ ->
             body?.readBoundedBytes(maxResponseBytes) ?: ByteArray(0)
         }
     }
@@ -184,7 +188,7 @@ class DefaultProviderHttpHostService(
     private fun <T> execute(
         request: ProviderHttpRequest,
         requireSuccessful: Boolean,
-        consume: (Int, ResponseBody?, Request) -> T,
+        consume: (Int, ResponseBody?, Request, (Long) -> Unit) -> T,
     ): T {
         if (closed.get()) {
             val started = System.nanoTime()
@@ -267,6 +271,8 @@ class DefaultProviderHttpHostService(
 
             var response: Response? = null
             var statusCode: Int? = null
+            var responseContentLengthBytes: Long? = null
+            var responseCharsObserved: Long? = null
             var redirectFailure: ProviderHttpFailureFamily? = null
             var redirectPolicyReason: ProviderRedirectPolicyReason? = null
             try {
@@ -280,6 +286,7 @@ class DefaultProviderHttpHostService(
                 val received = call.execute()
                 response = received
                 statusCode = received.code
+                responseContentLengthBytes = received.body?.contentLength()?.takeIf { it >= 0L }
 
                 if (received.code in REDIRECT_CODES) {
                     if (redirects >= maxRedirects) {
@@ -332,7 +339,9 @@ class DefaultProviderHttpHostService(
                 if (requireSuccessful && !received.isSuccessful) {
                     throw ProviderHostServiceException("Provider HTTP response was not successful")
                 }
-                val result = consume(received.code, received.body, received.request)
+                val result = consume(received.code, received.body, received.request) { observed ->
+                    responseCharsObserved = observed.coerceAtLeast(0L)
+                }
                 emitTerminalDiagnostic(
                     phase = ProviderHttpDiagnosticPhase.SUCCEEDED,
                     host = received.request.url.host,
@@ -341,6 +350,8 @@ class DefaultProviderHttpHostService(
                     operationId = operationId,
                     parentOperationId = previousHop,
                     mangaBallOperation = mangaBallOperation,
+                    responseContentLengthBytes = responseContentLengthBytes,
+                    responseCharsObserved = responseCharsObserved,
                 )
                 return result
             } catch (error: Exception) {
@@ -354,6 +365,8 @@ class DefaultProviderHttpHostService(
                     parentOperationId = previousHop,
                     redirectPolicyReason = redirectPolicyReason,
                     mangaBallOperation = mangaBallOperation,
+                    responseContentLengthBytes = responseContentLengthBytes,
+                    responseCharsObserved = responseCharsObserved,
                 )
                 when (error) {
                     is ProviderNetworkPolicyException,
@@ -378,6 +391,8 @@ class DefaultProviderHttpHostService(
         parentOperationId: String? = null,
         redirectPolicyReason: ProviderRedirectPolicyReason? = null,
         mangaBallOperation: ProviderMangaBallHttpOperation? = null,
+        responseContentLengthBytes: Long? = null,
+        responseCharsObserved: Long? = null,
     ) {
         emitDiagnostic(
             ProviderHttpDiagnostic(
@@ -393,6 +408,8 @@ class DefaultProviderHttpHostService(
                 parentOperationId = parentOperationId,
                 redirectPolicyReason = redirectPolicyReason,
                 mangaBallOperation = mangaBallOperation,
+                responseContentLengthBytes = responseContentLengthBytes,
+                responseCharsObserved = responseCharsObserved,
             ),
         )
     }
@@ -549,7 +566,10 @@ private class InMemoryProviderCookieJar : CookieJar {
     }
 }
 
-private fun ResponseBody.readBoundedText(maxChars: Int): String {
+private fun ResponseBody.readBoundedText(
+    maxChars: Int,
+    onCharsObserved: (Long) -> Unit = {},
+): String {
     charStream().use { reader ->
         val output = StringBuilder()
         val buffer = CharArray(DEFAULT_BUFFER_SIZE)
@@ -558,11 +578,14 @@ private fun ResponseBody.readBoundedText(maxChars: Int): String {
             val read = reader.read(buffer)
             if (read < 0) break
             if (read == 0) continue
-            if (output.length + read > maxChars) {
+            val observed = output.length + read
+            onCharsObserved(observed.toLong())
+            if (observed > maxChars) {
                 throw ProviderHostServiceException("Provider HTTP text response exceeds the size limit")
             }
             output.append(buffer, 0, read)
         }
+        onCharsObserved(output.length.toLong())
         return output.toString()
     }
 }
