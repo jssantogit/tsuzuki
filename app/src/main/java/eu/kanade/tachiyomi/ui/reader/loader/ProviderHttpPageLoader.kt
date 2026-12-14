@@ -12,6 +12,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
@@ -100,6 +101,7 @@ internal class ProviderHttpPageLoader(
         .build()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val activeCalls = ConcurrentHashMap.newKeySet<Call>()
+    private val lifecycleLock = Any()
     private val diagnosticTrace by lazy {
         runCatching {
             DiagnosticTrace.start(
@@ -228,10 +230,13 @@ internal class ProviderHttpPageLoader(
         val trace = if (diagnostics.detailedCaptureActive) diagnosticTrace?.child() else null
         val started = System.nanoTime()
 
-        if (page.status == Page.State.Ready && target.isFile) {
-            page.stream = { target.inputStream() }
-            recordPage(trace, page.index, DiagnosticOutcome.HIT, started, target.length())
-            return
+        synchronized(lifecycleLock) {
+            if (isRecycled) return
+            if (page.status == Page.State.Ready && target.isFile) {
+                page.stream = { target.inputStream() }
+                recordPage(trace, page.index, DiagnosticOutcome.HIT, started, target.length())
+                return
+            }
         }
 
         recordPage(trace, page.index, DiagnosticOutcome.STARTED, started)
@@ -243,21 +248,19 @@ internal class ProviderHttpPageLoader(
                     index = page.index,
                     target = staging,
                 )
-                if (isRecycled) {
-                    recordPage(trace, page.index, DiagnosticOutcome.CANCELLED, started)
-                    return
-                }
-                if (!ProviderReaderImagePayload.hasValidContainer(staging)) {
+                val validationContext = coroutineContext
+                if (!ProviderReaderImagePayload.hasValidContainer(staging) {
+                        validationContext.ensureActive()
+                        if (isRecycled) throw CancellationException("Provider Reader recycled during validation")
+                    }
+                ) {
                     throw ProviderHttpPageException(
                         "Provider Reader page has an invalid or unrecognized image container",
                         diagnosticFailure = DiagnosticProviderHttpFailure.INVALID_IMAGE,
                     )
                 }
                 coroutineContext.ensureActive()
-                if (isRecycled) {
-                    recordPage(trace, page.index, DiagnosticOutcome.CANCELLED, started)
-                    return
-                }
+                if (isRecycled) throw CancellationException("Provider Reader recycled before cache promotion")
                 // A cancelled callback may finish after the next attempt starts.
                 // Its private staging file must never be the new attempt's ready file.
                 Files.move(
@@ -270,14 +273,12 @@ internal class ProviderHttpPageLoader(
                 staging.delete()
             }
             coroutineContext.ensureActive()
-            if (isRecycled) {
-                target.delete()
-                recordPage(trace, page.index, DiagnosticOutcome.CANCELLED, started)
-                return
+            synchronized(lifecycleLock) {
+                if (isRecycled) throw CancellationException("Provider Reader recycled before publication")
+                page.stream = { target.inputStream() }
+                page.status = Page.State.Ready
+                recordPage(trace, page.index, DiagnosticOutcome.READY, started, target.length())
             }
-            page.stream = { target.inputStream() }
-            page.status = Page.State.Ready
-            recordPage(trace, page.index, DiagnosticOutcome.READY, started, target.length())
         } catch (error: CancellationException) {
             target.delete()
             // Cancellation belongs to the viewer/lifecycle, not the image
@@ -287,6 +288,11 @@ internal class ProviderHttpPageLoader(
             throw error
         } catch (error: Exception) {
             target.delete()
+            if (isRecycled || !coroutineContext.isActive) {
+                page.status = Page.State.Queue
+                recordPage(trace, page.index, DiagnosticOutcome.CANCELLED, started)
+                throw CancellationException("Provider Reader cancelled during page transfer").apply { initCause(error) }
+            }
             val failure = if (error is ProviderHttpPageException) {
                 error
             } else {
@@ -380,8 +386,10 @@ internal class ProviderHttpPageLoader(
     }
 
     override fun recycle() {
-        if (isRecycled) return
-        super.recycle()
+        synchronized(lifecycleLock) {
+            if (isRecycled) return
+            super.recycle()
+        }
         activeCalls.forEach(Call::cancel)
         activeCalls.clear()
         scope.cancel()
