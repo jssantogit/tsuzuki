@@ -1366,6 +1366,59 @@ class TsuzukiSearchScreenModelTest {
     }
 
     @Test
+    fun `discover does not start queued provider requests after configuration changes`() = runTest(dispatcher) {
+        val release = CompletableDeferred<Unit>()
+        var calls = 0
+        var enabled = true
+        val discovery = object : DiscoveryProvider {
+            override val integrationId = IntegrationId("mal")
+
+            private suspend fun load(): Result<CatalogPage> {
+                calls++
+                release.await()
+                return Result.success(CatalogPage(listOf(CatalogItem("mal", "10", "Work")), false))
+            }
+
+            override suspend fun trending(offset: Int, limit: Int): Result<CatalogPage> = load()
+            override suspend fun popular(offset: Int, limit: Int): Result<CatalogPage> = load()
+            override suspend fun topRated(offset: Int, limit: Int): Result<CatalogPage> = load()
+            override suspend fun favorites(offset: Int, limit: Int): Result<CatalogPage> = load()
+            override suspend fun recentlyUpdated(offset: Int, limit: Int): Result<CatalogPage> = load()
+        }
+        val registry = object : IntegrationRegistry by emptyRegistry() {
+            override fun configurationFingerprint(): String = if (enabled) "initial" else "revoked"
+            override fun discoveryProviders(): List<DiscoveryProvider> = if (enabled) listOf(discovery) else emptyList()
+        }
+        val model = TsuzukiSearchScreenModel(
+            searchIntegrations = SearchIntegrations(
+                registry = registry,
+                diagnosticRecorder = NoOpStructuredDiagnosticRecorder,
+                ratingEnrichmentCache = RatingEnrichmentCache(CoroutineScope(dispatcher)),
+            ),
+            registry = registry,
+            diagnosticRecorder = NoOpStructuredDiagnosticRecorder,
+            searchPreferences = TsuzukiSearchPreferences(InMemoryPreferenceStore()),
+            materializeCanonicalTitleFromCatalog = MaterializeCanonicalTitleFromCatalog(
+                MaterializeCanonicalTitle(FakeCanonicalTitleRepository()),
+                mockk(relaxed = true),
+            ),
+            addCatalogItemToLibrary = mockk(relaxed = true),
+            computationDispatcher = dispatcher,
+        )
+        val operation = model.loadDiscover()
+        dispatcher.scheduler.runCurrent()
+        calls shouldBe 4
+
+        enabled = false
+        release.complete(Unit)
+        advanceUntilIdle()
+
+        operation.isCancelled shouldBe true
+        calls shouldBe 4
+        model.state.value.shouldBeInstanceOf<SearchState.Discover>().blocks shouldBe emptyList()
+    }
+
+    @Test
     fun `search requests integration setup when no search provider is enabled`() = runTest(dispatcher) {
         val registry = emptyRegistry()
         val model = TsuzukiSearchScreenModel(
