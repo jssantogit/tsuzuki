@@ -552,6 +552,9 @@ enum class DiagnosticProviderBrowserFailure : DiagnosticSafeCode {
     RENDERER_GONE,
     WEBVIEW_UNSUPPORTED,
     SELECTOR_MISSING,
+    SELECTOR_INVALID,
+    RESPONSE_LIMIT,
+    RESULT_INVALID,
     CANCELLED,
     UNKNOWN,
 }
@@ -581,6 +584,7 @@ enum class DiagnosticProviderHttpFailure : DiagnosticSafeCode {
     REDIRECT_LIMIT,
     HTTP_STATUS,
     RESPONSE_LIMIT,
+    INVALID_IMAGE,
     UNKNOWN,
 }
 
