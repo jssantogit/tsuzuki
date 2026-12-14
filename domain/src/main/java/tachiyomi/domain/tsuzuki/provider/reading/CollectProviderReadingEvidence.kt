@@ -377,6 +377,7 @@ class CollectProviderReadingEvidence private constructor(
                             val readyCursors = mutableListOf<ProviderProvisionalCursorProgress>()
                             var activeStage = DiagnosticStage.LOOKUP
                             var preferredBinding: ProviderReadingBinding? = null
+                            var blockedPreferredBinding: ProviderReadingBinding? = null
                             var preferredInventoryEmpty = false
                             val finished = withTimeoutOrNull(MAX_PROVIDER_COLLECTION_MILLIS) {
                                 collectTarget(
@@ -386,6 +387,7 @@ class CollectProviderReadingEvidence private constructor(
                                     canonicalCreators = targetCreators,
                                     onStageChanged = { activeStage = it },
                                     onPreferredBindingSelected = { preferredBinding = it },
+                                    onBlockedBinding = { blockedPreferredBinding = it },
                                     onPreferredInventoryComplete = { preferredInventoryEmpty = it },
                                     onProvisionalCursorReady = { advance ->
                                         readyCursors.removeAll { it.ref == advance.ref }
@@ -464,9 +466,12 @@ class CollectProviderReadingEvidence private constructor(
                             // A completed preferred snapshot is not contingent on another
                             // internal source being available. Give supplementation its
                             // own bounded lane after the primary deadline has finished.
-                            val selected = preferredBinding
+                            val selected = preferredBinding ?: blockedPreferredBinding
+                            val blockedFallback = preferredBinding == null && blockedPreferredBinding != null &&
+                                target.registration.descriptor.id.value == "app.tsuzuki.mangaall" &&
+                                target.registration.descriptor.version.code in setOf(11L, 12L, 13L, 14L, 15L, 16L)
                             if (stillEnabled && targetCreators != null && selected != null &&
-                                !blocksCollection(selected)
+                                (blockedFallback || !blocksCollection(selected))
                             ) {
                                 collectSupplementarySources(
                                     canonicalTitleId,
@@ -699,6 +704,7 @@ class CollectProviderReadingEvidence private constructor(
         canonicalCreators: Set<String>?,
         onStageChanged: (DiagnosticStage) -> Unit,
         onPreferredBindingSelected: (ProviderReadingBinding) -> Unit,
+        onBlockedBinding: (ProviderReadingBinding) -> Unit,
         onPreferredInventoryComplete: (Boolean) -> Unit,
         onProvisionalCursorReady: (ProviderProvisionalCursorProgress) -> Unit,
         onPageCollected: suspend (ProviderBindingRef, List<ProviderChapterObservation>, Long) -> List<ChapterEvidence>,
@@ -711,11 +717,15 @@ class CollectProviderReadingEvidence private constructor(
                 facetId = target.facetId,
             )?.takeIf { it.availability == ProviderBindingAvailability.AVAILABLE }
             if (existing != null) {
-                if (blocksCollection(existing) &&
-                    !revalidateBlockedBinding(existing, titles, target, canonicalCreators)
-                ) {
-                    trace(canonicalTitleId, target, DiagnosticStage.BINDING, DiagnosticOutcome.REJECTED)
-                    return ProviderReadingEvidenceCollection(complete = false)
+                if (blocksCollection(existing)) {
+                    // Preserve the preferred slot, but let independently verified
+                    // alternatives use the separate supplementary deadline if
+                    // revalidation fails or times out. Never read the blocked HID.
+                    onBlockedBinding(existing)
+                    if (!revalidateBlockedBinding(existing, titles, target, canonicalCreators)) {
+                        trace(canonicalTitleId, target, DiagnosticStage.BINDING, DiagnosticOutcome.REJECTED)
+                        return ProviderReadingEvidenceCollection(complete = false)
+                    }
                 }
                 trace(canonicalTitleId, target, DiagnosticStage.BINDING, DiagnosticOutcome.REUSED, bindings = 1)
                 traceBoundWork(canonicalTitleId, target, existing, DiagnosticOutcome.REUSED)
@@ -1873,8 +1883,9 @@ class CollectProviderReadingEvidence private constructor(
             // grant check covers a revocation while another source was busy.
             val refs = (accepted.map { it.first } + ready.map { it.ref }).distinct()
             val allowed = refs.filter { ref ->
-                !MangaAllNativeChapterCoverage.supports(descriptor.version.code, ref) ||
-                    nativeCoverageStillAuthorized(target, ref)
+                provisionalAssociationAuthorized(canonicalTitleId, ref) &&
+                    (!MangaAllNativeChapterCoverage.supports(descriptor.version.code, ref) ||
+                        nativeCoverageStillAuthorized(target, ref))
             }.toSet()
             val acceptedEvidence = accepted.filter { it.first in allowed }.map { it.second }
             val acceptedProgress = ready.filter { it.ref in allowed }
