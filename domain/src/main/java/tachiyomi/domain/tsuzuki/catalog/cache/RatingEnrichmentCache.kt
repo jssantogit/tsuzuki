@@ -18,6 +18,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogScore
+import tachiyomi.domain.tsuzuki.catalog.model.safeExternalIdsOrNull
 import tachiyomi.domain.tsuzuki.integration.RatingsProvider
 import tachiyomi.domain.tsuzuki.integration.model.CatalogRatingMatch
 import java.util.LinkedHashMap
@@ -77,6 +78,7 @@ class RatingEnrichmentCache private constructor(
         val startDate: String?,
         val endDate: String?,
         val format: String,
+        val country: String?,
         val hasIdentityConflict: Boolean,
     )
 
@@ -125,6 +127,7 @@ class RatingEnrichmentCache private constructor(
         provider: RatingsProvider,
         configurationFingerprint: String,
     ): Result<Map<String, String>> {
+        if (item.safeExternalIdsOrNull() == null) return Result.success(emptyMap())
         knownExternalId(item, provider)?.let { externalId ->
             return Result.success(mapOf(provider.integrationId.value to externalId))
         }
@@ -179,6 +182,7 @@ class RatingEnrichmentCache private constructor(
         provider: RatingsProvider,
         configurationFingerprint: String,
     ): Result<CatalogRatingMatch?> {
+        if (item.safeExternalIdsOrNull() == null) return Result.success(null)
         // Exact native IDs are independent of display titles, aliases and other providers.
         // Corroborated matches still require the full bibliographic context.
         val exactId = knownExternalId(item, provider)
@@ -247,7 +251,7 @@ class RatingEnrichmentCache private constructor(
         matches: List<CatalogRatingMatch>,
         configurationFingerprint: String,
     ) {
-        if (item.hasIdentityConflict) return
+        if (item.safeExternalIdsOrNull() == null) return
         val identities = item.externalIds + (item.provider to item.providerId)
         if (identities.any { (provider, id) -> provider.isBlank() || id.isBlank() }) return
         if (item.externalIds[item.provider]?.let { it != item.providerId } == true) return
@@ -306,11 +310,7 @@ class RatingEnrichmentCache private constructor(
     }
 
     fun detailRatingsFor(item: CatalogItem, configurationFingerprint: String): List<CatalogScore>? {
-        if (item.hasIdentityConflict ||
-            item.externalIds[item.provider]?.let { it != item.providerId } == true
-        ) {
-            return null
-        }
+        if (item.safeExternalIdsOrNull() == null) return null
         val key = DetailKey(item.externalIds + (item.provider to item.providerId), configurationFingerprint)
         return detailEntries.value[key]?.takeIf { it.expiresAt > clock() }?.value
     }
@@ -387,6 +387,7 @@ class RatingEnrichmentCache private constructor(
             startDate = item.startDate,
             endDate = item.endDate,
             format = item.format.name,
+            country = item.country,
             hasIdentityConflict = item.hasIdentityConflict,
         ),
     )
