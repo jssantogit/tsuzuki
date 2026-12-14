@@ -205,8 +205,12 @@ private fun mergeVerifiedCatalogGroup(group: List<CatalogItem>): CatalogItem {
         authors = representative.authors.ifEmpty { authors.firstOrNull().orEmpty() },
         artists = representative.artists.ifEmpty { artists.firstOrNull().orEmpty() },
         startDate = mostPreciseDate ?: representative.startDate,
-        chapterCount = representative.chapterCount ?: group.mapNotNull { it.chapterCount }.distinct().singleOrNull(),
-        volumeCount = representative.volumeCount ?: group.mapNotNull { it.volumeCount }.distinct().singleOrNull(),
+        chapterCount = representative.chapterCount?.takeIf { it > 0 }
+            ?: group.mapNotNull { it.chapterCount?.takeIf { count -> count > 0 } }.distinct().singleOrNull()
+            ?: representative.chapterCount,
+        volumeCount = representative.volumeCount?.takeIf { it > 0 }
+            ?: group.mapNotNull { it.volumeCount?.takeIf { count -> count > 0 } }.distinct().singleOrNull()
+            ?: representative.volumeCount,
         score = scores.firstOrNull(),
         format = if (representative.format != CatalogItemFormat.UNKNOWN) {
             representative.format
