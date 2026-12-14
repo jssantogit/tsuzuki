@@ -2,7 +2,7 @@ name: MangaALL code17 apply verified Host formatting
 
 on:
   push:
-    branches: ['feat/mangaall-code17-webtoon-20261214', 'feat/code17-anilist-consolidation-20261214', 'feat/code18-browser-host-evolution-20261214']
+    branches: ['feat/mangaall-code17-webtoon-20261214', 'feat/code17-anilist-consolidation-20261214']
     paths-ignore:
       - 'docs/**'
   workflow_dispatch:
@@ -47,9 +47,9 @@ jobs:
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git add -u
-            git commit -m "style: apply verified Spotless formatting"
+            git commit -m "style(code17): apply verified Spotless formatting"
             git fetch origin "${GITHUB_REF_NAME}"
-            test "$(git rev-parse HEAD^)" = "$(git rev-parse origin/${GITHUB_REF_NAME})"
+            git rebase "origin/${GITHUB_REF_NAME}"
             git push origin "HEAD:${GITHUB_REF_NAME}"
           fi
       - name: Dispatch cumulative Host and exact package validation
@@ -57,12 +57,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          if [ "${GITHUB_REF_NAME}" = "feat/code18-browser-host-evolution-20261214" ]; then
-            workflows=(mangaall-code18-host-ci.yml)
-          else
-            workflows=(mangaall-code17-host-ci.yml mangaall-code17-package-integration.yml)
-          fi
-          for workflow in "${workflows[@]}"; do
+          for workflow in mangaall-code17-host-ci.yml mangaall-code17-package-integration.yml; do
             curl --fail --silent --show-error --retry 3 \
               -X POST \
               -H "Accept: application/vnd.github+json" \
