@@ -94,6 +94,72 @@ class CatalogSearchResultPresentationTest {
     }
 
     @Test
+    fun `known origin contradictions prevent native recovery and visual suppression`() {
+        val first = CatalogItem(
+            "mal", "m1", "Work",
+            format = CatalogItemFormat.MANGA,
+            country = "JP",
+            authors = listOf("Creator"),
+            startDate = "2020",
+        )
+        val peer = first.copy(provider = "anilist", providerId = "a1", country = "KR")
+        val rows = listOf(first, peer)
+
+        collapseCorroboratedSearchDuplicates(rows).size shouldBe 2
+        collapseFastCatalogPresentation(rows).size shouldBe 2
+        mergeVerifiedNativeRatingMetadata(first, first.copy(country = "KR")) shouldBe null
+        mergeVerifiedNativeBibliographyMetadata(first, first.copy(country = "KR")) shouldBe null
+        reconcileNativeCatalogDetailIdentities(
+            listOf(first),
+            mapOf(("mal" to "m1") to first.copy(country = "KR")),
+        ).single().hasIdentityConflict shouldBe true
+
+        mergeVerifiedNativeRatingMetadata(first, first.copy(country = "Japan"))?.country shouldBe "JP"
+        mergeVerifiedNativeRatingMetadata(first.copy(country = null), first)?.country shouldBe "JP"
+        mergeVerifiedNativeBibliographyMetadata(first.copy(country = null), first)?.country shouldBe "JP"
+        collapseCorroboratedSearchDuplicates(listOf(first, peer.copy(country = "Japan"))).size shouldBe 1
+        collapseCorroboratedSearchDuplicates(listOf(first, peer.copy(country = null))).size shouldBe 1
+    }
+
+    @Test
+    fun `origin conflict cannot be hidden by shared IDs or an originless bridge`() {
+        val first = CatalogItem("mal", "m1", "Work", country = "JP")
+        val bridge = CatalogItem(
+            "kitsu", "k1", "Work",
+            externalIds = mapOf("mal" to "m1", "anilist" to "a1"),
+        )
+        val peer = CatalogItem("anilist", "a1", "Work", country = "KR")
+        val rows = listOf(first, bridge, peer)
+
+        mergeSearchCatalogItemsByVerifiedIdentity(rows).size shouldBe 3
+        val merged = mergeCatalogItemsByVerifiedIdentity(rows)
+        merged.size shouldBe 3
+        merged.all { it.hasIdentityConflict } shouldBe true
+        val sections = deduplicateCatalogItemsAcrossSections(rows.map { listOf(it) })
+        sections.flatten().map { it.provider to it.providerId }.toSet() shouldBe
+            rows.map { it.provider to it.providerId }.toSet()
+
+        mergeCatalogItemsByVerifiedIdentity(listOf(first, bridge, peer.copy(country = "Japan")))
+            .size shouldBe 1
+    }
+
+    @Test
+    fun `retained origin evidence blocks a conflicting identity even without a displayed origin`() {
+        val item = CatalogItem(
+            "mal", "m1", "Work",
+            externalIds = mapOf("anilist" to "a1"),
+            metadataEvidence = listOf(
+                CatalogMetadataEvidence("mal", "m1", CatalogItemFormat.UNKNOWN, "JP"),
+                CatalogMetadataEvidence("anilist", "a1", CatalogItemFormat.UNKNOWN, "KR"),
+            ),
+        )
+
+        item.safeExternalIdsOrNull() shouldBe null
+        mergeCatalogItemsByVerifiedIdentity(listOf(item)).single().hasIdentityConflict shouldBe true
+        mergeVerifiedNativeRatingMetadata(item.copy(metadataEvidence = emptyList()), item) shouldBe null
+    }
+
+    @Test
     fun `native detail compact title differences do not discard published mappings`() {
         val base = CatalogItem("kitsu", "k1", "Demon Queen", format = CatalogItemFormat.MANHUA)
         val peer = base.copy(provider = "mal", providerId = "m1")
