@@ -44,6 +44,14 @@ enum class ProviderMangaAllHttpOperation {
 // Historical API retained for existing MangaBall diagnostic callers.
 typealias ProviderMangaBallHttpOperation = ProviderMangaAllHttpOperation
 
+enum class ProviderWebtoonSearchShape {
+    EMPTY,
+    UTF8_LIMIT_EXCEEDED,
+    EXPECTED_MARKERS,
+    HTML_WITHOUT_MARKERS,
+    OTHER_WITHOUT_MARKERS,
+}
+
 data class ProviderHttpDiagnostic(
     val phase: ProviderHttpDiagnosticPhase,
     val host: String,
@@ -62,4 +70,5 @@ data class ProviderHttpDiagnostic(
     /** Decoded upstream text characters observed before projection, including limit crossings. */
     val responseCharsObserved: Long? = null,
     val mangaAllOperation: ProviderMangaAllHttpOperation? = null,
+    val webtoonSearchShape: ProviderWebtoonSearchShape? = null,
 )

@@ -373,6 +373,7 @@ enum class DiagnosticAttribute {
     HTTP_STATUS,
     HTTP_RESPONSE_CONTENT_LENGTH_BYTES,
     HTTP_RESPONSE_CHARS_OBSERVED,
+    WEBTOON_SEARCH_SHAPE,
 
     OBSERVATION_COUNT,
     ITEM_COUNT,
@@ -764,6 +765,14 @@ enum class DiagnosticRouterHttpOperation : DiagnosticSafeCode {
     READER_ACCESS,
 }
 
+enum class DiagnosticWebtoonSearchShape : DiagnosticSafeCode {
+    EMPTY,
+    UTF8_LIMIT_EXCEEDED,
+    EXPECTED_MARKERS,
+    HTML_WITHOUT_MARKERS,
+    OTHER_WITHOUT_MARKERS,
+}
+
 enum class DiagnosticProviderPageFailureStage : DiagnosticSafeCode {
     INVALID_CHAPTER_ID,
     CHAPTER_DETAIL_REQUEST_FAILED,
@@ -984,6 +993,14 @@ object StructuredDiagnosticSanitizer {
                 return@mapNotNull null
             }
             if (attribute == DiagnosticAttribute.PROVIDER_HTTP_OPERATION && !validHttpOperation) {
+                return@mapNotNull null
+            }
+            if (attribute == DiagnosticAttribute.WEBTOON_SEARCH_SHAPE &&
+                !(validHttpOperation && httpSource == DiagnosticMangaAllNetworkSource.WEBTOON &&
+                    httpOperation == DiagnosticRouterHttpOperation.SEARCH &&
+                    event.outcome == DiagnosticOutcome.SUCCEEDED &&
+                    event.attributes["http_status"] == DiagnosticAttributeValue.Number(200))
+            ) {
                 return@mapNotNull null
             }
             if (attribute.name.startsWith("WEBCOMICS_") &&
@@ -1248,6 +1265,8 @@ object StructuredDiagnosticSanitizer {
                     DiagnosticRouterHttpOperation.READER_ACCESS,
                 )
             }
+        DiagnosticAttribute.WEBTOON_SEARCH_SHAPE -> (value as? DiagnosticAttributeValue.Code)
+            ?.takeIf { it.value is DiagnosticWebtoonSearchShape }
         DiagnosticAttribute.PROVIDER_HTTP_REDIRECT_REASON -> (value as? DiagnosticAttributeValue.Code)
             ?.takeIf { it.value is DiagnosticProviderHttpRedirectReason }
         DiagnosticAttribute.READER_PRESENTATION_PHASE -> (value as? DiagnosticAttributeValue.Code)

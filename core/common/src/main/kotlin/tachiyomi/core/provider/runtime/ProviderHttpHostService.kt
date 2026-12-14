@@ -101,7 +101,7 @@ class DefaultProviderHttpHostService(
             execute(
                 request = request,
                 requireSuccessful = false,
-            ) { statusCode, body, finalRequest, onCharsObserved ->
+            ) { statusCode, body, finalRequest, onCharsObserved, onTextObserved ->
                 val original = request.url.toHttpUrlOrNull()
                 val finalUrl = finalRequest.url
                 val unchanged = statusCode == 200 && original == finalUrl && finalRequest.method == request.method.name
@@ -146,6 +146,7 @@ class DefaultProviderHttpHostService(
                     )?.let { MangaAllLookupResponseProjection.project(it, maxTextChars, lookupShape) }.orEmpty()
                     else -> body?.readBoundedText(maxTextChars, onCharsObserved).orEmpty()
                 }
+                onTextObserved(text)
                 if (extended) {
                     ProviderHttpProtocol.encodeInventoryResponse(statusCode, text).also {
                         inventoryContinuation?.capture(request, it)
@@ -163,8 +164,8 @@ class DefaultProviderHttpHostService(
                 url = url,
             ),
             requireSuccessful = true,
-        ) { _, body, _, onCharsObserved ->
-            body?.readBoundedText(maxTextChars, onCharsObserved).orEmpty()
+        ) { _, body, _, onCharsObserved, onTextObserved ->
+            body?.readBoundedText(maxTextChars, onCharsObserved).orEmpty().also(onTextObserved)
         }
     }
 
@@ -175,7 +176,7 @@ class DefaultProviderHttpHostService(
                 url = url,
             ),
             requireSuccessful = true,
-        ) { _, body, _, _ ->
+        ) { _, body, _, _, _ ->
             body?.readBoundedBytes(maxResponseBytes) ?: ByteArray(0)
         }
         resources.put(
@@ -192,7 +193,7 @@ class DefaultProviderHttpHostService(
                 url = url,
             ),
             requireSuccessful = true,
-        ) { _, body, _, _ ->
+        ) { _, body, _, _, _ ->
             body?.readBoundedBytes(maxResponseBytes) ?: ByteArray(0)
         }
     }
@@ -200,7 +201,7 @@ class DefaultProviderHttpHostService(
     private fun <T> execute(
         request: ProviderHttpRequest,
         requireSuccessful: Boolean,
-        consume: (Int, ResponseBody?, Request, (Long) -> Unit) -> T,
+        consume: (Int, ResponseBody?, Request, (Long) -> Unit, (String) -> Unit) -> T,
     ): T {
         if (closed.get()) {
             val started = System.nanoTime()
@@ -287,6 +288,7 @@ class DefaultProviderHttpHostService(
             var statusCode: Int? = null
             var responseContentLengthBytes: Long? = null
             var responseCharsObserved: Long? = null
+            var webtoonSearchShape: ProviderWebtoonSearchShape? = null
             var redirectFailure: ProviderHttpFailureFamily? = null
             var redirectPolicyReason: ProviderRedirectPolicyReason? = null
             try {
@@ -354,9 +356,19 @@ class DefaultProviderHttpHostService(
                 if (requireSuccessful && !received.isSuccessful) {
                     throw ProviderHostServiceException("Provider HTTP response was not successful")
                 }
-                val result = consume(received.code, received.body, received.request) { observed ->
-                    responseCharsObserved = observed.coerceAtLeast(0L)
-                }
+                val result = consume(
+                    received.code,
+                    received.body,
+                    received.request,
+                    { observed -> responseCharsObserved = observed.coerceAtLeast(0L) },
+                    { text ->
+                        if (received.code == 200 && received.request.url.host == "www.webtoons.com" &&
+                            mangaAllOperation == ProviderMangaAllHttpOperation.SEARCH
+                        ) {
+                            webtoonSearchShape = WebtoonSearchResponseShape.inspect(text)
+                        }
+                    },
+                )
                 emitTerminalDiagnostic(
                     phase = ProviderHttpDiagnosticPhase.SUCCEEDED,
                     host = received.request.url.host,
@@ -368,6 +380,7 @@ class DefaultProviderHttpHostService(
                     mangaAllOperation = mangaAllOperation,
                     responseContentLengthBytes = responseContentLengthBytes,
                     responseCharsObserved = responseCharsObserved,
+                    webtoonSearchShape = webtoonSearchShape,
                 )
                 return result
             } catch (error: Exception) {
@@ -411,6 +424,7 @@ class DefaultProviderHttpHostService(
         mangaAllOperation: ProviderMangaAllHttpOperation? = null,
         responseContentLengthBytes: Long? = null,
         responseCharsObserved: Long? = null,
+        webtoonSearchShape: ProviderWebtoonSearchShape? = null,
     ) {
         emitDiagnostic(
             ProviderHttpDiagnostic(
@@ -429,6 +443,7 @@ class DefaultProviderHttpHostService(
                 mangaAllOperation = mangaAllOperation,
                 responseContentLengthBytes = responseContentLengthBytes,
                 responseCharsObserved = responseCharsObserved,
+                webtoonSearchShape = webtoonSearchShape,
             ),
         )
     }

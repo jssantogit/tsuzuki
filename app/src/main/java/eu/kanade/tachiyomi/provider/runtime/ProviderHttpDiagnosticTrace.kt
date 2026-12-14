@@ -13,6 +13,7 @@ import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticRouterHttpOperation
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticSeverity
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticStage
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticSubsystem
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticWebtoonSearchShape
 import tachiyomi.domain.tsuzuki.diagnostics.StructuredDiagnosticEvent
 
 /**
@@ -46,6 +47,16 @@ internal fun ProviderHttpDiagnostic.toStructuredDiagnosticEvent(
                         "provider_http_operation",
                         DiagnosticAttributeValue.Code(DiagnosticRouterHttpOperation.valueOf(it.name)),
                     )
+                    if (host == "www.webtoons.com" && it == ProviderMangaAllHttpOperation.SEARCH &&
+                        phase == ProviderHttpDiagnosticPhase.SUCCEEDED && statusCode == 200
+                    ) {
+                        webtoonSearchShape?.let { shape ->
+                            put(
+                                "webtoon_search_shape",
+                                DiagnosticAttributeValue.Code(DiagnosticWebtoonSearchShape.valueOf(shape.name)),
+                            )
+                        }
+                    }
                     if (source != DiagnosticMangaAllNetworkSource.MANGABALL ||
                         it == ProviderMangaAllHttpOperation.INVENTORY
                     ) {
