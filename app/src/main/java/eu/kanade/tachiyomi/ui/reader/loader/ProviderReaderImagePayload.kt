@@ -87,7 +87,6 @@ internal object ProviderReaderImagePayload {
     private fun readLittleEndianUInt(input: RandomAccessFile): Long =
         Integer.reverseBytes(input.readInt()).toLong() and 0xffffffffL
 
-
     fun hasRecognizedHeader(bytes: ByteArray): Boolean {
         fun matches(offset: Int, vararg signature: Int): Boolean =
             offset >= 0 && bytes.size >= offset + signature.size &&
@@ -130,5 +129,4 @@ internal object ProviderReaderImagePayload {
     private const val WEBP_VP8 = 0x56503820
     private const val WEBP_VP8L = 0x5650384c
     private const val WEBP_ANMF = 0x414e4d46
-
 }
