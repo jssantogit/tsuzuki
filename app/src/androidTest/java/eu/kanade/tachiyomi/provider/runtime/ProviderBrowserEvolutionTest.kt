@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.provider.runtime
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.webkit.WebViewFeature
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -14,6 +15,7 @@ import okhttp3.Headers.Companion.headersOf
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.Assume.assumeTrue
 import org.junit.runner.RunWith
 import tachiyomi.core.provider.runtime.ProviderNetworkPolicy
 import java.util.UUID
@@ -159,6 +161,90 @@ class ProviderBrowserEvolutionTest {
             context = InstrumentationRegistry.getInstrumentation().targetContext,
             policy = ProviderNetworkPolicy(allowedOrigins = setOf(origin), allowLocalNetwork = true),
             providerProfileName = "tsuzuki-evolution-" + UUID.randomUUID(),
+        )
+        try {
+            assertEquals("blocked", browser.readText(server.url("/page").toString(), "#probe"))
+            assertEquals(0, blockedServer.requestCount)
+        } finally {
+            browser.close()
+            server.close()
+            blockedServer.close()
+        }
+    }
+
+
+    @Test
+    fun serviceWorkerRequestsUseTheSameProfileOriginPolicy() = runBlocking {
+        assumeTrue(WebViewFeature.isFeatureSupported(WebViewFeature.SERVICE_WORKER_SHOULD_INTERCEPT_REQUEST))
+        val server = MockWebServer()
+        val blockedServer = MockWebServer()
+        server.start()
+        blockedServer.start()
+        val blockedUrl = blockedServer.url("/worker-fetch").toString()
+        server.enqueue(
+            MockResponse.Builder()
+                .addHeader("Content-Type", "text/html; charset=utf-8")
+                .body(
+                    """
+                    <html><body><script>
+                      (async () => {
+                        try {
+                          await navigator.serviceWorker.register('/sw.js');
+                          await navigator.serviceWorker.ready;
+                          if (!navigator.serviceWorker.controller) {
+                            await new Promise(resolve => navigator.serviceWorker.addEventListener(
+                              'controllerchange', resolve, { once: true }
+                            ));
+                          }
+                          const response = await fetch('/probe');
+                          const node = document.createElement('div');
+                          node.id = 'probe';
+                          node.textContent = await response.text();
+                          document.body.appendChild(node);
+                        } catch (_) {
+                          const node = document.createElement('div');
+                          node.id = 'probe';
+                          node.textContent = 'registration-failed';
+                          document.body.appendChild(node);
+                        }
+                      })();
+                    </script></body></html>
+                    """.trimIndent(),
+                )
+                .build(),
+        )
+        server.enqueue(
+            MockResponse.Builder()
+                .addHeader("Content-Type", "application/javascript")
+                .body(
+                    """
+                    self.addEventListener('install', event => event.waitUntil(self.skipWaiting()));
+                    self.addEventListener('activate', event => event.waitUntil(self.clients.claim()));
+                    self.addEventListener('fetch', event => {
+                      if (new URL(event.request.url).pathname !== '/probe') return;
+                      event.respondWith((async () => {
+                        const sameOrigin = await fetch('/same-origin');
+                        let crossOriginBlocked = false;
+                        try {
+                          const response = await fetch('$blockedUrl');
+                          crossOriginBlocked = response.status === 403;
+                        } catch (_) {
+                          crossOriginBlocked = true;
+                        }
+                        return new Response(sameOrigin.ok && crossOriginBlocked ? 'blocked' : 'leaked');
+                      })());
+                    });
+                    """.trimIndent(),
+                )
+                .build(),
+        )
+        server.enqueue(MockResponse.Builder().body("same-origin-ok").build())
+        blockedServer.enqueue(MockResponse.Builder().body("must not reach network").build())
+        val origin = server.url("/").let { it.scheme + "://" + it.host + ":" + it.port }
+        val browser = AndroidProviderBrowserHostService(
+            context = InstrumentationRegistry.getInstrumentation().targetContext,
+            policy = ProviderNetworkPolicy(allowedOrigins = setOf(origin), allowLocalNetwork = true),
+            providerProfileName = "tsuzuki-service-worker-" + UUID.randomUUID(),
         )
         try {
             assertEquals("blocked", browser.readText(server.url("/page").toString(), "#probe"))
