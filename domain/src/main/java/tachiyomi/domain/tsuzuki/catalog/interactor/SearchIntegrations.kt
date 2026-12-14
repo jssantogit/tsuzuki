@@ -28,6 +28,7 @@ import tachiyomi.domain.tsuzuki.catalog.model.applySearchDuplicateEvidence
 import tachiyomi.domain.tsuzuki.catalog.model.applySearchDuplicateEvidenceWithGroups
 import tachiyomi.domain.tsuzuki.catalog.model.collapseCorroboratedSearchDuplicates
 import tachiyomi.domain.tsuzuki.catalog.model.mergeSearchCatalogItemsByVerifiedIdentity
+import tachiyomi.domain.tsuzuki.catalog.model.mergeVerifiedNativeBibliographyMetadata
 import tachiyomi.domain.tsuzuki.catalog.model.mergeVerifiedNativeRatingMetadata
 import tachiyomi.domain.tsuzuki.catalog.model.prioritizeCatalogSearchResults
 import tachiyomi.domain.tsuzuki.catalog.model.reconcileSearchIdentityGroupsAfterDetails
@@ -166,6 +167,15 @@ class SearchIntegrations(
     ): List<CatalogItem> = items.map { item ->
         val response = details[item.provider to item.providerId] ?: return@map item
         mergeVerifiedNativeRatingMetadata(item, response) ?: item
+    }
+
+    /** Keep verified native bibliography for materialization without importing comparison-only IDs. */
+    fun enrichSearchNativeBibliography(
+        item: CatalogItem,
+        details: Map<Pair<String, String>, CatalogItem>,
+    ): CatalogItem {
+        val response = details[item.provider to item.providerId] ?: return item
+        return mergeVerifiedNativeBibliographyMetadata(item, response) ?: item
     }
 
     suspend fun fetchSearchDuplicateEvidence(
