@@ -3851,6 +3851,123 @@ class CollectProviderReadingEvidenceTest {
     }
 
     @Test
+    fun `provisional native resume preserves its witness and rejects repeated durable chapter keys`() = runBlocking<Unit> {
+        val provider = ProviderId("app.tsuzuki.mangaall")
+        val ref = ProviderBindingRef(provider, "en", "mangadot:317")
+        val owner = IntegrationId("mal")
+        val metadata = mockk<CanonicalMetadataSnapshotRepository>()
+        coEvery { metadata.get(canonicalTitle.id) } returns CanonicalMetadataSnapshot(
+            canonicalTitleId = canonicalTitle.id,
+            configurationFingerprint = "current",
+            metadata = ResolvedMetadata(
+                authors = ProvenancedMetadata(listOf("Hiromu Arakawa"), owner, externalId = "verified"),
+                externalIds = mapOf(owner to "verified"),
+            ),
+            refreshedAt = 42L,
+        )
+        val dot = ProviderWorkCandidate(
+            externalWorkId = ref.externalWorkId,
+            title = "Dandadan",
+            url = "https://mangadot.net/manga/317",
+            authors = listOf("Arakawa Hiromu"),
+            detailOutcome = ProviderWorkDetailOutcome.VERIFIED_NO_ALIASES,
+        )
+        val rival = ProviderWorkCandidate(
+            "mangadex:11111111-2222-4333-8444-555555555555",
+            "Dandadan",
+            authors = listOf("Arakawa Hiromu"),
+        )
+        val cursors = mockk<ProviderProvisionalCursorRepository>()
+        var saved: ProviderProvisionalCursorCheckpoint? = null
+        coEvery { cursors.get(any(), any(), any(), any()) } answers { saved }
+        coEvery { cursors.commit(any()) } coAnswers {
+            val progress = firstArg<ProviderProvisionalCursorProgress>()
+            saved = progress.nextCursor?.let {
+                ProviderProvisionalCursorCheckpoint(
+                    progress.canonicalTitleId, progress.ref, progress.providerVersionCode,
+                    progress.configurationFingerprint, it, progress.completedPages, progress.nativePrefix,
+                )
+            }
+        }
+        val next = ProviderCursor("m1:317:en:0123456789abcdef:1")
+        val second = ProviderCursor("m1:317:en:0123456789abcdef:2")
+        val associations = MemoryWorkSourceAssociationRepository()
+        val bindings = MemoryBindingRepository()
+        var mode = "outage"
+        var now = 42L
+        fun collector() = CollectProviderReadingEvidence(
+            canonicalTitleRepository = titleRepository(canonicalTitle),
+            providerRegistry = registry(provider = provider, versionCode = 11L),
+            gateway = gateway(
+                lookupHandler = { ProviderCallResult.Success(ProviderPage(listOf(dot, rival), null)) },
+                chaptersHandler = { request ->
+                    request.binding shouldBe ref
+                    when (request.cursor) {
+                        null -> ProviderCallResult.Success(
+                            ProviderPage(
+                                listOf(ProviderChapterObservation("mangadot:uploads:1", "Chapter 1", language = "en")),
+                                next,
+                            ),
+                        )
+                        next -> when (mode) {
+                            "outage" -> ProviderCallResult.Failure(ProviderError(ProviderErrorCode.TIMEOUT, true))
+                            "duplicate" -> ProviderCallResult.Success(
+                                ProviderPage(
+                                    listOf(ProviderChapterObservation("mangadot:uploads:1", "Chapter 1", language = "en")),
+                                    second,
+                                ),
+                            )
+                            else -> ProviderCallResult.Success(
+                                ProviderPage(
+                                    listOf(ProviderChapterObservation("mangadot:uploads:2", "Chapter 2", language = "en")),
+                                    second,
+                                ),
+                            )
+                        }
+                        second -> ProviderCallResult.Failure(ProviderError(ProviderErrorCode.TIMEOUT, true))
+                        else -> error("Unexpected cursor")
+                    }
+                },
+                expectedProviderId = provider,
+                nativeCoverage = { candidate, version -> candidate == ref && version == 11L },
+            ),
+            bindingRepository = bindings,
+            evidenceAdapter = ProviderChapterEvidenceAdapter(),
+            clock = { now },
+            canonicalMetadataSnapshotRepository = metadata,
+            workSourceAssociationRepository = associations,
+            provisionalCursorRepository = cursors,
+        )
+        val firstCollector = collector()
+        val first = firstCollector.execute(canonicalTitle.id)
+        first.snapshots shouldBe emptyList()
+        first.partialEvidence.single().externalChapterKey shouldBe "mangadot:uploads:1"
+        firstCollector.commitProvisionalCursors(first.cursorProgress)
+        val prefix = checkNotNull(saved).nativePrefix
+        prefix?.chapterKeys shouldBe listOf("mangadot:uploads:1")
+        prefix?.observedAt shouldBe 42L
+
+        now = 80L
+        mode = "duplicate"
+        val rejected = collector().execute(canonicalTitle.id)
+        rejected.partialEvidence shouldBe emptyList()
+        rejected.cursorProgress shouldBe emptyList()
+        rejected.snapshots shouldBe emptyList()
+        saved?.nativePrefix shouldBe prefix
+
+        mode = "valid"
+        val resumed = collector().execute(canonicalTitle.id)
+        resumed.snapshots shouldBe emptyList()
+        resumed.partialEvidence.single().externalChapterKey shouldBe "mangadot:uploads:2"
+        resumed.partialEvidence.single().observedAt shouldBe 42L
+        resumed.cursorProgress.single().nativePrefix?.chapterKeys shouldBe
+            listOf("mangadot:uploads:1", "mangadot:uploads:2")
+        resumed.cursorProgress.single().nextCursor shouldBe second
+        resumed.complete shouldBe false
+        bindings.getByTitle(canonicalTitle.id) shouldBe emptyList()
+    }
+
+    @Test
     fun `native resume preserves generation witness and original observation time`() = runBlocking<Unit> {
         val provider = ProviderId("app.tsuzuki.mangaall")
         val ref = ProviderBindingRef(provider, "en", "mangadot:317")
