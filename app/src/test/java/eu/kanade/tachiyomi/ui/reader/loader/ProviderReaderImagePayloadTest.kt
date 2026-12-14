@@ -1,0 +1,53 @@
+package eu.kanade.tachiyomi.ui.reader.loader
+
+import io.kotest.matchers.shouldBe
+import org.junit.jupiter.api.Test
+
+class ProviderReaderImagePayloadTest {
+
+    @Test
+    fun `accepts common image containers independently of MIME type`() {
+        val png = ByteArray(33).apply {
+            byteArrayOf(
+                0x89.toByte(), 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+                0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52,
+            ).copyInto(this)
+        }
+        val jpeg = byteArrayOf(0xff.toByte(), 0xd8.toByte(), 0xff.toByte(), 0xe0.toByte(), 0, 0, 0, 0)
+        val gif = "GIF89a".encodeToByteArray() + ByteArray(7)
+        val webp = "RIFF".encodeToByteArray() + ByteArray(4) + "WEBPVP8X".encodeToByteArray()
+        val jxl = byteArrayOf(0xff.toByte(), 0x0a) + ByteArray(6)
+        val jp2 = byteArrayOf(0, 0, 0, 12, 0x6a, 0x50, 0x20, 0x20, 0x0d, 0x0a, 0x87.toByte(), 0x0a)
+        for (header in listOf(png, jpeg, gif, webp, jxl, jp2)) {
+            ProviderReaderImagePayload.hasRecognizedHeader(header) shouldBe true
+        }
+    }
+
+    @Test
+    fun `recognizes image brands but not generic media containers`() {
+        fun ftyp(major: String, compatible: String): ByteArray =
+            byteArrayOf(0, 0, 0, 20) + "ftyp".encodeToByteArray() +
+                major.encodeToByteArray() + ByteArray(4) + compatible.encodeToByteArray()
+
+        ProviderReaderImagePayload.hasRecognizedHeader(ftyp("avif", "mif1")) shouldBe true
+        ProviderReaderImagePayload.hasRecognizedHeader(ftyp("isom", "avif")) shouldBe true
+        ProviderReaderImagePayload.hasRecognizedHeader(ftyp("heic", "mif1")) shouldBe true
+        ProviderReaderImagePayload.hasRecognizedHeader(ftyp("isom", "mp42")) shouldBe false
+    }
+
+    @Test
+    fun `rejects invalid short and non-image payloads`() {
+        val invalid = listOf(
+            byteArrayOf(),
+            byteArrayOf(0xff.toByte(), 0xd8.toByte(), 0xff.toByte()),
+            "GIF89a".encodeToByteArray(),
+            "RIFF0000WAVEfmt ".encodeToByteArray(),
+            "not an image".encodeToByteArray(),
+            "<html>error</html>".encodeToByteArray(),
+            """{"error":true}""".encodeToByteArray(),
+        )
+        for (header in invalid) {
+            ProviderReaderImagePayload.hasRecognizedHeader(header) shouldBe false
+        }
+    }
+}
