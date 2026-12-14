@@ -502,7 +502,9 @@ class SearchIntegrations(
         query: CatalogQuery,
         onVisibleItems: suspend (List<CatalogItem>) -> Unit,
     ): List<CatalogItem> {
+        val configurationFingerprint = registry.configurationFingerprint()
         val providers = registry.searchProviders()
+        requireSearchConfiguration(configurationFingerprint)
         val trace = DiagnosticTrace.start(
             recorder = diagnosticRecorder,
             workflow = DiagnosticWorkflow.CATALOG_SEARCH,
@@ -521,8 +523,9 @@ class SearchIntegrations(
             )
             return emptyList()
         }
-        val cacheKey = baseSearchCacheKey(query, providers.map { it.integrationId.value })
+        val cacheKey = baseSearchCacheKey(query, providers.map { it.integrationId.value }, configurationFingerprint)
         baseSearchCache.get(cacheKey)?.let { cachedNativeItems ->
+            requireSearchConfiguration(configurationFingerprint)
             trace.child().event(
                 subsystem = DiagnosticSubsystem.CATALOG,
                 name = DiagnosticEventName.CACHE_LOOKUP,
@@ -534,6 +537,7 @@ class SearchIntegrations(
                 ),
             )
             onVisibleItems(projectBaseItems(query, cachedNativeItems))
+            requireSearchConfiguration(configurationFingerprint)
             trace.child().event(
                 subsystem = DiagnosticSubsystem.CATALOG,
                 name = DiagnosticEventName.WORKFLOW_COMPLETED,
@@ -547,7 +551,7 @@ class SearchIntegrations(
         }
 
         val loaded = try {
-            computeBase(query, providers, trace, onVisibleItems)
+            computeBase(query, providers, configurationFingerprint, trace, onVisibleItems)
         } catch (error: Throwable) {
             trace.child().event(
                 subsystem = DiagnosticSubsystem.CATALOG,
@@ -557,9 +561,11 @@ class SearchIntegrations(
             )
             throw error
         }
+        requireSearchConfiguration(configurationFingerprint)
         if (loaded.cacheable) {
             baseSearchCache.put(cacheKey, loaded.items)
         }
+        requireSearchConfiguration(configurationFingerprint)
         trace.child().event(
             subsystem = DiagnosticSubsystem.CATALOG,
             name = DiagnosticEventName.WORKFLOW_COMPLETED,
@@ -573,7 +579,9 @@ class SearchIntegrations(
     }
 
     private suspend fun executeBaseNative(query: CatalogQuery): List<CatalogItem> {
+        val configurationFingerprint = registry.configurationFingerprint()
         val providers = registry.searchProviders()
+        requireSearchConfiguration(configurationFingerprint)
         val trace = DiagnosticTrace.start(
             recorder = diagnosticRecorder,
             workflow = DiagnosticWorkflow.CATALOG_SEARCH,
@@ -592,11 +600,11 @@ class SearchIntegrations(
             )
             return emptyList()
         }
-        val cacheKey = baseSearchCacheKey(query, providers.map { it.integrationId.value })
+        val cacheKey = baseSearchCacheKey(query, providers.map { it.integrationId.value }, configurationFingerprint)
         val items = try {
             baseSearchCache.getOrFetch(cacheKey) {
-                computeBase(query, providers, trace) { }
-            }
+                computeBase(query, providers, configurationFingerprint, trace) { }
+            }.also { requireSearchConfiguration(configurationFingerprint) }
         } catch (error: Throwable) {
             trace.child().event(
                 subsystem = DiagnosticSubsystem.CATALOG,
@@ -621,13 +629,16 @@ class SearchIntegrations(
     private suspend fun computeBase(
         query: CatalogQuery,
         providers: List<tachiyomi.domain.tsuzuki.integration.SearchProvider>,
+        configurationFingerprint: String,
         trace: DiagnosticTrace,
         onItems: suspend (List<CatalogItem>) -> Unit,
     ): BaseCatalogSearchCache.LoadResult = coroutineScope {
+        requireSearchConfiguration(configurationFingerprint)
         val providerItems = MutableList<List<CatalogItem>?>(providers.size) { null }
         var complete = true
         val pending = providers.mapIndexed { index, provider ->
             async {
+                requireSearchConfiguration(configurationFingerprint)
                 val startedAtNanos = System.nanoTime()
                 val result = try {
                     provider.search(query)
@@ -680,12 +691,14 @@ class SearchIntegrations(
         var nativeItems = emptyList<CatalogItem>()
         while (pending.isNotEmpty()) {
             val (completed, result) = awaitNext(pending)
+            requireSearchConfiguration(configurationFingerprint)
             pending.remove(completed)
             val (index, items, succeeded) = result
             complete = complete && succeeded
             providerItems[index] = items
             nativeItems = providerItems.filterNotNull().flatten()
             onItems(projectBaseItems(query, nativeItems))
+            requireSearchConfiguration(configurationFingerprint)
         }
         BaseCatalogSearchCache.LoadResult(
             items = nativeItems,
@@ -704,11 +717,18 @@ class SearchIntegrations(
     private fun baseSearchCacheKey(
         query: CatalogQuery,
         providerIds: List<String>,
+        configurationFingerprint: String,
     ) = BaseCatalogSearchCache.Key(
         query = query,
         providerIds = providerIds,
-        configurationFingerprint = registry.configurationFingerprint(),
+        configurationFingerprint = configurationFingerprint,
     )
+
+    private fun requireSearchConfiguration(expected: String) {
+        if (registry.configurationFingerprint() != expected) {
+            throw CancellationException("Catalog integration configuration changed")
+        }
+    }
 
     /**
      * Ratings describe the canonical work, not the catalog that happened to list it.
