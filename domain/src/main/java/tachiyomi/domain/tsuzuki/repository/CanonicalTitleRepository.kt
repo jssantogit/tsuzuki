@@ -120,6 +120,14 @@ interface CanonicalTitleRepository {
         }
     }
 
+    /** Compare-and-set repair of legacy AniList-only display titles; unsupported stores fail closed. */
+    suspend fun replaceLegacyAniListDisplayTitleIfUnchanged(
+        canonicalTitleId: String,
+        expectedDisplayTitle: String,
+        newDisplayTitle: String,
+        updatedAt: Long,
+    ): Boolean = false
+
     suspend fun addExternalIdentity(identity: ExternalIdentity)
 
     /**
