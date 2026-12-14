@@ -8,6 +8,7 @@ import dev.zacsweers.metro.binding
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
@@ -143,7 +144,7 @@ class AnilistCatalogProvider(
         // AniList publishes idMal itself. Never infer a canonical link from a title search.
         // This path supplies rating provenance only; it does not establish reading authority.
         return client.execute(RATING_BY_MAL_QUERY, buildJsonObject { put("idMal", malId) }).mapMedia { data ->
-            val element = data["Media"] as? JsonObject ?: return@mapMedia null
+            val element = data.mediaObjectOrNull() ?: return@mapMedia null
             val media = json.decodeFromJsonElement<AnilistMediaDto>(element)
             if (media.id <= 0 || media.idMal != malId || media.type != "MANGA" || media.isAdult != false) {
                 return@mapMedia null
@@ -154,6 +155,11 @@ class AnilistCatalogProvider(
                 projected.format != CatalogItemFormat.UNKNOWN &&
                 item.format != projected.format
             ) {
+                return@mapMedia null
+            }
+            val expectedCountry = item.country.toKnownOriginCode()
+            val returnedCountry = media.countryOfOrigin.toKnownOriginCode()
+            if (expectedCountry != null && returnedCountry != null && expectedCountry != returnedCountry) {
                 return@mapMedia null
             }
             val score = projected.score ?: return@mapMedia null
@@ -174,8 +180,7 @@ class AnilistCatalogProvider(
         val id = externalId.toIntOrNull()?.takeIf { it > 0 }
             ?: return Result.failure(CatalogError.ItemNotFound(externalId))
         return client.execute(RATING_QUERY, buildJsonObject { put("id", id) }).mapMedia { data ->
-            val media = data["Media"]?.jsonObject
-                ?: throw CatalogError.ItemNotFound(externalId)
+            val media = data.mediaObjectOrNull() ?: throw CatalogError.ItemNotFound(externalId)
             val returnedId = media["id"]?.jsonPrimitive?.intOrNull
                 ?: throw SerializationException("AniList rating response did not contain an id")
             val mediaType = media["type"]?.jsonPrimitive?.content
@@ -208,14 +213,30 @@ class AnilistCatalogProvider(
             ?: return Result.failure(CatalogError.ItemNotFound(externalId))
         return client.execute(query, buildJsonObject { put("id", id) })
             .mapMedia { data ->
-                val mediaElement = data["Media"]?.jsonObject
-                    ?: throw CatalogError.ItemNotFound(externalId)
+                val mediaElement = data.mediaObjectOrNull() ?: throw CatalogError.ItemNotFound(externalId)
                 val media = json.decodeFromJsonElement<AnilistMediaDto>(mediaElement)
                 if (media.id != id || media.type != "MANGA" || media.isAdult != false) {
                     throw CatalogError.ItemNotFound(externalId)
                 }
                 transform(media)
             }
+    }
+
+    // An explicit GraphQL null represents a missing work, not malformed JSON.
+    // A non-null value of the wrong shape is a serialization failure.
+    private fun JsonObject.mediaObjectOrNull(): JsonObject? = when (val media = this["Media"]) {
+        null, JsonNull -> null
+        is JsonObject -> media
+        else -> throw SerializationException("AniList Media was not an object")
+    }
+
+    // Compare recognized origins only; an unfamiliar label is not proof of a conflict.
+    private fun String?.toKnownOriginCode(): String? = when (this?.trim()?.lowercase()) {
+        "jp", "jpn", "japan" -> "JP"
+        "kr", "kor", "korea", "south korea" -> "KR"
+        "cn", "chn", "china" -> "CN"
+        "tw", "twn", "taiwan" -> "TW"
+        else -> null
     }
 
     private suspend fun page(
