@@ -9,7 +9,7 @@ internal object WebtoonSearchResponseShape {
     fun inspect(text: String): ProviderWebtoonSearchShape = when {
         text.isEmpty() -> ProviderWebtoonSearchShape.EMPTY
         text.encodeToByteArray().size > ProviderHttpProtocol.MAX_RESPONSE_BODY_CHARS ->
-            ProviderWebtoonSearchShape.UTF8_LIMIT_EXCEEDED
+            ProviderWebtoonSearchShape.UTF8_BYTES_OVER_192K
         searchMarkers.containsMatchIn(text) -> ProviderWebtoonSearchShape.EXPECTED_MARKERS
         htmlMarkers.containsMatchIn(text) -> ProviderWebtoonSearchShape.HTML_WITHOUT_MARKERS
         else -> ProviderWebtoonSearchShape.OTHER_WITHOUT_MARKERS

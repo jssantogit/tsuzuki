@@ -582,7 +582,7 @@ internal class MangaAllTraceSummary(
         val HTTP_OPERATIONS = setOf("SEARCH", "DETAIL", "INVENTORY", "READER_ACCESS")
         val HTTP_SIZE_COUNTERS = listOf("http_response_content_length_bytes", "http_response_chars_observed")
         val WEBTOON_SEARCH_SHAPES = setOf(
-            "EMPTY", "UTF8_LIMIT_EXCEEDED", "EXPECTED_MARKERS", "HTML_WITHOUT_MARKERS", "OTHER_WITHOUT_MARKERS",
+            "EMPTY", "UTF8_BYTES_OVER_192K", "EXPECTED_MARKERS", "HTML_WITHOUT_MARKERS", "OTHER_WITHOUT_MARKERS",
         )
         val EVIDENCE_NAMES = setOf(
             "provider_reading_reconciled_writes",

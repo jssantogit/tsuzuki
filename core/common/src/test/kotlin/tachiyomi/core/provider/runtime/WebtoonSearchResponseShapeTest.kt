@@ -18,6 +18,6 @@ class WebtoonSearchResponseShapeTest {
             ProviderWebtoonSearchShape.OTHER_WITHOUT_MARKERS
         val wide = "<html>search_result" + "한".repeat(70_000) + "</html>"
         (wide.length < ProviderHttpProtocol.MAX_RESPONSE_BODY_CHARS) shouldBe true
-        WebtoonSearchResponseShape.inspect(wide) shouldBe ProviderWebtoonSearchShape.UTF8_LIMIT_EXCEEDED
+        WebtoonSearchResponseShape.inspect(wide) shouldBe ProviderWebtoonSearchShape.UTF8_BYTES_OVER_192K
     }
 }

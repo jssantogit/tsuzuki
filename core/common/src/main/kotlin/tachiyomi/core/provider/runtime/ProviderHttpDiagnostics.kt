@@ -46,7 +46,7 @@ typealias ProviderMangaBallHttpOperation = ProviderMangaAllHttpOperation
 
 enum class ProviderWebtoonSearchShape {
     EMPTY,
-    UTF8_LIMIT_EXCEEDED,
+    UTF8_BYTES_OVER_192K,
     EXPECTED_MARKERS,
     HTML_WITHOUT_MARKERS,
     OTHER_WITHOUT_MARKERS,
