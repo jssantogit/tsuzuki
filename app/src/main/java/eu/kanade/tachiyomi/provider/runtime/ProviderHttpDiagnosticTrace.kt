@@ -17,9 +17,9 @@ import tachiyomi.domain.tsuzuki.diagnostics.StructuredDiagnosticEvent
 /**
  * Host-mediated network telemetry for user-started detailed capture only.
  *
- * Only closed failure categories and a bounded HTTP status cross to the
- * structured recorder. The upstream URL, path, query/VRF, host, cookies,
- * response content and exception messages never enter diagnostic history.
+ * Only closed failure categories, bounded HTTP status and bounded response-size
+ * counters cross to the structured recorder. The upstream URL, path, query/VRF,
+ * host, cookies, response content and exception messages never enter history.
  */
 internal fun ProviderHttpDiagnostic.toStructuredDiagnosticEvent(
     providerId: String,
@@ -41,6 +41,14 @@ internal fun ProviderHttpDiagnostic.toStructuredDiagnosticEvent(
                             "provider_http_operation",
                             DiagnosticAttributeValue.Code(DiagnosticRouterHttpOperation.valueOf(it.name)),
                         )
+                        if (it == tachiyomi.core.provider.runtime.ProviderMangaBallHttpOperation.INVENTORY) {
+                            responseContentLengthBytes?.takeIf { size -> size in 0..64L * 1024 * 1024 }?.let { size ->
+                                put("http_response_content_length_bytes", DiagnosticAttributeValue.Number(size))
+                            }
+                            responseCharsObserved?.takeIf { size -> size in 0..64L * 1024 * 1024 }?.let { size ->
+                                put("http_response_chars_observed", DiagnosticAttributeValue.Number(size))
+                            }
+                        }
                     }
                 }
             }
