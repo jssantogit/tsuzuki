@@ -492,6 +492,12 @@ class ResolveCanonicalMetadataCachingTest {
         refreshed.ratings shouldBe emptyList()
         resolver.resolveReadingIdentity(TITLE_ID).isFailure shouldBe true
         search.projectDetailRatings(listOf(enriched)).single().scores shouldBe emptyList()
+
+        registry.fingerprint = "cfg-changed"
+        resolver.resolveReadingIdentity(TITLE_ID).isFailure shouldBe true
+        val afterSettingsChange = resolver.execute(TITLE_ID, forceRefresh = true).getOrThrow()
+        afterSettingsChange.publicationOrigins shouldBe metadata.publicationOrigins
+        afterSettingsChange.ratings shouldBe emptyList()
         titles.linkedIds shouldBe mapOf("kitsu" to "k1", "anilist" to "a1")
     }
 
