@@ -642,6 +642,7 @@ enum class DiagnosticMangaAllNetworkSource : DiagnosticSafeCode {
     KAGANE,
     ONISAGA,
     WEBCOMICS,
+    WEBTOON,
     UNKNOWN,
 }
 
