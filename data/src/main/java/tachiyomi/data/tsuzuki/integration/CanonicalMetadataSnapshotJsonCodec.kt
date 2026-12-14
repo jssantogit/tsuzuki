@@ -12,7 +12,7 @@ import tachiyomi.domain.tsuzuki.integration.model.TsuzukiRatingSource
 
 object CanonicalMetadataSnapshotJsonCodec {
 
-    private const val SCHEMA_VERSION = 1
+    private const val SCHEMA_VERSION = 2
 
     private val json = Json {
         encodeDefaults = true
@@ -41,6 +41,7 @@ object CanonicalMetadataSnapshotJsonCodec {
             endDate = metadata.endDate?.toCache(),
             editorialVolumeCount = metadata.editorialVolumeCount?.toCache(),
             externalIds = metadata.externalIds.mapKeys { (key, _) -> key.value },
+            publicationOrigins = metadata.publicationOrigins.mapKeys { (key, _) -> key.value },
         ),
     )
 
@@ -68,6 +69,7 @@ object CanonicalMetadataSnapshotJsonCodec {
             endDate = payload.endDate?.toDomain(),
             editorialVolumeCount = payload.editorialVolumeCount?.toDomain(),
             externalIds = payload.externalIds.mapKeys { (key, _) -> IntegrationId(key) },
+            publicationOrigins = payload.publicationOrigins.mapKeys { (key, _) -> IntegrationId(key) },
         )
     }
 
@@ -162,6 +164,7 @@ object CanonicalMetadataSnapshotJsonCodec {
         val endDate: Field<String>? = null,
         val editorialVolumeCount: Field<Int>? = null,
         val externalIds: Map<String, String> = emptyMap(),
+        val publicationOrigins: Map<String, String> = emptyMap(),
     )
 
     @Serializable
