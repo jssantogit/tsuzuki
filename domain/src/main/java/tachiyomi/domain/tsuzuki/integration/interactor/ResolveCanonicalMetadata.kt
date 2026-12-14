@@ -26,6 +26,7 @@ import tachiyomi.domain.tsuzuki.catalog.model.contradictsCreatorRoles
 import tachiyomi.domain.tsuzuki.catalog.model.hasCyrillicTitleScript
 import tachiyomi.domain.tsuzuki.catalog.model.knownCatalogOriginCode
 import tachiyomi.domain.tsuzuki.catalog.model.preferredDisplayTitle
+import tachiyomi.domain.tsuzuki.catalog.model.safeExternalIdsOrNull
 import tachiyomi.domain.tsuzuki.catalog.model.sharesCorroboratableSearchName
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttribute
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttributeValue
@@ -1071,7 +1072,7 @@ class ResolveCanonicalMetadata private constructor(
             Result.failure(error)
         }
         val error = result.exceptionOrNull()
-        if (error is CancellationException) throw error
+        if (error is CancellationException || error is Error) throw error
         if (error != null) {
             onTransportFailure()
             onRejected("failed")
@@ -1088,11 +1089,11 @@ class ResolveCanonicalMetadata private constructor(
             onRejected("owner_mismatch")
             return null
         }
-        val conflictingMapping = item.externalIds.any { (provider, id) ->
-            (provider == integrationId.value && id != identity.externalId) ||
-                verifiedIds[provider]?.let { it.size != 1 || id !in it } == true
-        }
-        if (item.hasIdentityConflict || conflictingMapping) {
+        val safeIds = item.safeExternalIdsOrNull()
+        val conflictingMapping = safeIds?.any { (provider, id) ->
+            verifiedIds[provider]?.let { it.size != 1 || id !in it } == true
+        } == true
+        if (safeIds == null || conflictingMapping) {
             onIdentityRejection()
             onRejected("crosswalk_conflict")
             return null
