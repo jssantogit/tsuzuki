@@ -139,6 +139,7 @@ class TsuzukiSearchScreenModel(
 
     private var operation: Job? = null
     private var operationGeneration = 0L
+    private var activeQuery: String? = null
 
     // Shared by every Discover block so a single screen load cannot fan out provider requests without a bound.
     private val discoveryRequestGate = Semaphore(DISCOVER_NETWORK_CONCURRENCY)
@@ -153,7 +154,10 @@ class TsuzukiSearchScreenModel(
         }
         viewModelScope.launch {
             registry.observeChanges().collectLatest {
-                loadDiscover()
+                // Re-run the active surface with the new integration set.
+                // An integration toggle must not replace a typed search with Discover.
+                val query = activeQuery
+                if (query == null) loadDiscover() else startSearch(query, recordHistory = false)
             }
         }
     }
@@ -168,10 +172,13 @@ class TsuzukiSearchScreenModel(
         else -> this
     }
 
-    fun search(query: String): Job {
+    fun search(query: String): Job = startSearch(query.trim(), recordHistory = true)
+
+    private fun startSearch(normalized: String, recordHistory: Boolean): Job {
         operation?.cancel()
+        activeQuery = normalized.takeIf(String::isNotEmpty)
         val generation = ++operationGeneration
-        val normalized = query.trim()
+        _state.value = SearchState.Loading
         operation = viewModelScope.launch {
             registry.awaitReady()
             if (generation != operationGeneration) return@launch
@@ -180,7 +187,7 @@ class TsuzukiSearchScreenModel(
                 return@launch
             }
 
-            searchPreferences.recordSearch(normalized)
+            if (recordHistory) searchPreferences.recordSearch(normalized)
             val activeSearchProviders = registry.searchProviders()
             val trace = DiagnosticTrace.start(
                 recorder = diagnosticRecorder,
@@ -259,7 +266,9 @@ class TsuzukiSearchScreenModel(
 
     fun loadDiscover(): Job {
         operation?.cancel()
+        activeQuery = null
         val generation = ++operationGeneration
+        _state.value = SearchState.Loading
         operation = viewModelScope.launch {
             loadDiscoverNow(generation)
         }
@@ -456,107 +465,49 @@ class TsuzukiSearchScreenModel(
                             publicationGate.withLock { publishVisibleSnapshot() }
                         }
                     }
-                    val completedBlocks = Channel<DiscoverBlock>(DISCOVER_REQUEST_COUNT)
-                    val baseJobs = listOf(
-                        launch {
-                            completedBlocks.send(
-                                discoverBlock(
-                                    kind = DiscoverKind.TRENDING,
-                                    providers = providers,
-                                    trace = trace,
-                                    onPartial = { block ->
-                                        if (block.items.isNotEmpty()) {
-                                            publishBlock(block)
-                                        }
-                                    },
-                                ) { provider ->
-                                    provider.trending(offset = 0, limit = DISCOVER_LIMIT)
+                    // Await the actual deferred results, including cancellation.
+                    // A channel expecting five sends can otherwise hang when a
+                    // child is cancelled before sending its completed block.
+                    val baseJobs = DiscoverKind.entries.map { kind ->
+                        async {
+                            discoverBlock(
+                                kind = kind,
+                                providers = providers,
+                                trace = trace,
+                                onPartial = { block ->
+                                    if (block.items.isNotEmpty()) {
+                                        publishBlock(block)
+                                    }
                                 },
-                            )
-                        },
-                        launch {
-                            completedBlocks.send(
-                                discoverBlock(
-                                    kind = DiscoverKind.POPULAR,
-                                    providers = providers,
-                                    trace = trace,
-                                    onPartial = { block ->
-                                        if (block.items.isNotEmpty()) {
-                                            publishBlock(block)
-                                        }
-                                    },
-                                ) { provider ->
-                                    provider.popular(offset = 0, limit = DISCOVER_LIMIT)
-                                },
-                            )
-                        },
-                        launch {
-                            completedBlocks.send(
-                                discoverBlock(
-                                    kind = DiscoverKind.TOP_RATED,
-                                    providers = providers,
-                                    trace = trace,
-                                    onPartial = { block ->
-                                        if (block.items.isNotEmpty()) {
-                                            publishBlock(block)
-                                        }
-                                    },
-                                ) { provider ->
-                                    provider.topRated(offset = 0, limit = DISCOVER_LIMIT)
-                                },
-                            )
-                        },
-                        launch {
-                            completedBlocks.send(
-                                discoverBlock(
-                                    kind = DiscoverKind.FAVORITES,
-                                    providers = providers,
-                                    trace = trace,
-                                    onPartial = { block ->
-                                        if (block.items.isNotEmpty()) {
-                                            publishBlock(block)
-                                        }
-                                    },
-                                ) { provider ->
-                                    provider.favorites(offset = 0, limit = DISCOVER_LIMIT)
-                                },
-                            )
-                        },
-                        launch {
-                            completedBlocks.send(
-                                discoverBlock(
-                                    kind = DiscoverKind.RECENTLY_UPDATED,
-                                    providers = providers,
-                                    trace = trace,
-                                    onPartial = { block ->
-                                        if (block.items.isNotEmpty()) {
-                                            publishBlock(block)
-                                        }
-                                    },
-                                ) { provider ->
-                                    provider.recentlyUpdated(offset = 0, limit = DISCOVER_LIMIT)
-                                },
-                            )
-                        },
-                    )
-                    val enrichmentJobs = mutableListOf<Job>()
-                    repeat(baseJobs.size) {
-                        val block = completedBlocks.receive()
+                            ) { provider ->
+                                when (kind) {
+                                    DiscoverKind.TRENDING -> provider.trending(offset = 0, limit = DISCOVER_LIMIT)
+                                    DiscoverKind.POPULAR -> provider.popular(offset = 0, limit = DISCOVER_LIMIT)
+                                    DiscoverKind.TOP_RATED -> provider.topRated(offset = 0, limit = DISCOVER_LIMIT)
+                                    DiscoverKind.FAVORITES -> provider.favorites(offset = 0, limit = DISCOVER_LIMIT)
+                                    DiscoverKind.RECENTLY_UPDATED -> provider.recentlyUpdated(
+                                        offset = 0,
+                                        limit = DISCOVER_LIMIT,
+                                    )
+                                }
+                            }
+                        }
+                    }.toMutableList()
+                    val enrichmentJobs = mutableListOf<Deferred<Unit>>()
+                    while (baseJobs.isNotEmpty()) {
+                        val (completed, block) = awaitNext(baseJobs)
+                        baseJobs.remove(completed)
                         if (block.items.isNotEmpty()) {
                             publishBlock(block)
-                            enrichmentJobs += launch {
-                                val enriched = searchIntegrations.enrichRatingsProgressively(block.items) {
-                                        index,
-                                        item,
-                                    ->
+                            enrichmentJobs += async {
+                                val enriched = searchIntegrations.enrichRatingsProgressively(block.items) { index, item ->
                                     publishItem(block.kind, index, item)
                                 }
                                 publishBlock(block.copy(items = enriched))
                             }
                         }
                     }
-                    baseJobs.forEach { it.join() }
-                    enrichmentJobs.forEach { it.join() }
+                    enrichmentJobs.forEach { it.await() }
                     // Publish one final full projection after all base and enrichment jobs have settled.
                     snapshotSignals.close()
                     snapshotPublisher.cancelAndJoin()
@@ -683,7 +634,6 @@ class TsuzukiSearchScreenModel(
     private companion object {
         const val RATING_PUBLICATION_WINDOW_MS = 80L
         const val DISCOVER_LIMIT = 20
-        const val DISCOVER_REQUEST_COUNT = 5
         const val DISCOVER_NETWORK_CONCURRENCY = 4
     }
 }
@@ -812,7 +762,7 @@ internal suspend fun executeCatalogSearchPresentation(
                 publicationGate.withLock { publish() }
             }
         }
-        val duplicateEvidenceJob = launch {
+        val duplicateEvidenceJob = async {
             // Visual suppression cannot remove a native candidate from evidence acquisition.
             // The domain interactor independently bounds native details and creator alias calls.
             val fetched = searchIntegrations.fetchSearchDuplicateEvidence(
@@ -843,7 +793,7 @@ internal suspend fun executeCatalogSearchPresentation(
             enriched.forEachIndexed { index, item -> candidates[index] = item }
             ratingsStarted = true
         }
-        duplicateEvidenceJob.join()
+        duplicateEvidenceJob.await()
 
         // Native details can supply the year, creator or explicit rating-provider
         // mapping that a sparse search row lacked. Re-run ratings only for rows whose
