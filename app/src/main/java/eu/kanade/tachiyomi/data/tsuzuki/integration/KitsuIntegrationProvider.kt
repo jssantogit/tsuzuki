@@ -39,10 +39,10 @@ import tachiyomi.domain.tsuzuki.model.LibraryStatus
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Instant
 
-/**
+/*
  * Exposes Kitsu's catalog capabilities without making it a chapter authority.
  *
- * The legacy [KitsuCatalogProvider] remains available for compatibility while remaining catalog
+ * The legacy KitsuCatalogProvider remains available for compatibility while remaining catalog
  * callers migrate to Integration capabilities.
  */
 /**
