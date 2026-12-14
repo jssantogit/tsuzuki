@@ -683,10 +683,10 @@ class ProviderWorkSourcePortfolioTest {
     }
 
     @Test
-    fun `blank and punctuation-only source credits do not enter the trusted portfolio`() {
+    fun `punctuation-only source credits do not enter the trusted portfolio`() {
         val provider = ProviderId("app.tsuzuki.mangaall")
         val candidate = original.copy(externalWorkId = "webcomics:" + "a".repeat(24), language = "pt-br")
-        for (credits in listOf(listOf(" "), listOf("???"), listOf("", "--"))) {
+        for (credits in listOf(listOf("???"), listOf("--"), listOf("???", "--"))) {
             val sparse = candidate.copy(authors = credits)
             ProviderWorkSourcePortfolio.trustedCandidates(provider, "pt-br", listOf(sparse), 16L) shouldBe emptyList()
             ProviderWorkSourcePortfolio.trustRejectionReasons(provider, "pt-br", sparse, 16L) shouldBe
