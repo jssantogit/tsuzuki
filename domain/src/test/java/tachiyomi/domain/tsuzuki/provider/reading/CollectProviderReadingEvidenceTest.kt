@@ -3838,6 +3838,13 @@ class CollectProviderReadingEvidenceTest {
         first.snapshots shouldBe emptyList()
         first.partialEvidence.single().rawNumber shouldBe 1.0
         first.complete shouldBe false
+        val corroborated = checkNotNull(associations.get(ref))
+        associations.observe(corroborated.copy(requiresBibliographicRevalidation = true, observedAt = 2L))
+        collector.commitProvisionalCursors(first.cursorProgress)
+        checkpoint shouldBe null
+        coVerify(exactly = 0) { cursors.commit(any()) }
+
+        associations.observe(corroborated.copy(observedAt = 3L))
         collector.commitProvisionalCursors(first.cursorProgress)
         checkpoint?.nextCursor shouldBe ProviderCursor("next")
 
