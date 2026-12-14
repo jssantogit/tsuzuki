@@ -343,6 +343,7 @@ class RatingEnrichmentCache private constructor(
         if (identities.isEmpty()) return
         val anchor = TransferAnchor(identities.toMap(), configurationFingerprint)
         mutex.withLock {
+            if (transferBlocked(identities, configurationFingerprint)) return@withLock
             val blocked = LinkedHashMap(blockedTransfers.value.filterValues { it > clock() })
             blocked.remove(anchor)
             blocked[anchor] = clock() + positiveTtlMillis
