@@ -548,9 +548,9 @@ internal fun conflictsSearchPublicationDate(left: CatalogItem, right: CatalogIte
 /**
  * Kitsu and Hikka can publish a calendar date one day apart from MAL.
  * This is not a date rewrite or a generic proximity match. The exception is
- * source-specific and requires an explicit MAL crosswalk, exact title evidence,
- * matching format, same publication year and no conflicting creator/extent data.
- * Kitsu additionally requires a matching positive chapter count.
+ * source-specific and requires an explicit shared published identity, exact title
+ * evidence, matching format, same publication year and no conflicting
+ * creator/extent data. Kitsu additionally requires a matching positive chapter count.
  */
 internal fun conflictsVerifiedPublicationDate(left: CatalogItem, right: CatalogItem): Boolean {
     if (!conflictsSearchPublicationDate(left, right)) return false
@@ -563,9 +563,11 @@ internal fun conflictsVerifiedPublicationDate(left: CatalogItem, right: CatalogI
         else -> return true
     }
     val peer = if (source === left) right else left
-    val malId = source.externalIds["mal"]?.takeIf(String::isNotBlank) ?: return true
-    val peerMalId = if (peer.provider == "mal") peer.providerId else peer.externalIds["mal"]
-    if (malId != peerMalId || source.format == CatalogItemFormat.UNKNOWN || source.format != peer.format) return true
+    if (!sharesPublishedSearchIdentity(source, peer) ||
+        source.format == CatalogItemFormat.UNKNOWN || source.format != peer.format
+    ) {
+        return true
+    }
     val sourceIds = source.externalIds + (source.provider to source.providerId)
     val peerIds = peer.externalIds + (peer.provider to peer.providerId)
     if (source.externalIds[source.provider]?.let { it != source.providerId } == true ||

@@ -209,6 +209,10 @@ class CatalogSearchIdentityReplayTest {
         conflictsVerifiedPublicationDate(mal, kitsu) shouldBe true
         val kitsuWithMatchingExtent = kitsu.copy(chapterCount = 120)
         conflictsVerifiedPublicationDate(malWithExtent, kitsuWithMatchingExtent) shouldBe false
+        val anilistKitsu = kitsuWithMatchingExtent.copy(externalIds = mapOf("anilist" to "104283"))
+        val anilistMal = malWithExtent.copy(externalIds = mapOf("anilist" to "104283"))
+        conflictsVerifiedPublicationDate(anilistMal, anilistKitsu) shouldBe false
+        conflictsVerifiedPublicationDate(malWithExtent, kitsuWithMatchingExtent.copy(externalIds = emptyMap())) shouldBe true
     }
 
     @Test
