@@ -371,6 +371,8 @@ enum class DiagnosticAttribute {
     AMBIGUOUS,
     ERROR_CATEGORY,
     HTTP_STATUS,
+    HTTP_RESPONSE_CONTENT_LENGTH_BYTES,
+    HTTP_RESPONSE_CHARS_OBSERVED,
 
     OBSERVATION_COUNT,
     ITEM_COUNT,
@@ -951,6 +953,21 @@ object StructuredDiagnosticSanitizer {
                     DiagnosticAttributeValue.Text("app.tsuzuki.mangaall")
                 if (!sourceEvent || !mangaAllContext) return@mapNotNull null
             }
+            if (attribute in setOf(
+                    DiagnosticAttribute.HTTP_RESPONSE_CONTENT_LENGTH_BYTES,
+                    DiagnosticAttribute.HTTP_RESPONSE_CHARS_OBSERVED,
+                ) &&
+                (
+                    event.name != DiagnosticEventName.PROVIDER_HTTP_REQUEST ||
+                        event.attributes["provider_id"] != DiagnosticAttributeValue.Text("app.tsuzuki.mangaall") ||
+                        event.attributes["mangaall_network_source"] !=
+                        DiagnosticAttributeValue.Code(DiagnosticMangaAllNetworkSource.MANGABALL) ||
+                        event.attributes["provider_http_operation"] !=
+                        DiagnosticAttributeValue.Code(DiagnosticRouterHttpOperation.INVENTORY)
+                )
+            ) {
+                return@mapNotNull null
+            }
             if (attribute == DiagnosticAttribute.PROVIDER_HTTP_OPERATION &&
                 (
                     event.name != DiagnosticEventName.PROVIDER_HTTP_REQUEST ||
@@ -1134,8 +1151,10 @@ object StructuredDiagnosticSanitizer {
         DiagnosticAttribute.TORRENT_CANDIDATE_METADATA_UNAVAILABLE_COUNT,
         -> (value as? DiagnosticAttributeValue.Number)?.takeIf { it.value in 0..MAX_COUNT }
 
-        DiagnosticAttribute.PAGE_BYTES ->
-            (value as? DiagnosticAttributeValue.Number)?.takeIf { it.value in 0..64L * 1024 * 1024 }
+        DiagnosticAttribute.PAGE_BYTES,
+        DiagnosticAttribute.HTTP_RESPONSE_CONTENT_LENGTH_BYTES,
+        DiagnosticAttribute.HTTP_RESPONSE_CHARS_OBSERVED,
+        -> (value as? DiagnosticAttributeValue.Number)?.takeIf { it.value in 0..64L * 1024 * 1024 }
 
         DiagnosticAttribute.CANONICAL_CHAPTER_BASE_NUMBER ->
             (value as? DiagnosticAttributeValue.Number)?.takeIf { it.value in 0..MAX_COUNT }
