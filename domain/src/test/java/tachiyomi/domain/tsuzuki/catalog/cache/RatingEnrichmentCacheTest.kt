@@ -312,6 +312,24 @@ class RatingEnrichmentCacheTest {
     }
 
     @Test
+    fun `cross-screen rating caches require the same normalized publication origin`() = runTest {
+        val cache = cache()
+        val work = item(emptyMap()).copy(country = "JP")
+        val match = CatalogRatingMatch("m1", ExternalRating("mal", "MAL", 8.4, 10.0), false)
+        val anchors = mapOf("kitsu" to "k1")
+        val scores = listOf(CatalogScore("mal", 8.4, 10.0))
+        cache.rememberCorroborated(work, listOf(match), "cfg")
+        cache.rememberDetailRatings(anchors, scores, "cfg", "Japan")
+
+        cache.corroboratedFor(anchors, "mal", "cfg", "Japan") shouldBe match
+        cache.corroboratedFor(anchors, "mal", "cfg", "KR") shouldBe null
+        cache.corroboratedFor(anchors, "mal", "cfg") shouldBe null
+        cache.detailRatingsFor(work, "cfg") shouldBe scores
+        cache.detailRatingsFor(work.copy(country = "KR"), "cfg") shouldBe null
+        cache.detailRatingsFor(work.copy(country = null), "cfg") shouldBe null
+    }
+
+    @Test
     fun `quarantined catalog rows cannot seed corroborated handoff`() = runTest {
         val cache = cache()
         val match = CatalogRatingMatch("m1", ExternalRating("mal", "MAL", 8.4, 10.0), false)
