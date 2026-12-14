@@ -174,6 +174,7 @@ class MangaAllCode18PackageIntegrationTest {
         installed.repositoryTrustAnchorSha256 shouldBe sha256Hex(key.public.encoded)
         installed.parsed.manifest shouldBe parsed.manifest
         val policy = ProviderHostInvocationPolicy.fromManifest(parsed.manifest, "code18-package-integration")
+        policy.mangaAllChapterSnapshotLanguages shouldBe setOf("en", "pt-br", "pt", "es")
         for (capability in listOf("reading.lookup", "reading.chapters", "reading.pages")) {
             val modules = policy.forCapability(capability).allowedHostModules()
             (ProviderHostModule.HTTP in modules) shouldBe true

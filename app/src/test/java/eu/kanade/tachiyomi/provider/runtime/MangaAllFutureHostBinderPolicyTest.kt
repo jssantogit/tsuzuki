@@ -45,6 +45,7 @@ class MangaAllFutureHostBinderPolicyTest {
 
         val denied = listOf(
             manifest(code = 10),
+            manifest(code = 19),
             manifest(id = "foreign.reader"),
             manifest(api = 1),
             manifest(origin = "https://other.example"),
@@ -66,18 +67,21 @@ class MangaAllFutureHostBinderPolicyTest {
             "legacy-languages",
         )
         legacy.mangaAllChapterSnapshotLanguages shouldBe setOf("en", "pt-br")
-        val candidate = ProviderHostInvocationPolicy.fromManifest(
-            manifest(code = 12).copy(contentLanguages = languages),
-            "candidate-languages",
-        )
-        candidate.mangaAllChapterSnapshotLanguages shouldBe languages
-        candidate.forCapability("reading.lookup").mangaAllChapterSnapshotLanguages shouldBe emptySet()
-        candidate.storageEnabled shouldBe false
-        val partial = ProviderHostInvocationPolicy.fromManifest(
-            manifest(code = 12).copy(contentLanguages = setOf("es")),
-            "partial-languages",
-        )
-        partial.mangaAllChapterSnapshotLanguages shouldBe setOf("es")
+        for (code in 12L..18L) {
+            val candidate = ProviderHostInvocationPolicy.fromManifest(
+                manifest(code = code).copy(contentLanguages = languages),
+                "candidate-languages",
+            )
+            candidate.mangaAllChapterSnapshotLanguages shouldBe languages
+            candidate.forCapability("reading.lookup").mangaAllChapterSnapshotLanguages shouldBe emptySet()
+            candidate.forCapability("reading.pages").mangaAllChapterSnapshotLanguages shouldBe emptySet()
+            candidate.storageEnabled shouldBe false
+            val partial = ProviderHostInvocationPolicy.fromManifest(
+                manifest(code = code).copy(contentLanguages = setOf("es")),
+                "partial-languages",
+            )
+            partial.mangaAllChapterSnapshotLanguages shouldBe setOf("es")
+        }
     }
 
     @Test
