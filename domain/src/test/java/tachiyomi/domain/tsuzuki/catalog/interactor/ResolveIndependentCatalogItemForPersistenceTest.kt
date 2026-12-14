@@ -1,6 +1,7 @@
 package tachiyomi.domain.tsuzuki.catalog.interactor
 
 import io.kotest.matchers.shouldBe
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogIdentityEvidence
@@ -71,6 +72,48 @@ class ResolveIndependentCatalogItemForPersistenceTest {
         val result = runCatching { resolver.execute(anilistItem()) }
 
         (result.exceptionOrNull() is IllegalStateException) shouldBe true
+        provider.requestedIds shouldBe listOf("123")
+    }
+
+    @Test
+    fun `independent materialization rejects contradictory publication evidence despite exact IDs`() = runTest {
+        val source = anilistItem().copy(
+            country = "JP",
+            startDate = "2020",
+            authors = listOf("Author"),
+        )
+        val detail = CatalogItem("mal", "123", "MAL-owned title")
+        val incompatible = listOf(
+            detail.copy(country = "KR"),
+            detail.copy(startDate = "2021"),
+            detail.copy(authors = listOf("Different author")),
+        )
+        for (row in incompatible) {
+            val resolver = ResolveIndependentCatalogItemForPersistence(
+                FakeRegistry(listOf(FakeMetadataProvider("mal") { row })),
+            )
+            (runCatching { resolver.execute(source) }.exceptionOrNull() is IllegalStateException) shouldBe true
+        }
+
+        val resolver = ResolveIndependentCatalogItemForPersistence(
+            FakeRegistry(listOf(FakeMetadataProvider("mal") { detail.copy(country = "Japan") })),
+        )
+        resolver.execute(source).providerId shouldBe "123"
+    }
+
+    @Test
+    fun `independent detail is discarded when integration settings change during acquisition`() = runTest {
+        var fingerprint = "enabled"
+        val provider = FakeMetadataProvider("mal") { id ->
+            fingerprint = "disabled"
+            CatalogItem("mal", id, "MAL-owned title")
+        }
+        val registry = object : IntegrationRegistry by FakeRegistry(listOf(provider)) {
+            override fun configurationFingerprint(): String = fingerprint
+        }
+        val resolver = ResolveIndependentCatalogItemForPersistence(registry)
+
+        (runCatching { resolver.execute(anilistItem()) }.exceptionOrNull() is CancellationException) shouldBe true
         provider.requestedIds shouldBe listOf("123")
     }
 
