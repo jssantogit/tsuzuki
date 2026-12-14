@@ -116,7 +116,8 @@ class DefaultProviderHttpHostService(
                     null
                 }
                 // Production defaults only; deliberately smaller injected test/host limits remain effective.
-                val extended = allowInventoryTransport && maxTextChars == ProviderHttpProtocol.MAX_RESPONSE_BODY_CHARS &&
+                val extended = allowInventoryTransport &&
+                    maxTextChars == ProviderHttpProtocol.MAX_RESPONSE_BODY_CHARS &&
                     ((mangaBallInventory && scope != null) || otherInventory != null)
                 val limit = when {
                     !extended -> maxTextChars
