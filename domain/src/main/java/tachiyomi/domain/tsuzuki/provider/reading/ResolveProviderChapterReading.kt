@@ -725,6 +725,11 @@ class ResolveProviderChapterReading(
             else -> ProviderReadingNoMatchReason.IDENTITY_REJECTED
         }
 
+        // Retain mapped-source diagnostics even when *every* source is
+        // ineligible. Otherwise a populated cache with zero authorized sources
+        // hides the cause at exactly the point where this audit is most useful.
+        val reportMappedIneligibility = mapped.isNotEmpty() && mappedEligible == 0
+
         val rejectedIdentityReasons = if (reason == ProviderReadingNoMatchReason.IDENTITY_REJECTED) {
             mapped.asSequence()
                 .filter { it.evidence.producerId in eligibleProducers }
@@ -746,17 +751,17 @@ class ResolveProviderChapterReading(
             matchingNumberEvidenceCount = matchingNumberCount,
             mappedEvidenceCount = mapped.size,
             mappedEligibleSourceEvidenceCount = mappedEligible,
-            mappedKnownSourceCount = if (reason == ProviderReadingNoMatchReason.NO_ELIGIBLE_MAPPED_SOURCE) {
+            mappedKnownSourceCount = if (reportMappedIneligibility) {
                 mappedKnownRefs.size
             } else {
                 0
             },
-            mappedActiveSourceCount = if (reason == ProviderReadingNoMatchReason.NO_ELIGIBLE_MAPPED_SOURCE) {
+            mappedActiveSourceCount = if (reportMappedIneligibility) {
                 mappedActiveCount
             } else {
                 0
             },
-            mappedSourceIneligibilityReason = if (reason == ProviderReadingNoMatchReason.NO_ELIGIBLE_MAPPED_SOURCE) {
+            mappedSourceIneligibilityReason = if (reportMappedIneligibility) {
                 when (mappedIneligibilityReasons.size) {
                     0 -> null
                     1 -> mappedIneligibilityReasons.single()
@@ -765,7 +770,7 @@ class ResolveProviderChapterReading(
             } else {
                 null
             },
-            mappedMissingProviderFamily = if (reason == ProviderReadingNoMatchReason.NO_ELIGIBLE_MAPPED_SOURCE) {
+            mappedMissingProviderFamily = if (reportMappedIneligibility) {
                 when (missingProviderFamilies.size) {
                     0 -> null
                     1 -> missingProviderFamilies.single()
