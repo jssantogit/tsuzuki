@@ -41,6 +41,46 @@ class MangaAllSmokeReportTest {
     }
 
     @Test
+    fun `Hikka translated editions remain detail candidates beside direct MAL titles`() {
+        val main = CatalogItem(
+            "mal",
+            "87844",
+            "The Fable",
+            format = CatalogItemFormat.MANGA,
+            startDate = "2014-11-01",
+            chapterCount = 240,
+        )
+        val extras = main.copy(
+            providerId = "161696",
+            startDate = "2018-03-06",
+            chapterCount = 16,
+            volumeCount = 1,
+            titles = mapOf("en" to "The Fable Extras"),
+        )
+        val hikkaMain = main.copy(
+            provider = "hikka",
+            providerId = "the-fable-main",
+            title = "Байка",
+            titles = mapOf("en" to "The Fable"),
+            startDate = "2014-10-31",
+            hasIdentityConflict = true,
+        )
+        val hikkaExtras = hikkaMain.copy(
+            providerId = "the-fable-extras",
+            title = "Байка Екстра",
+            startDate = "2018-03-05",
+            chapterCount = 16,
+        )
+        val selection = selectMangaAllSmokeCandidates(
+            "The Fable",
+            listOf(main, extras, hikkaMain, hikkaExtras),
+        )
+        selection.eligible shouldBe listOf(main, extras, hikkaMain, hikkaExtras)
+        smokeReaderEligibility(hikkaMain, selection) shouldBe "PRIMARY_READER_FORMAT"
+        smokeReaderEligibility(hikkaExtras, selection) shouldBe "PRIMARY_READER_FORMAT"
+    }
+
+    @Test
     fun `reader selection excludes novels and prefers primary formats over one shots`() {
         val manga = CatalogItem("mal", "1", "The Witch and the Beast", format = CatalogItemFormat.MANGA)
         val oneShot = CatalogItem("mal", "2", "The Witch and the Beast", format = CatalogItemFormat.ONE_SHOT)
