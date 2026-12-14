@@ -87,6 +87,25 @@ class ReaderSourceCardRecoveryTest {
 
         readerReleaseGroups(options).size shouldBe sourceIds.size
     }
+
+    @Test
+    fun `unrecognized source cannot suppress edition recovery`() {
+        val unknown = ProviderChapterReadingOption(
+            canonicalChapterId = "chapter",
+            bindingId = "binding",
+            providerId = ProviderId("app.tsuzuki.mangaall"),
+            facetId = "en",
+            externalWorkId = "unknown:work",
+            providerChapterId = "unknown:chapter",
+        )
+        val visibleGroups = readerReleaseGroups(listOf(unknown))
+        visibleGroups shouldBe emptyList()
+        shouldShowReaderSourceRecovery(
+            ReaderRecovery.EDITION_CONFIRMATION_REQUIRED,
+            visibleGroups.isNotEmpty(),
+        ) shouldBe true
+    }
+
     @Test
     fun `real source failures stay visible`() {
         shouldShowReaderSourceRecovery(ReaderRecovery.SOURCE_UNAVAILABLE, true) shouldBe true
