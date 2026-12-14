@@ -29,6 +29,7 @@ import eu.kanade.presentation.tsuzuki.components.DefaultSkinAdaptiveSheet
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinPrimaryButton
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinTag
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
+import eu.kanade.presentation.tsuzuki.integration.IntegrationAttribution
 import eu.kanade.presentation.tsuzuki.integration.TsuzukiRatingSummary
 import eu.kanade.presentation.tsuzuki.integration.ratingSummaryEntries
 import eu.kanade.tachiyomi.ui.tsuzuki.catalog.LibraryActionState
@@ -57,6 +58,8 @@ fun CatalogItemDetailSheet(
                 .padding(16.dp)
                 .verticalScroll(rememberScrollState()),
         ) {
+            IntegrationAttribution(providerId = item.provider, size = 16.dp)
+            Spacer(modifier = Modifier.height(12.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.Top,
@@ -106,6 +109,13 @@ fun CatalogItemDetailSheet(
                     if (item.chapterCount != null) {
                         Text(
                             text = "Chapters: ${item.chapterCount}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (item.volumeCount != null) {
+                        Text(
+                            text = "Volumes: ${item.volumeCount}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -161,6 +171,25 @@ fun CatalogItemDetailSheet(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
                 )
+            }
+
+            if (item.authors.isNotEmpty() || item.artists.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(12.dp))
+                listOf("Authors" to item.authors, "Artists" to item.artists).forEach { (label, names) ->
+                    if (names.isNotEmpty()) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            text = names.joinToString(", "),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                    }
+                }
             }
 
             if (item.genres.isNotEmpty()) {
