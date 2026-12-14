@@ -158,7 +158,7 @@ class AnilistCatalogProvider(
             ) {
                 return@mapMedia null
             }
-            val expectedCountry = item.country.knownCatalogOriginCode()
+            val expectedCountry = item.knownCatalogOriginCode()
             val returnedCountry = media.countryOfOrigin.knownCatalogOriginCode()
             if (expectedCountry != null && returnedCountry != null && expectedCountry != returnedCountry) {
                 return@mapMedia null
