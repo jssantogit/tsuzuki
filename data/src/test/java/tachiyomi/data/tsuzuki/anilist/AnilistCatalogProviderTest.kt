@@ -11,6 +11,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import org.junit.jupiter.api.Test
 import tachiyomi.data.tsuzuki.anilist.client.AnilistGraphqlClient
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogError
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogQuery
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogSort
@@ -145,6 +146,37 @@ class AnilistCatalogProviderTest {
         client.lastQuery.contains("isAdult: false") shouldBe true
         client.lastQuery.contains("description") shouldBe false
         client.lastQuery.contains("staff") shouldBe false
+    }
+
+    @Test
+    fun `rating-only lookup uses exact MAL id without promoting a crosswalk`() = runTest {
+        val client = FakeAnilistGraphqlClient(mediaResponse(media()))
+        val provider = AnilistCatalogProvider(client, json)
+        val item = CatalogItem(
+            provider = "mal",
+            providerId = "202",
+            title = "Solo Leveling",
+            format = CatalogItemFormat.MANHWA,
+        )
+
+        val match = provider.ratingFor(item).getOrThrow()
+        match?.externalId shouldBe "101"
+        match?.verifiedIdentity shouldBe false
+        match?.rating?.providerId shouldBe "anilist"
+        match?.rating?.scaleMax shouldBe 100.0
+        client.lastVariables["idMal"]?.jsonPrimitive?.content shouldBe "202"
+        client.lastQuery.contains("Media(idMal:") shouldBe true
+    }
+
+    @Test
+    fun `rating-only MAL lookup rejects conflicts and mismatched returned identities`() = runTest {
+        val client = FakeAnilistGraphqlClient(mediaResponse(media(idMal = 999)))
+        val provider = AnilistCatalogProvider(client, json)
+        val item = CatalogItem(provider = "mal", providerId = "202", title = "Solo Leveling")
+
+        provider.ratingFor(item).getOrThrow() shouldBe null
+        provider.ratingFor(item.copy(hasIdentityConflict = true)).getOrThrow() shouldBe null
+        client.callCount shouldBe 1
     }
 
     @Test

@@ -30,12 +30,14 @@ import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemStatus
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogPage
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogQuery
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogSort
+import tachiyomi.domain.tsuzuki.catalog.model.safeExternalIdsOrNull
 import tachiyomi.domain.tsuzuki.integration.DiscoveryProvider
 import tachiyomi.domain.tsuzuki.integration.IntegrationId
 import tachiyomi.domain.tsuzuki.integration.MetadataProvider
 import tachiyomi.domain.tsuzuki.integration.RatingsProvider
 import tachiyomi.domain.tsuzuki.integration.RelatedWorksProvider
 import tachiyomi.domain.tsuzuki.integration.SearchProvider
+import tachiyomi.domain.tsuzuki.integration.model.CatalogRatingMatch
 import tachiyomi.domain.tsuzuki.integration.model.ExternalRating
 import tachiyomi.domain.tsuzuki.integration.model.RelatedCatalogWork
 
@@ -125,6 +127,45 @@ class AnilistCatalogProvider(
                     recommendationRating = recommendation.rating,
                 )
             }.distinctBy { it.item.providerId }.take(safeLimit)
+        }
+    }
+
+    override suspend fun ratingFor(item: CatalogItem): Result<CatalogRatingMatch?> {
+        val identities = item.safeExternalIdsOrNull() ?: return Result.success(null)
+        if (item.hasIdentityConflict || item.identityConflict) return Result.success(null)
+        if (item.provider == PROVIDER_ID || identities[PROVIDER_ID] != null) {
+            return super<RatingsProvider>.ratingFor(item)
+        }
+        val malId = identities["mal"]?.toIntOrNull()?.takeIf { it > 0 }
+            ?: return Result.success(null)
+
+        // AniList publishes idMal itself. Never infer a canonical link from a title search.
+        // This path supplies rating provenance only; it does not establish reading authority.
+        return client.execute(RATING_BY_MAL_QUERY, buildJsonObject { put("idMal", malId) }).mapMedia { data ->
+            val element = data["Media"] as? JsonObject ?: return@mapMedia null
+            val media = json.decodeFromJsonElement<AnilistMediaDto>(element)
+            if (media.id <= 0 || media.idMal != malId || media.type != "MANGA" || media.isAdult != false) {
+                return@mapMedia null
+            }
+            val projected = AnilistCatalogProjector.project(media.toObservation()).item
+            if (
+                item.format != CatalogItemFormat.UNKNOWN &&
+                projected.format != CatalogItemFormat.UNKNOWN &&
+                item.format != projected.format
+            ) {
+                return@mapMedia null
+            }
+            val score = projected.score ?: return@mapMedia null
+            CatalogRatingMatch(
+                externalId = projected.providerId,
+                rating = ExternalRating(
+                    providerId = PROVIDER_ID,
+                    label = DISPLAY_NAME,
+                    value = score.value,
+                    scaleMax = score.maxValue,
+                ),
+                verifiedIdentity = false,
+            )
         }
     }
 
@@ -434,6 +475,237 @@ class AnilistCatalogProvider(
                             category
                         }
                     }
+                }
+            }
+        """
+
+        private val RATING_BY_MAL_QUERY = """
+            query MangaRatingByMal(${'
+            query MangaRating(${'$'}id: Int!) {
+                Media(id: ${'$'}id, type: MANGA, isAdult: false) {
+                    id
+                    type
+                    isAdult
+                    averageScore
+                }
+            }
+        """
+
+        private val DETAIL_QUERY = """
+            query MangaCatalogDetails(${'$'}id: Int!) {
+                Media(id: ${'$'}id, type: MANGA, isAdult: false) {
+                    id
+                    idMal
+                    type
+                    isAdult
+                    format
+                    countryOfOrigin
+                    status
+                    isAdult
+                    title { romaji english native }
+                    description(asHtml: false)
+                    coverImage { extraLarge large medium }
+                    bannerImage
+                    startDate { year month day }
+                    endDate { year month day }
+                    averageScore
+                    popularity
+                    favourites
+                    chapters
+                    volumes
+                    genres
+                    tags {
+                        id
+                        name
+                        rank
+                        isMediaSpoiler
+                        isGeneralSpoiler
+                        isAdult
+                        category
+                    }
+                    staff(page: 1, perPage: 25) {
+                        edges {
+                            role
+                            node { id name { full } }
+                        }
+                    }
+                }
+            }
+        """
+
+        private val RELATED_QUERY = """
+            query MangaRelatedWorks(${'$'}id: Int!) {
+                Media(id: ${'$'}id, type: MANGA, isAdult: false) {
+                    id
+                    type
+                    isAdult
+                    relations {
+                        edges {
+                            relationType(version: 3)
+                            node {
+                                id
+                                idMal
+                                type
+                                format
+                                countryOfOrigin
+                                status
+                                isAdult
+                                title { romaji english native }
+                                coverImage { extraLarge large medium }
+                                averageScore
+                            }
+                        }
+                    }
+                }
+            }
+        """
+
+        private val RECOMMENDATIONS_QUERY = """
+            query MangaRecommendations(${'$'}id: Int!) {
+                Media(id: ${'$'}id, type: MANGA, isAdult: false) {
+                    id
+                    type
+                    isAdult
+                    recommendations(sort: RATING_DESC, page: 1, perPage: 25) {
+                        nodes {
+                            rating
+                            mediaRecommendation {
+                                id
+                                idMal
+                                type
+                                format
+                                countryOfOrigin
+                                status
+                                isAdult
+                                title { romaji english native }
+                                coverImage { extraLarge large medium }
+                                averageScore
+                            }
+                        }
+                    }
+                }
+            }
+        """
+    }
+}
+}idMal: Int!) {
+                Media(idMal: ${'
+            query MangaRating(${'$'}id: Int!) {
+                Media(id: ${'$'}id, type: MANGA, isAdult: false) {
+                    id
+                    type
+                    isAdult
+                    averageScore
+                }
+            }
+        """
+
+        private val DETAIL_QUERY = """
+            query MangaCatalogDetails(${'$'}id: Int!) {
+                Media(id: ${'$'}id, type: MANGA, isAdult: false) {
+                    id
+                    idMal
+                    type
+                    isAdult
+                    format
+                    countryOfOrigin
+                    status
+                    isAdult
+                    title { romaji english native }
+                    description(asHtml: false)
+                    coverImage { extraLarge large medium }
+                    bannerImage
+                    startDate { year month day }
+                    endDate { year month day }
+                    averageScore
+                    popularity
+                    favourites
+                    chapters
+                    volumes
+                    genres
+                    tags {
+                        id
+                        name
+                        rank
+                        isMediaSpoiler
+                        isGeneralSpoiler
+                        isAdult
+                        category
+                    }
+                    staff(page: 1, perPage: 25) {
+                        edges {
+                            role
+                            node { id name { full } }
+                        }
+                    }
+                }
+            }
+        """
+
+        private val RELATED_QUERY = """
+            query MangaRelatedWorks(${'$'}id: Int!) {
+                Media(id: ${'$'}id, type: MANGA, isAdult: false) {
+                    id
+                    type
+                    isAdult
+                    relations {
+                        edges {
+                            relationType(version: 3)
+                            node {
+                                id
+                                idMal
+                                type
+                                format
+                                countryOfOrigin
+                                status
+                                isAdult
+                                title { romaji english native }
+                                coverImage { extraLarge large medium }
+                                averageScore
+                            }
+                        }
+                    }
+                }
+            }
+        """
+
+        private val RECOMMENDATIONS_QUERY = """
+            query MangaRecommendations(${'$'}id: Int!) {
+                Media(id: ${'$'}id, type: MANGA, isAdult: false) {
+                    id
+                    type
+                    isAdult
+                    recommendations(sort: RATING_DESC, page: 1, perPage: 25) {
+                        nodes {
+                            rating
+                            mediaRecommendation {
+                                id
+                                idMal
+                                type
+                                format
+                                countryOfOrigin
+                                status
+                                isAdult
+                                title { romaji english native }
+                                coverImage { extraLarge large medium }
+                                averageScore
+                            }
+                        }
+                    }
+                }
+            }
+        """
+    }
+}
+}idMal, type: MANGA, isAdult: false) {
+                    id
+                    idMal
+                    type
+                    isAdult
+                    format
+                    countryOfOrigin
+                    title { romaji english native }
+                    averageScore
                 }
             }
         """
