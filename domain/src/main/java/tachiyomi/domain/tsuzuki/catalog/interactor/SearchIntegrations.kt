@@ -640,15 +640,11 @@ class SearchIntegrations(
                         durationMillis = (System.nanoTime() - startedAtNanos).div(1_000_000L).coerceAtLeast(0L),
                     )
                     throw error
-                } catch (error: Throwable) {
-                    trace.recordCatalogProviderResult(
-                        providerId = provider.integrationId.value,
-                        stage = DiagnosticStage.SEARCH,
-                        outcome = error.toCatalogDiagnosticOutcome(),
-                        candidateCount = 0,
-                        durationMillis = (System.nanoTime() - startedAtNanos).div(1_000_000L).coerceAtLeast(0L),
-                    )
-                    throw error
+                } catch (error: Exception) {
+                    // A provider may throw before returning its Result. Treat
+                    // ordinary exceptions like returned failures so healthy
+                    // siblings survive and the incomplete page is not cached.
+                    Result.failure(error)
                 }
                 val error = result.exceptionOrNull()
                 if (error is CancellationException) {
