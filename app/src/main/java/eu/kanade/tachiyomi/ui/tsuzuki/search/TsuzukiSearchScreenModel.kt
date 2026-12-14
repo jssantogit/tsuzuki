@@ -156,8 +156,7 @@ class TsuzukiSearchScreenModel(
             registry.observeChanges().collectLatest {
                 // Re-run the active surface with the new integration set.
                 // An integration toggle must not replace a typed search with Discover.
-                val query = activeQuery
-                if (query == null) loadDiscover() else startSearch(query, recordHistory = false)
+                retryCurrentSurface()
             }
         }
     }
@@ -174,9 +173,13 @@ class TsuzukiSearchScreenModel(
 
     fun search(query: String): Job = startSearch(query.trim(), recordHistory = true)
 
+    fun retryCurrentSurface(): Job =
+        activeQuery?.let { startSearch(it, recordHistory = false) } ?: loadDiscover()
+
     private fun startSearch(normalized: String, recordHistory: Boolean): Job {
         operation?.cancel()
         activeQuery = normalized.takeIf(String::isNotEmpty)
+        if (recordHistory && normalized.isNotEmpty()) searchPreferences.recordSearch(normalized)
         val generation = ++operationGeneration
         _state.value = SearchState.Loading
         operation = viewModelScope.launch {
@@ -187,7 +190,7 @@ class TsuzukiSearchScreenModel(
                 return@launch
             }
 
-            if (recordHistory) searchPreferences.recordSearch(normalized)
+            val configurationFingerprint = registry.configurationFingerprint()
             val activeSearchProviders = registry.searchProviders()
             val trace = DiagnosticTrace.start(
                 recorder = diagnosticRecorder,
@@ -230,7 +233,9 @@ class TsuzukiSearchScreenModel(
                         RATING_PUBLICATION_WINDOW_MS,
                     ) { ordered ->
                         withContext(Dispatchers.Main.immediate) {
-                            if (generation == operationGeneration) {
+                            if (generation == operationGeneration &&
+                                registry.configurationFingerprint() == configurationFingerprint
+                            ) {
                                 if (ordered.isEmpty()) {
                                     _state.value = SearchState.Empty(normalized)
                                 } else {
@@ -320,6 +325,7 @@ class TsuzukiSearchScreenModel(
     private suspend fun loadDiscoverNow(generation: Long) {
         registry.awaitReady()
         if (generation != operationGeneration) return
+        val configurationFingerprint = registry.configurationFingerprint()
         val recentSearches = searchPreferences.getRecentSearches()
         val providers = registry.discoveryProviders()
         val trace = DiagnosticTrace.start(
@@ -368,7 +374,9 @@ class TsuzukiSearchScreenModel(
                 suspend fun publishSnapshot() {
                     val published = snapshot
                     withContext(Dispatchers.Main.immediate) {
-                        if (generation == operationGeneration) {
+                        if (generation == operationGeneration &&
+                            registry.configurationFingerprint() == configurationFingerprint
+                        ) {
                             trace.recordCatalogRenderReady(
                                 diagnosticRecorder,
                                 published.blocks.flatMap(DiscoverBlock::items),
