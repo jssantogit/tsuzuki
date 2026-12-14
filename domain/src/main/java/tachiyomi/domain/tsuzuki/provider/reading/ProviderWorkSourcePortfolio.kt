@@ -46,7 +46,7 @@ object ProviderWorkSourcePortfolio {
                         candidate.coverageOutcome == ProviderCoverageOutcome.OBSERVED &&
                         candidate.coverageObservedCount?.let { it > 0 } == true
                 }
-                providerVersionCode in setOf(13L, 14L, 15L, 16L) ->
+                providerVersionCode in setOf(13L, 14L, 15L, 16L, 17L) ->
                     trustRejectionReasons(providerId, facetId, candidate, providerVersionCode).isEmpty()
                 else -> false
             }
@@ -65,7 +65,7 @@ object ProviderWorkSourcePortfolio {
         candidate: ProviderWorkCandidate,
         providerVersionCode: Long,
     ): Set<ProviderWorkSourceTrustRejectionReason> {
-        if (providerId.value != MANGAALL_PROVIDER_ID || providerVersionCode !in setOf(13L, 14L, 15L, 16L)) {
+        if (providerId.value != MANGAALL_PROVIDER_ID || providerVersionCode !in setOf(13L, 14L, 15L, 16L, 17L)) {
             return emptySet()
         }
         val source = candidate.externalWorkId.substringBefore(':')
@@ -78,6 +78,7 @@ object ProviderWorkSourcePortfolio {
             } else {
                 return setOf(ProviderWorkSourceTrustRejectionReason.UNSUPPORTED_SOURCE)
             }
+            "webtoon" -> MangaAllReadingIdentity.webtoonWorkId
             "webcomics" -> Regex("[0-9a-f]{24}")
             "kagane" -> if (providerVersionCode in setOf(13L, 14L, 15L)) {
                 Regex("[A-Za-z0-9_-]{1,64}")
@@ -87,6 +88,9 @@ object ProviderWorkSourcePortfolio {
             else -> return setOf(ProviderWorkSourceTrustRejectionReason.UNSUPPORTED_SOURCE)
         }
         val reasons = linkedSetOf<ProviderWorkSourceTrustRejectionReason>()
+        if (source == "webtoon" && !localId.startsWith("$facetId:")) {
+            reasons += ProviderWorkSourceTrustRejectionReason.LANGUAGE_MISMATCH
+        }
         if (!pattern.matches(localId)) reasons += ProviderWorkSourceTrustRejectionReason.INVALID_SOURCE_ID
         if (!MangaAllReadingIdentity.supportsSourceLanguage(source, facetId, providerVersionCode)) {
             reasons += ProviderWorkSourceTrustRejectionReason.UNSUPPORTED_LANGUAGE
@@ -234,6 +238,7 @@ object ProviderWorkSourcePortfolio {
             "mangaball" -> Regex("[A-Za-z0-9_-]{1,128}").matches(localId)
             "atsumaru" -> Regex("[A-Za-z0-9_-]{1,64}").matches(localId)
             "onisaga" -> Regex("[a-z0-9-]{1,100}").matches(localId)
+            "webtoon" -> MangaAllReadingIdentity.webtoonWorkId.matches(localId)
             "webcomics" -> Regex("[0-9a-f]{24}").matches(localId)
             else -> false
         }
