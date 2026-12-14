@@ -1215,6 +1215,58 @@ class SearchIntegrationsTest {
     }
 
     @Test
+    fun `configuration change cancels stale progressive and cached base search without admitting late rows`() = runTest {
+        for (progressive in listOf(true, false)) {
+            val started = CompletableDeferred<Unit>()
+            val release = CompletableDeferred<Unit>()
+            val healthy = CatalogItem("mal", "10", "Work")
+            val late = CatalogItem("anilist", "20", "Work")
+            var enabled = true
+            var calls = 0
+            val native = FakeSearchProvider("mal", Result.success(page(healthy)))
+            val pending = object : SearchProvider {
+                override val integrationId = IntegrationId("anilist")
+
+                override suspend fun search(query: CatalogQuery): Result<CatalogPage> {
+                    calls++
+                    started.complete(Unit)
+                    release.await()
+                    return Result.success(page(late))
+                }
+            }
+            val mutableRegistry = object : IntegrationRegistry by registry(native, pending) {
+                override fun configurationFingerprint(): String = if (enabled) "initial" else "revoked"
+                override fun searchProviders(): List<SearchProvider> =
+                    if (enabled) listOf(native, pending) else listOf(native)
+            }
+            val search = SearchIntegrations(
+                mutableRegistry,
+                baseSearchCache = BaseCatalogSearchCache(scope = this),
+            )
+            val query = CatalogQuery(query = "Work")
+            val published = mutableListOf<List<CatalogItem>>()
+            val operation = async {
+                if (progressive) {
+                    search.executeBaseProgressivelyWithNativeRows(query) { published += it }
+                } else {
+                    search.executeBase(query)
+                }
+            }
+            started.await()
+            runCurrent()
+            enabled = false
+            release.complete(Unit)
+
+            shouldThrow<CancellationException> { operation.await() }
+            published.flatten().none { it.provider == "anilist" } shouldBe true
+            search.executeBase(query) shouldBe listOf(healthy)
+            enabled = true
+            search.executeBase(query) shouldBe listOf(healthy, late)
+            calls shouldBe 2
+        }
+    }
+
+    @Test
     fun `same provider and title with distinct external identities remain distinct`() = runTest {
         val search = SearchIntegrations(
             registry(
