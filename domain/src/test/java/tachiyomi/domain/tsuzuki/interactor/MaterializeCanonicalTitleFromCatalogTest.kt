@@ -128,6 +128,35 @@ class MaterializeCanonicalTitleFromCatalogTest {
     }
 
     @Test
+    fun `sparse search rows never erase a previously reported chapter count`() = runTest {
+        val repository = FakeCanonicalTitleRepository()
+        val counts = FakeReportedChapterCountRepository()
+        var now = 6000L
+        val interactor = MaterializeCanonicalTitleFromCatalog(
+            materializeCanonicalTitle = MaterializeCanonicalTitle(
+                repository = repository,
+                idFactory = { "uuid-preserved-count" },
+                clock = { 5000L },
+            ),
+            reportedChapterCountRepository = counts,
+            clock = { now },
+        )
+        val base = CatalogItem("kitsu", "k1", "Example Work")
+        interactor.execute(base)
+        counts.values shouldBe emptyList()
+        interactor.execute(base.copy(chapterCount = 120))
+        val original = counts.values.single()
+        original.chapterCount shouldBe 120
+        now = 7000L
+        interactor.execute(base)
+        interactor.execute(base.copy(chapterCount = 0))
+        counts.values.single() shouldBe original
+        interactor.execute(base.copy(chapterCount = 121))
+        counts.values.single().chapterCount shouldBe 121
+        counts.values.single().updatedAt shouldBe 7000L
+    }
+
+    @Test
     fun `verified native detail aliases and counts survive materialization without transferring mapping claims`() = runTest {
         val repository = FakeCanonicalTitleRepository()
         val counts = FakeReportedChapterCountRepository()
