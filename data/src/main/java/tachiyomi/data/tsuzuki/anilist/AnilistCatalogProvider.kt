@@ -134,9 +134,10 @@ class AnilistCatalogProvider(
         val identities = item.safeExternalIdsOrNull() ?: return Result.success(null)
         if (item.hasIdentityConflict || item.identityConflict) return Result.success(null)
         if (item.provider == PROVIDER_ID || identities[PROVIDER_ID] != null) {
-            return super<RatingsProvider>.ratingFor(item)
+            return super<RatingsProvider>.ratingFor(item.copy(externalIds = identities))
         }
-        val malId = identities["mal"]?.toIntOrNull()?.takeIf { it > 0 }
+        val malId = (if (item.provider == "mal") item.providerId else identities["mal"])
+            ?.toIntOrNull()?.takeIf { it > 0 }
             ?: return Result.success(null)
 
         // AniList publishes idMal itself. Never infer a canonical link from a title search.
