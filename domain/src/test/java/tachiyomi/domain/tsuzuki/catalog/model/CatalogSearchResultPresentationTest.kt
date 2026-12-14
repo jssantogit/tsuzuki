@@ -123,6 +123,44 @@ class CatalogSearchResultPresentationTest {
     }
 
     @Test
+    fun `transitive crosswalk cannot bridge conflicting creator roles through sparse metadata`() {
+        val first = CatalogItem("mal", "m1", "Same Work", format = CatalogItemFormat.MANGA, authors = listOf("Author A"))
+        val bridge = first.copy(
+            provider = "kitsu",
+            providerId = "k1",
+            authors = emptyList(),
+            externalIds = mapOf("mal" to "m1", "mangaupdates" to "u1"),
+        )
+        val last = first.copy(provider = "mangaupdates", providerId = "u1", authors = listOf("Author B"))
+        val rows = listOf(first, bridge, last)
+
+        val rejected = mergeSearchCatalogItemsByVerifiedIdentity(rows)
+        rejected.size shouldBe 3
+        rejected.all { it.hasIdentityConflict } shouldBe true
+        rejected.all { it.externalIds == mapOf(it.provider to it.providerId) } shouldBe true
+
+        val compatible = last.copy(authors = first.authors)
+        mergeSearchCatalogItemsByVerifiedIdentity(listOf(first, bridge, compatible)).size shouldBe 1
+    }
+
+    @Test
+    fun `known publication months cannot be contradicted by partial or full dates`() {
+        val first = CatalogItem("mal", "m1", "Same Work", format = CatalogItemFormat.MANGA, startDate = "2020-01")
+        val peer = first.copy(provider = "kitsu", providerId = "k1", externalIds = mapOf("mal" to "m1"))
+
+        listOf("2020-02", "2020-02-01").forEach { date ->
+            val other = peer.copy(startDate = date)
+            conflictsSearchPublicationDate(first, other) shouldBe true
+            mergeSearchCatalogItemsByVerifiedIdentity(listOf(first, other)).size shouldBe 2
+        }
+        listOf("2020", "2020-01-10").forEach { date ->
+            val other = peer.copy(startDate = date)
+            conflictsSearchPublicationDate(first, other) shouldBe false
+            mergeSearchCatalogItemsByVerifiedIdentity(listOf(first, other)).size shouldBe 1
+        }
+    }
+
+    @Test
     fun `verified search rejects a dated spinoff crosswalk without losing the clean pair`() {
         val original = CatalogItem(
             provider = "kitsu",
