@@ -192,50 +192,55 @@ class SearchIntegrations(
                             item.externalIds.keys.any { it in mappingAnchorNamespaces }
                         )
             }
-            fun canAcquirePublishedMapping(candidate: CatalogItem, anchor: CatalogItem): Boolean {
+            fun canAcquireMapping(candidate: CatalogItem, peer: CatalogItem): Boolean {
                 val supportedNamespaces = mappingNamespacesByProvider[candidate.provider] ?: return false
-                if (candidate.hasIdentityConflict || candidate.providerId.isBlank()) return false
-                if (candidate.externalIds[candidate.provider]?.let { it != candidate.providerId } == true) {
-                    return false
-                }
-                val candidateIds = candidate.externalIds + (candidate.provider to candidate.providerId)
-                val anchorIds = anchor.externalIds + (anchor.provider to anchor.providerId)
-                val hasMissingSharedMapping = supportedNamespaces.any { namespace ->
-                    !anchorIds[namespace].isNullOrBlank() && candidateIds[namespace].isNullOrBlank()
-                }
-                if (!hasMissingSharedMapping) return false
-                if (
-                    anchor.format != CatalogItemFormat.UNKNOWN &&
-                    candidate.format != CatalogItemFormat.UNKNOWN &&
-                    anchor.format != candidate.format
+                if (candidate.provider == peer.provider && candidate.providerId == peer.providerId) return false
+                if (candidate.hasIdentityConflict || peer.hasIdentityConflict ||
+                    candidate.providerId.isBlank() || peer.providerId.isBlank()
                 ) {
                     return false
                 }
+                if (candidate.externalIds[candidate.provider]?.let { it != candidate.providerId } == true ||
+                    peer.externalIds[peer.provider]?.let { it != peer.providerId } == true
+                ) {
+                    return false
+                }
+                val candidateIds = candidate.externalIds + (candidate.provider to candidate.providerId)
+                val peerIds = peer.externalIds + (peer.provider to peer.providerId)
                 val hasConflictingIdentityClaim = candidateIds.any { (provider, id) ->
-                    anchorIds[provider]?.let { it != id } == true
-                } || anchorIds.any { (provider, id) ->
+                    peerIds[provider]?.let { it != id } == true
+                } || peerIds.any { (provider, id) ->
                     candidateIds[provider]?.let { it != id } == true
                 }
-                return !hasConflictingIdentityClaim
+                if (hasConflictingIdentityClaim) return false
+                if (
+                    candidate.format != CatalogItemFormat.UNKNOWN &&
+                    peer.format != CatalogItemFormat.UNKNOWN &&
+                    candidate.format != peer.format
+                ) {
+                    return false
+                }
+                val peerNamespaces = mappingNamespacesByProvider[peer.provider].orEmpty()
+                return supportedNamespaces.any { namespace ->
+                    candidateIds[namespace].isNullOrBlank() &&
+                        (!peerIds[namespace].isNullOrBlank() || namespace in peerNamespaces)
+                }
             }
             val groupedMappingCandidates = groups.flatMap { indices ->
                 val rows = indices.map { items[it] }
-                val rowKeys = rows.map { it.provider to it.providerId }.toSet()
                 rows.filter { candidate ->
-                    mappingAnchors.any { anchor ->
-                        (anchor.provider to anchor.providerId) in rowKeys &&
-                            canAcquirePublishedMapping(candidate, anchor)
-                    }
+                    rows.any { peer -> canAcquireMapping(candidate, peer) }
                 }
             }
             // A translated native title may not share a search-title bucket with its peer.
-            // Inspect only providers capable of publishing the peer's explicit ID namespace.
-            // The returned detail still has to identify and verify its exact native record.
+            // Outside a title group, acquire only when another row already publishes a
+            // compatible identity namespace. Inside a group, two capable providers can
+            // independently publish the same crosswalk even without a MAL/AniList/MU row.
             val ungroupedMappingCandidates = if (mappingAnchors.isEmpty()) {
                 emptyList()
             } else {
                 items.filter { candidate ->
-                    mappingAnchors.any { anchor -> canAcquirePublishedMapping(candidate, anchor) }
+                    mappingAnchors.any { anchor -> canAcquireMapping(candidate, anchor) }
                 }
             }
             val mappingCandidates = (groupedMappingCandidates + ungroupedMappingCandidates)

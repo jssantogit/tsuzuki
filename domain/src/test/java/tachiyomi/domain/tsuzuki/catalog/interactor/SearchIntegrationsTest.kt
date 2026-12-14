@@ -118,7 +118,7 @@ class SearchIntegrationsTest {
     }
 
     @Test
-    fun `rich Hikka and Kitsu rows acquire missing published MAL mappings only alongside a MAL anchor`() = runTest {
+    fun `rich Hikka and Kitsu rows can publish a shared MAL mapping without a MAL search row`() = runTest {
         val mal = CatalogItem(
             "mal",
             "75243",
@@ -150,8 +150,13 @@ class SearchIntegrationsTest {
         merged.externalIds shouldBe mapOf("mal" to "75243", "hikka" to "royal-tutor", "kitsu" to "27639")
 
         calls.clear()
-        search.fetchSearchDuplicateEvidence(nativeRows)
-        calls shouldBe emptyList()
+        val unanchoredEvidence = search.fetchSearchDuplicateEvidence(nativeRows)
+        calls.toSet() shouldBe setOf("royal-tutor", "27639")
+        val unanchoredMerged = search.consolidateEnrichedResults(nativeRows, unanchoredEvidence.details).single()
+        unanchoredMerged.externalIds shouldBe
+            mapOf("mal" to "75243", "hikka" to "royal-tutor", "kitsu" to "27639")
+
+        calls.clear()
         search.fetchSearchDuplicateEvidence(rows.map { row ->
             if (row.provider == "mal") row else row.copy(externalIds = mapOf("mal" to mal.providerId))
         })
