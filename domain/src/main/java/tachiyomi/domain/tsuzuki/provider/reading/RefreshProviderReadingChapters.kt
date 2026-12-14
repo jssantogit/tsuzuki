@@ -76,6 +76,14 @@ class RefreshProviderReadingChapters internal constructor(
         if (priorNativeChapterKeys.isNotEmpty() && !nativeScan) return failure(ProviderErrorCode.UNAVAILABLE)
         require(priorNativeChapterKeys.isEmpty() || startingCursor != null)
         require(priorNativeChapterKeys.size <= MAX_OBSERVATIONS)
+        if (nativeScan && !NativeMangaDotInventoryPrefix.acceptsStartingCursor(
+                binding.ref,
+                startingCursor,
+                priorNativeChapterKeys.size,
+            )
+        ) {
+            return failure(ProviderErrorCode.MALFORMED_RESULT)
+        }
         seenChapterIds.addAll(priorNativeChapterKeys)
         val maxPages = if (nativeScan) MAX_PROVISIONAL_CURSOR_PAGES else MAX_PAGES
         val remainingPages = (MAX_PROVISIONAL_CURSOR_PAGES - completedPagesBeforeResume).coerceAtMost(maxPages)
@@ -116,8 +124,10 @@ class RefreshProviderReadingChapters internal constructor(
             }
             val next = page.nextCursor
             val pageError = when {
-                nativeScan && !MangaAllNativeChapterCoverage.acceptsInventoryPage(binding.ref, page) ->
-                    ProviderErrorCode.MALFORMED_RESULT
+                nativeScan && (
+                    !MangaAllNativeChapterCoverage.acceptsInventoryPage(binding.ref, page) ||
+                        !NativeMangaDotInventoryPrefix.acceptsContinuation(binding.ref, cursor, next, page.items.size)
+                    ) -> ProviderErrorCode.MALFORMED_RESULT
                 pageIds.toSet().size != pageIds.size || pageIds.any(seenChapterIds::contains) ->
                     ProviderErrorCode.MALFORMED_RESULT
                 next != null && next.value in seenCursors -> ProviderErrorCode.MALFORMED_RESULT
