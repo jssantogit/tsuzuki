@@ -50,6 +50,12 @@ The code17 package pin, publication gate and production source permissions remai
 - Added a regression for an unrecognized source. Compilation and tests remain pending the cumulative gate.
 - The HTTP Content-Length metric is the length exposed by the OkHttp response body, when known; transparent compression or unknown lengths can leave it absent. The observed character count remains distinct from byte length.
 
+## Catalog integration consistency follow-up
+
+- Rating enrichment checks the configuration fingerprint before publishing progressive results or starting queued provider calls. If settings change during collection, restore the original rows and filter their ratings against the current configuration, discarding late associations and previously emitted partial enrichment. Running requests remain bounded by their existing lifecycle; this is a result-admission guard, not a new cancellation mechanism.
+- Include AniList among native metadata publishers of MAL identifiers. Within the existing eight-detail budget, acquire an absent MAL mapping from an exact native AniList detail when the existing candidate rules warrant it. The ordinary native reconciliation still rejects contradictions; this does not promote reverse rating-only matches into crosswalks.
+- Added deterministic regressions for configuration revocation during concurrent rating calls and acquisition of a missing native AniList mapping. No test execution or physical validation in this batch.
+
 ## Deferred until physical validation
 
 - Evaluate measured lifecycle and cache costs using authorized local fixtures. Existing isolated profiles are retained.
