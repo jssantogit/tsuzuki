@@ -82,6 +82,12 @@ The code17 package pin, publication gate and production source permissions remai
 - Check that the selected preferred binding is still exactly the available persisted binding before starting chapter collection, after transport returns, and before retaining results from supplementary collection. A changed/unavailable binding invalidates both pending snapshots and timeout salvage. Supplementary failures may retain the primary only if its binding, identity, registration and native grant still permit it.
 - Two regressions cover ordered evidence and unchanged observation age across a terminal scan, and a binding made unavailable during a chapter request. Independently confirmed all four digest fixtures from the preceding batch using Python hashlib. Kotlin compilation, test execution, transaction-level concurrency and physical performance remain unverified.
 
+## Native inventory pagination integrity
+
+- Share the existing MangaDot native preview row contract with the authorized native inventory scanner: at most 256 rows, valid source chapter keys, exact requested language, unique keys and valid milli-chapter numbers. Empty terminal pages remain valid; empty nonterminal native pages cannot advance evidence or checkpoints.
+- Validate the reviewed m1 cursor's exact work, facet, immutable generation and cumulative row offset before accepting continuation pages. Reject transitions between opaque and native cursors inside one scan, mismatched resumed cursors and cumulative overflow beyond 16,000 rows even without a durable prefix. Opaque-only legacy pagination and non-native providers retain their original contract.
+- Five regression tests cover malformed pages, cursor scope and generation, resumed cursor mismatch, terminal overflow and legitimate empty terminal/ordinary continuation pages. No tests or Kotlin compilation executed; no new native grants or provider changes.
+
 ## Deferred until physical validation
 
 - Evaluate measured lifecycle and cache costs using authorized local fixtures. Existing isolated profiles are retained.
