@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.provider.runtime
 
 import io.kotest.matchers.shouldBe
+import kotlinx.coroutines.CancellationException
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttribute
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttributeValue
@@ -112,5 +113,31 @@ class ProviderBrowserDiagnosticTraceTest {
         classifyProviderBrowserFailure(
             tachiyomi.core.provider.runtime.ProviderHostServiceException("untrusted HTML payload"),
         ) shouldBe ProviderBrowserFailure.UNKNOWN
+    }
+
+    @Test
+    fun `browser result failures remain typed and omit raw content`() {
+        val cases = mapOf(
+            "Provider browser selector is invalid" to ProviderBrowserFailure.SELECTOR_INVALID,
+            "Provider browser result exceeds the text limit" to ProviderBrowserFailure.RESPONSE_LIMIT,
+            "Provider browser result is not an object" to ProviderBrowserFailure.RESULT_INVALID,
+        )
+        for ((message, failure) in cases) {
+            classifyProviderBrowserFailure(
+                tachiyomi.core.provider.runtime.ProviderHostServiceException(message),
+            ) shouldBe failure
+            val event = ProviderBrowserDiagnostic(
+                phase = ProviderBrowserDiagnosticPhase.FAILED,
+                elapsedMs = 1,
+                operationId = operation,
+                failure = failure,
+            ).toStructuredDiagnosticEvent("app.tsuzuki.mangaall", session, 2000)
+            val safe = requireNotNull(StructuredDiagnosticSanitizer.sanitize(event))
+            safe.attributes[DiagnosticAttribute.PROVIDER_BROWSER_FAILURE] shouldBe
+                DiagnosticAttributeValue.Code(DiagnosticProviderBrowserFailure.valueOf(failure.name))
+            safe.attributes.values.toString().contains(message) shouldBe false
+        }
+        classifyProviderBrowserFailure(CancellationException("caller cancelled")) shouldBe
+            ProviderBrowserFailure.CANCELLED
     }
 }
