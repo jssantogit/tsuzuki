@@ -218,7 +218,7 @@ class MangaBallResponseProjectionTest {
                 if (allowedScope == null) {
                     result.isFailure shouldBe true
                 } else {
-                    result.getOrThrow().length > ProviderHttpProtocol.MAX_RESPONSE_JSON_CHARS shouldBe true
+                    (result.getOrThrow().length > ProviderHttpProtocol.MAX_RESPONSE_JSON_CHARS) shouldBe true
                     val envelope = Json.parseToJsonElement(result.getOrThrow()) as JsonObject
                     val content = (envelope["body"] as kotlinx.serialization.json.JsonPrimitive).content
                     Json.parseToJsonElement(content) shouldBe Json.parseToJsonElement(original)
