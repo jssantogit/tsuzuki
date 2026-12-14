@@ -42,7 +42,7 @@ object ProviderWorkSourcePortfolio {
                     // facet; unnumbered rows remain provisional, never fabricated as C1.
                     MANGADEX_HID.matches(candidate.externalWorkId.removePrefix(MANGAALL_MANGADEX_PREFIX)) &&
                         candidate.detailOutcome in VERIFIED_SOURCE_DETAILS &&
-                        candidate.authors.isNotEmpty() &&
+                        candidate.authors.any { creatorKeys(it).isNotEmpty() } &&
                         candidate.coverageOutcome == ProviderCoverageOutcome.OBSERVED &&
                         candidate.coverageObservedCount?.let { it > 0 } == true
                 }
@@ -108,7 +108,9 @@ object ProviderWorkSourcePortfolio {
                 reasons += ProviderWorkSourceTrustRejectionReason.DETAIL_CHALLENGE_BLOCKED
             else -> reasons += ProviderWorkSourceTrustRejectionReason.DETAIL_NOT_VERIFIED
         }
-        if (candidate.authors.isEmpty()) reasons += ProviderWorkSourceTrustRejectionReason.AUTHOR_MISSING
+        if (candidate.authors.none { creatorKeys(it).isNotEmpty() }) {
+            reasons += ProviderWorkSourceTrustRejectionReason.AUTHOR_MISSING
+        }
         when (candidate.coverageOutcome) {
             ProviderCoverageOutcome.OBSERVED -> {
                 if (candidate.coverageObservedCount?.let { it > 0 } != true) {
@@ -182,7 +184,7 @@ object ProviderWorkSourcePortfolio {
                 } else {
                     ProviderSourceEditionQualification.UNRESOLVED
                 },
-                sourceCreatorNames = candidate.authors.distinct().take(8),
+                sourceCreatorNames = candidate.authors.filter(String::isNotBlank).distinct().take(8),
                 verifiedCreatorNames = independentlyVerifiedAuthors.orEmpty()
                     .filter { it.isNotBlank() && it.length <= 128 }
                     .distinct()
