@@ -179,7 +179,13 @@ class SearchIntegrations(
             // Rich or visually corroborated records can still lack a crosswalk on search.
             // Smoke4 confirmed late native MAL mappings for Hikka and Kitsu as well.
             val mappingProviders = setOf("shikimori", "hikka", "kitsu")
-            val mappingCandidates = groups.flatMap { indices ->
+            val malAnchors = items.filter { item ->
+                !item.hasIdentityConflict &&
+                    item.providerId.isNotBlank() &&
+                    item.externalIds[item.provider]?.let { it != item.providerId } != true &&
+                    (item.provider == "mal" || !item.externalIds["mal"].isNullOrBlank())
+            }
+            val groupedMappingCandidates = groups.flatMap { indices ->
                 val rows = indices.map { items[it] }
                 if (rows.none {
                         !it.hasIdentityConflict && (it.provider == "mal" || !it.externalIds["mal"].isNullOrBlank())
@@ -192,7 +198,39 @@ class SearchIntegrations(
                             it.externalIds["mal"].isNullOrBlank()
                     }
                 }
-            }.filter { it.provider in providers }
+            }
+            // A translated native title may not share a search-title bucket with
+            // its MAL peer. Still inspect its own published mapping when format and
+            // existing identity claims are compatible; the detail is never accepted
+            // as a crosswalk until its exact native record is independently verified.
+            val ungroupedMappingCandidates = if (malAnchors.isEmpty()) {
+                emptyList()
+            } else {
+                items.filter { candidate ->
+                    candidate.provider in mappingProviders &&
+                        !candidate.hasIdentityConflict &&
+                        candidate.providerId.isNotBlank() &&
+                        candidate.externalIds[candidate.provider]?.let { it != candidate.providerId } != true &&
+                        candidate.externalIds["mal"].isNullOrBlank() &&
+                        candidate.format != CatalogItemFormat.UNKNOWN &&
+                        malAnchors.any { anchor ->
+                            if (anchor.format != candidate.format) {
+                                false
+                            } else {
+                                val candidateIds = candidate.externalIds + (candidate.provider to candidate.providerId)
+                                val anchorIds = anchor.externalIds + (anchor.provider to anchor.providerId)
+                                candidateIds.none { (provider, id) ->
+                                    anchorIds[provider]?.let { it != id } == true
+                                } && anchorIds.none { (provider, id) ->
+                                    candidateIds[provider]?.let { it != id } == true
+                                }
+                            }
+                        }
+                }
+            }
+            val mappingCandidates = (groupedMappingCandidates + ungroupedMappingCandidates)
+                .distinctBy { it.provider to it.providerId }
+                .filter { it.provider in providers }
             val unresolvedGroups = groups.filter { indices ->
                 collapseCorroboratedSearchDuplicates(indices.map { items[it] }).size > 1
             }

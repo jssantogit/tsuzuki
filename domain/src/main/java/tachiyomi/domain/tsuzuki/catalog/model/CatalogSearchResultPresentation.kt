@@ -1066,8 +1066,8 @@ internal fun reconcileSearchIdentityGroupsAfterDetails(
 /**
  * Search must not turn a contradicted crosswalk into a shared alias, score or work.
  * Reject the specific source claim when its published target is present and its
- * known format or publication date contradicts that target. Other independently
- * compatible rows can still consolidate. Keep the rejected native row selectable.
+ * known format, creator roles, edition or publication date contradicts that target.
+ * Other independently compatible rows can still consolidate. Keep the rejected native row selectable.
  */
 internal fun mergeSearchCatalogItemsByVerifiedIdentity(items: List<CatalogItem>): List<CatalogItem> {
     val nativeRows = items.groupBy { it.provider to it.providerId }
@@ -1078,7 +1078,7 @@ internal fun mergeSearchCatalogItemsByVerifiedIdentity(items: List<CatalogItem>)
                     val formatConflict = item.format != CatalogItemFormat.UNKNOWN &&
                         target.format != CatalogItemFormat.UNKNOWN && item.format != target.format
                     formatConflict || conflictsVerifiedPublicationDate(item, target) ||
-                        hasDistinctPrimaryEdition(item, target)
+                        hasDistinctPrimaryEdition(item, target) || contradictsCreatorRoles(item, target)
                 }
         }.keys
     }

@@ -159,6 +159,84 @@ class SearchIntegrationsTest {
     }
 
     @Test
+    fun `translated provider titles still acquire published MAL mappings from native details`() = runTest {
+        val mal = CatalogItem(
+            provider = "mal",
+            providerId = "75243",
+            title = "The Royal Tutor",
+            format = CatalogItemFormat.MANGA,
+            authors = listOf("Higasa Akai"),
+            startDate = "2013-11-18",
+            chapterCount = 103,
+        )
+        val hikka = CatalogItem(
+            provider = "hikka",
+            providerId = "royal-tutor",
+            title = "Koshaku no Kyoju",
+            format = CatalogItemFormat.MANGA,
+            authors = listOf("Higasa Akai"),
+            startDate = "2013-11-18",
+            chapterCount = 103,
+        )
+        val calls = mutableListOf<String>()
+        val metadata = object : MetadataProvider {
+            override val integrationId = IntegrationId("hikka")
+            override suspend fun getDetails(externalId: String): Result<CatalogItem> {
+                calls += externalId
+                return Result.success(hikka.copy(externalIds = mapOf("mal" to mal.providerId)))
+            }
+        }
+        val search = SearchIntegrations(registry(metadataProviders = listOf(metadata)))
+        val rows = listOf(mal, hikka)
+
+        collapseCorroboratedSearchDuplicates(rows).size shouldBe 2
+        val evidence = search.fetchSearchDuplicateEvidence(rows)
+        calls shouldBe listOf("royal-tutor")
+
+        val merged = search.consolidateEnrichedResults(rows, evidence.details).single()
+        merged.externalIds shouldBe mapOf("mal" to "75243", "hikka" to "royal-tutor")
+    }
+
+    @Test
+    fun `published MAL mappings do not override conflicting creator roles across translated titles`() = runTest {
+        val mal = CatalogItem(
+            provider = "mal",
+            providerId = "75243",
+            title = "The Royal Tutor",
+            format = CatalogItemFormat.MANGA,
+            authors = listOf("Higasa Akai"),
+            startDate = "2013-11-18",
+            chapterCount = 103,
+        )
+        val hikka = CatalogItem(
+            provider = "hikka",
+            providerId = "royal-tutor",
+            title = "Koshaku no Kyoju",
+            format = CatalogItemFormat.MANGA,
+            authors = listOf("Different Creator"),
+            startDate = "2013-11-18",
+            chapterCount = 103,
+        )
+        val metadata = object : MetadataProvider {
+            override val integrationId = IntegrationId("hikka")
+            override suspend fun getDetails(externalId: String): Result<CatalogItem> =
+                Result.success(hikka.copy(externalIds = mapOf("mal" to mal.providerId)))
+        }
+        val search = SearchIntegrations(registry(metadataProviders = listOf(metadata)))
+        val rows = listOf(mal, hikka)
+        val evidence = search.fetchSearchDuplicateEvidence(rows)
+
+        val result = search.consolidateEnrichedResults(rows, evidence.details)
+        result.map { it.provider to it.providerId }.toSet() shouldBe
+            setOf("mal" to "75243", "hikka" to "royal-tutor")
+        result.single { it.provider == "hikka" }.let {
+            it.hasIdentityConflict shouldBe true
+            it.externalIds shouldBe mapOf("hikka" to "royal-tutor")
+        }
+        result.single { it.provider == "mal" }.hasIdentityConflict shouldBe false
+    }
+
+    @Test
     fun `single sparse search row acquires native details when ratings need corroboration`() = runTest {
         val sparse = CatalogItem(
             provider = "kitsu",
