@@ -2015,19 +2015,37 @@ class CollectProviderReadingEvidence private constructor(
                     .filterNot { it.ref in attemptedRefs }
                     .take((MAX_COVERAGE_CONTENDERS - attemptedRefs.size).coerceAtLeast(0))
             }
+            // A successful search is not proof that every matching source is
+            // empty. Explicit alternate editions and positively contradicted
+            // works can be excluded; missing author/detail/coverage cannot.
+            val alternativeAssessments = ProviderWorkSourcePortfolio.assess(
+                target.registration.descriptor.id,
+                target.facetId,
+                title,
+                canonicalCreators,
+                alternatives,
+            ).associateBy { it.ref.externalWorkId }
             if (alternatives.any { candidate ->
-                    MangaAllNativeChapterCoverage.acceptsCandidate(
+                    val assessment = alternativeAssessments[candidate.externalWorkId]
+                    val explicitlyExcluded = assessment?.editionQualification ==
+                        ProviderSourceEditionQualification.SOURCE_ATTESTED_VARIANT ||
+                        assessment?.workVerification == ProviderWorkVerification.AUTHOR_CONFLICT
+                    val native = MangaAllNativeChapterCoverage.supports(
                         target.registration.descriptor.version.code,
                         ProviderBindingRef(
                             target.registration.descriptor.id,
                             target.facetId,
                             candidate.externalWorkId,
                         ),
-                        candidate,
                     )
-                } && verified.isEmpty()
+                    val verifiedEmpty = !native &&
+                        assessment?.workVerification == ProviderWorkVerification.AUTHOR_CORROBORATED &&
+                        candidate.coverageOutcome == ProviderCoverageOutcome.EMPTY &&
+                        candidate.coverageObservedCount == 0 &&
+                        candidate.coverageHasMore == false
+                    !explicitlyExcluded && !verifiedEmpty
+                }
             ) {
-                // Lookup identity alone cannot establish that native coverage is empty.
                 allLookupsComplete = false
             }
             if (verified.isNotEmpty()) {
