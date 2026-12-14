@@ -2,8 +2,10 @@ package tachiyomi.domain.tsuzuki.integration.model
 
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogIdentityEvidence
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogMetadataEvidence
 
 class RatingOnlyCandidateMatcherTest {
     // Final full-stack checkpoint for multi-provider rating enrichment.
@@ -98,6 +100,45 @@ class RatingOnlyCandidateMatcherTest {
             matchRatingOnlyCandidate(item, listOf(rejected)) shouldBe null
         }
         matchRatingOnlyCandidate(item.copy(hasIdentityConflict = true), listOf(candidate)) shouldBe null
+    }
+
+    @Test
+    fun `rating-only matching rejects contradictory origins and creator roles even with a shared title and year`() {
+        val item = CatalogItem(
+            "mal", "1", "Work",
+            country = "Japan",
+            startDate = "2020",
+            authors = listOf("Author A"),
+            artists = listOf("Artist B"),
+        )
+        val peer = item.copy(provider = "anilist", providerId = "2", country = "JP")
+        matchRatingOnlyCandidate(item, listOf(peer)) shouldBe peer
+        matchRatingOnlyCandidate(item, listOf(peer.copy(country = "KR"))) shouldBe null
+        matchRatingOnlyCandidate(
+            item,
+            listOf(peer.copy(country = null, metadataEvidence = listOf(
+                CatalogMetadataEvidence("anilist", "2", CatalogItemFormat.UNKNOWN, "KR"),
+            ))),
+        ) shouldBe null
+        matchRatingOnlyCandidate(item, listOf(peer.copy(authors = listOf("Artist B")))) shouldBe null
+        matchRatingOnlyCandidate(item, listOf(peer.copy(country = null))) shouldBe peer.copy(country = null)
+    }
+
+    @Test
+    fun `rating-only matching uses connected retained identity claims and rejects quarantined evidence`() {
+        val item = CatalogItem(
+            "mal", "1", "Work",
+            startDate = "2020",
+            identityEvidence = listOf(CatalogIdentityEvidence("mal", "1", "anilist", "2")),
+        )
+        val peer = CatalogItem("anilist", "2", "Work", startDate = "2020")
+        matchRatingOnlyCandidate(item, listOf(peer)) shouldBe peer
+        matchRatingOnlyCandidate(item, listOf(peer.copy(providerId = "3"))) shouldBe null
+        matchRatingOnlyCandidate(item.copy(identityConflict = true), listOf(peer)) shouldBe null
+        matchRatingOnlyCandidate(
+            item,
+            listOf(peer.copy(identityEvidence = listOf(CatalogIdentityEvidence("kitsu", "k", "mal", "1")))),
+        ) shouldBe null
     }
 
     @Test
