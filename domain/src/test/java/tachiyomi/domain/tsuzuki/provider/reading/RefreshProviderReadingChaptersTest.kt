@@ -453,7 +453,7 @@ class RefreshProviderReadingChaptersTest {
     }
 
     @Test
-    fun `native resumed cursor must match work facet and prior prefix length before requesting chapters`() = runBlocking {
+    fun `native resumed cursor must match work facet and prefix length`() = runBlocking {
         val mangaAll = ProviderId("app.tsuzuki.mangaall")
         val nativeBinding = binding.copy(ref = ProviderBindingRef(mangaAll, "en", "mangadot:317"))
         val invalidCursors = listOf(
@@ -501,7 +501,7 @@ class RefreshProviderReadingChaptersTest {
     }
 
     @Test
-    fun `native terminal empty page is valid and ordinary providers retain empty continuation behavior`() = runBlocking {
+    fun `native terminal empty page and ordinary empty continuation remain valid`() = runBlocking {
         val mangaAll = ProviderId("app.tsuzuki.mangaall")
         val nativeBinding = binding.copy(ref = ProviderBindingRef(mangaAll, "en", "mangadot:317"))
         val terminal = RefreshProviderReadingChapters(
