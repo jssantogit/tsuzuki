@@ -34,6 +34,35 @@ class MangaAllLookupBudgetTest {
     }
 
     @Test
+    fun `code18 initial page reserves one extra second but continuations and code17 stay bounded`() {
+        for (version in 17L..18L) {
+            for (initial in listOf(false, true)) {
+                val versioned = request.copy(artifactVersionCode = version)
+                val limits = MangaAllLookupBudget.runtimeLimits(
+                    versioned.providerId,
+                    version,
+                    versioned.capabilityId,
+                    versioned.limits,
+                    initialPage = initial,
+                )
+                val expanded = version == 18L && initial
+                limits.wallClockTimeoutMs shouldBe if (expanded) 6_000L else 5_000L
+                limits.jsExecutionTimeoutMs shouldBe if (expanded) 5_600L else 4_600L
+                MangaAllLookupBudget.hostTimeout(versioned.copy(limits = limits)) shouldBe
+                    if (expanded) 4_800L else 3_800L
+            }
+        }
+        val custom = request.limits.copy(wallClockTimeoutMs = 9_000L)
+        MangaAllLookupBudget.runtimeLimits(
+            request.providerId,
+            18L,
+            request.capabilityId,
+            custom,
+            initialPage = true,
+        ) shouldBe custom
+    }
+
+    @Test
     fun `legacy versions other capabilities and custom limits remain unchanged`() {
         for (other in listOf(
             request.copy(artifactVersionCode = 16),

@@ -229,6 +229,7 @@ class ScriptProviderReadingGateway internal constructor(
                     }.orEmpty(),
                 ),
             ),
+            initialLookupPage = request.cursor == null,
         ) { value, active ->
             val decoded = json.decodeFromString<LookupPageDto>(value)
             if (decoded.lookupFailureCode != null) {
@@ -536,6 +537,7 @@ class ScriptProviderReadingGateway internal constructor(
         packageGate: (ActiveProviderScriptPackage) -> Boolean = { true },
         recheckPackageAfterInvocation: Boolean = false,
         nativeChapterStart: Boolean = false,
+        initialLookupPage: Boolean = false,
         decode: (String, ActiveProviderScriptPackage) -> T,
     ): ProviderCallResult<T> {
         registry.awaitReady()
@@ -585,7 +587,13 @@ class ScriptProviderReadingGateway internal constructor(
         ) {
             limits.copy(wallClockTimeoutMs = 6_500L, jsExecutionTimeoutMs = 6_000L)
         } else {
-            MangaAllLookupBudget.runtimeLimits(providerId.value, active.versionCode, capability.id, limits)
+            MangaAllLookupBudget.runtimeLimits(
+                providerId.value,
+                active.versionCode,
+                capability.id,
+                limits,
+                initialPage = initialLookupPage,
+            )
         }
         val runtimeRequest = try {
             ProviderRuntimeInvocationRequest(

@@ -6125,7 +6125,7 @@ class CollectProviderReadingEvidenceTest {
     }
 
     @Test
-    fun `code18 preserves verified source evidence after matching deferred failure without granting a binding`() = runTest {
+    fun `code18 preserves verified source evidence after matching deferred failure`() = runTest {
         val mangaAll = ProviderId("app.tsuzuki.mangaall")
         val metadataId = IntegrationId("mal")
         val metadata = mockk<CanonicalMetadataSnapshotRepository>()
@@ -6218,7 +6218,8 @@ class CollectProviderReadingEvidenceTest {
             bindings.getByTitle(canonicalTitle.id) shouldBe emptyList()
             associations.getByTitle(canonicalTitle.id).map { it.ref.externalWorkId } shouldBe listOf(work)
             val lookup = recorder.events.single {
-                it.name == DiagnosticEventName.PROVIDER_READING_LOOKUP_ATTEMPT && it.outcome != DiagnosticOutcome.STARTED
+                it.name == DiagnosticEventName.PROVIDER_READING_LOOKUP_ATTEMPT &&
+                    it.outcome != DiagnosticOutcome.STARTED
             }
             lookup.outcome shouldBe DiagnosticOutcome.PARTIAL
             lookup.attributes["error_category"] shouldBe DiagnosticAttributeValue.Code(
