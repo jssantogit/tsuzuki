@@ -631,6 +631,40 @@ class CatalogSearchResultPresentationTest {
     }
 
     @Test
+    fun `creator role conflicts block adjacent year presentation and principal edition selection`() {
+        val main = CatalogItem(
+            provider = "mal",
+            providerId = "principal",
+            title = "The Fable",
+            format = CatalogItemFormat.MANGA,
+            startDate = "2014",
+            chapterCount = 240,
+            volumeCount = 22,
+            authors = listOf("Katsuhisa Minami"),
+            artists = listOf("Artist A"),
+            coverUrl = "https://example.test/cover.jpg",
+        )
+        val extras = main.copy(
+            provider = "shikimori",
+            providerId = "extras",
+            titles = mapOf("alias" to "The Fable Omakes"),
+            startDate = "2018",
+            chapterCount = 16,
+            volumeCount = 1,
+            artists = listOf("Artist B"),
+        )
+        selectExplicitPrincipalEdition("The Fable", listOf(main, extras)) shouldBe null
+
+        val adjacent = main.copy(
+            provider = "kitsu",
+            providerId = "adjacent",
+            startDate = "2015",
+            artists = listOf("Artist B"),
+        )
+        collapseFastCatalogPresentation(listOf(main, adjacent)) shouldBe listOf(main, adjacent)
+    }
+
+    @Test
     fun `author and artist names cannot corroborate across credit roles`() {
         val author = CatalogItem(
             provider = "mal",

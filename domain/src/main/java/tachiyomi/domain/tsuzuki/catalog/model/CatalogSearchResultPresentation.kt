@@ -278,8 +278,8 @@ fun selectExplicitPrincipalEdition(query: String, candidates: List<CatalogItem>)
                             null
                         }
                     }
-                extra.format == main.format && sharesSameRoleCreator(main, extra) &&
-                    hasDistinctPrimaryEdition(main, extra) &&
+                extra.format == main.format && !contradictsCreatorRoles(main, extra) &&
+                    sharesSameRoleCreator(main, extra) && hasDistinctPrimaryEdition(main, extra) &&
                     extents.any { it > 0 } && extents.none { it < 0 }
             }
     }
@@ -785,6 +785,7 @@ private fun hasCorroboratedPresentationYearDifference(left: CatalogItem, right: 
     val sameCover = !left.coverUrl.isNullOrBlank() && left.coverUrl == right.coverUrl
     val sameExtent = left.chapterCount?.let { it > 0 && it == right.chapterCount } == true ||
         left.volumeCount?.let { it > 0 && it == right.volumeCount } == true
+    if (contradictsCreatorRoles(left, right)) return false
     val conflictingExtent = listOf(
         left.chapterCount to right.chapterCount,
         left.volumeCount to right.volumeCount,
