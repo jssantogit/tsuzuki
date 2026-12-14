@@ -4509,7 +4509,7 @@ class CollectProviderReadingEvidenceTest {
             detailOutcome = ProviderWorkDetailOutcome.VERIFIED_NO_ALIASES,
         )
         val rival = ProviderWorkCandidate("mangadex:11111111-2222-4333-8444-555555555555", "Dandadan")
-        for (mode in listOf("expired", "forbidden", "race")) {
+        for (mode in listOf("expired", "forbidden", "race", "limit")) {
             val bindings = MemoryBindingRepository()
             val registry = registry(provider = mangaAll, versionCode = 11L)
             registry.awaitReady()
@@ -4519,7 +4519,7 @@ class CollectProviderReadingEvidenceTest {
                 providerVersionCode = 11L,
                 configurationFingerprint = registry.registration(mangaAll)!!.configurationFingerprint,
                 nextCursor = ProviderCursor("old"),
-                completedPages = 3,
+                completedPages = if (mode == "limit") MAX_PROVISIONAL_CURSOR_PAGES else 3,
             )
             var saved: ProviderProvisionalCursorCheckpoint? = checkpoint
             val cursors = object : ProviderProvisionalCursorRepository {
@@ -4596,12 +4596,16 @@ class CollectProviderReadingEvidenceTest {
 
             val result = collector.execute(canonicalTitle.id)
 
-            requests shouldBe (if (mode == "forbidden") listOf("old") else listOf("old", null))
+            requests shouldBe when (mode) {
+                "limit" -> emptyList<String?>()
+                "forbidden" -> listOf("old")
+                else -> listOf("old", null)
+            }
             result.partialEvidence.size shouldBe (if (mode == "expired") 1 else 0)
             result.snapshots shouldBe emptyList()
             bindings.getByTitle(canonicalTitle.id) shouldBe emptyList()
             saved?.nextCursor?.value shouldBe when (mode) {
-                "expired" -> null
+                "expired", "limit" -> null
                 "forbidden" -> "old"
                 else -> "concurrent"
             }
