@@ -140,4 +140,47 @@ class ProviderBrowserDiagnosticTraceTest {
         classifyProviderBrowserFailure(CancellationException("caller cancelled")) shouldBe
             ProviderBrowserFailure.CANCELLED
     }
+
+    @Test
+    fun `browser HTTP errors retain only bounded status and typed failure`() {
+        val error = tachiyomi.core.provider.runtime.ProviderHostServiceException(
+            "Provider browser HTTP response rejected",
+            ProviderBrowserHttpStatus(400),
+        )
+        classifyProviderBrowserFailure(error) shouldBe ProviderBrowserFailure.HTTP_REJECTED
+        providerBrowserHttpStatus(error) shouldBe 400
+        val diagnostic = ProviderBrowserDiagnostic(
+            phase = ProviderBrowserDiagnosticPhase.FAILED,
+            elapsedMs = 10,
+            operationId = operation,
+            failure = classifyProviderBrowserFailure(error),
+            httpStatus = providerBrowserHttpStatus(error),
+        )
+        val event = requireNotNull(
+            StructuredDiagnosticSanitizer.sanitize(
+                diagnostic.toStructuredDiagnosticEvent("app.tsuzuki.mangaall", session, 2000),
+            ),
+        )
+        event.attributes[DiagnosticAttribute.HTTP_STATUS] shouldBe DiagnosticAttributeValue.Number(400L)
+        diagnostic.copy(phase = ProviderBrowserDiagnosticPhase.SUCCEEDED)
+            .toStructuredDiagnosticEvent("app.tsuzuki.mangaall", session, 2000)
+            .attributes.containsKey("http_status") shouldBe false
+    }
+
+    @Test
+    fun `browser network policy distinguishes origin refusal from DNS failure`() {
+        val policyError = tachiyomi.core.provider.runtime.ProviderNetworkPolicyException(
+            "private detail",
+            reason = tachiyomi.core.provider.runtime.ProviderNetworkPolicyReason.ORIGIN,
+        )
+        val dnsError = tachiyomi.core.provider.runtime.ProviderNetworkPolicyException(
+            "private detail",
+            reason = tachiyomi.core.provider.runtime.ProviderNetworkPolicyReason.DNS_RESOLUTION,
+        )
+        classifyProviderBrowserFailure(policyError) shouldBe ProviderBrowserFailure.NETWORK_POLICY
+        classifyProviderBrowserFailure(
+            tachiyomi.core.provider.runtime.ProviderHostServiceException("Provider browser operation failed", dnsError),
+        ) shouldBe ProviderBrowserFailure.DNS
+    }
+
 }
