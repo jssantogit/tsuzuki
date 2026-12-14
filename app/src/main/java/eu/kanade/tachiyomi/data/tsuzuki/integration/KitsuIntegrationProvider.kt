@@ -49,6 +49,16 @@ import kotlin.time.Instant
  * Kitsu's native JSON:API detail can contain only one creator role. Query the
  * public staff endpoint while either role is absent, not only when authors are.
  */
+internal fun String.toKitsuCatalogFormat(): CatalogItemFormat = when (lowercase().trim()) {
+    "manga" -> CatalogItemFormat.MANGA
+    "novel" -> CatalogItemFormat.NOVEL
+    "oneshot", "one_shot", "one shot" -> CatalogItemFormat.ONE_SHOT
+    "manhwa" -> CatalogItemFormat.MANHWA
+    "manhua" -> CatalogItemFormat.MANHUA
+    "doujin", "doujinshi" -> CatalogItemFormat.DOUJIN
+    else -> CatalogItemFormat.UNKNOWN
+}
+
 internal fun shouldFetchKitsuPublicCreatorCredits(item: CatalogItem): Boolean =
     item.authors.isEmpty() || item.artists.isEmpty()
 
@@ -65,7 +75,7 @@ internal fun mergeKitsuPublicCreatorCredits(
 ): CatalogItem {
     val preferredTitle = credits.titles?.preferred?.trim()
     if (item.provider != "kitsu" || item.providerId != externalId || item.hasIdentityConflict ||
-        credits.id != externalId || credits.subtype.toCatalogFormat() != item.format ||
+        credits.id != externalId || credits.subtype.toKitsuCatalogFormat() != item.format ||
         item.format == CatalogItemFormat.UNKNOWN || preferredTitle.isNullOrBlank() ||
         credits.staff.pageInfo.hasNextPage || credits.staff.nodes.size > 32
     ) {
@@ -302,7 +312,7 @@ class KitsuIntegrationProvider private constructor(
             synopsis = description["en"]?.takeIf(String::isNotBlank),
             coverUrl = posterImage.getPosterUrl().takeIf(String::isNotBlank),
             status = status.toCatalogStatus(),
-            format = subtype.toCatalogFormat(),
+            format = subtype.toKitsuCatalogFormat(),
             score = averageRating?.let { value ->
                 CatalogScore(
                     provider = integrationId.value,
@@ -341,7 +351,7 @@ class KitsuIntegrationProvider private constructor(
         else -> CatalogItemStatus.UNKNOWN
     }
 
-    private fun String.toCatalogFormat(): CatalogItemFormat = when (lowercase().trim()) {
+    private fun String.toKitsuCatalogFormat(): CatalogItemFormat = when (lowercase().trim()) {
         "manga" -> CatalogItemFormat.MANGA
         "novel" -> CatalogItemFormat.NOVEL
         "oneshot", "one_shot", "one shot" -> CatalogItemFormat.ONE_SHOT
