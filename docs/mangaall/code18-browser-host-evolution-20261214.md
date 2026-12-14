@@ -95,6 +95,13 @@ The code17 package pin, publication gate and production source permissions remai
 - Cooperative cancellation is checked during PNG checksum reads, WebP chunk/frame traversal, JPEG scan reads and GIF block traversal. Reader recycling and final Ready publication are serialized, and interrupted I/O after cancellation/recycle is reported as cancellation rather than an image error.
 - Added regressions for valid-CRC invalid PNG headers, truncated/invalid WebP and frame headers, and cancellation/retry. These are container checks, not pixel decoding or a guarantee that all supported codecs render. JVM/Android test execution and physical smoke remain pending.
 
+## Rating configuration and cache admission
+
+- Pin the integration fingerprint before selecting rating providers, including the empty-provider path. Restore the original rows under current settings when a change is detected; the combined search checks the same fingerprint across base acquisition, enrichment and consolidation. No new ratings or crosswalks from an obsolete operation are admitted.
+- Apply the existing safe external-ID contract before rating cache reads, identity resolution, corroborated handoff and detail score projection. Local rating projection and matching quarantine contradictory or disconnected evidence rather than carrying a foreign score into an ambiguous row. Preserve independently usable native scores and exact-ID sharing for safe rows.
+- Include country in the unanchored rating cache key. This is not a change to the identity-only detail/corroborated handoff key or a new canonical identity mapping.
+- Five regression cases cover provider selection revocation, empty-provider publication, origin-sensitive cache isolation, conflicting cache identity and raw conflict projection. Cumulative compilation and tests remain pending; the stronger admission rule can reduce rating coverage for disconnected bibliographic rows and must be checked in the next smoke.
+
 ## Deferred until physical validation
 
 - Evaluate measured lifecycle and cache costs using authorized local fixtures. Existing isolated profiles are retained.
