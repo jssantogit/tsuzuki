@@ -20,6 +20,26 @@ class ProviderWorkSourcePortfolioTest {
     )
 
     @Test
+    fun `author conflict retains exact creator names for detailed diagnosis`() {
+        val candidate = original.copy(
+            externalWorkId = "mangafire:7wy71",
+            title = "Shadows House",
+            authors = listOf("Somato"),
+            detailOutcome = ProviderWorkDetailOutcome.VERIFIED_WITH_ALIASES,
+        )
+        val assessment = ProviderWorkSourcePortfolio.assess(
+            providerId = ProviderId("app.tsuzuki.mangaall"),
+            facetId = "en",
+            queryTitle = "Shadows House",
+            independentlyVerifiedAuthors = setOf("Soumatou"),
+            candidates = listOf(candidate),
+        ).single()
+        assessment.workVerification shouldBe ProviderWorkVerification.AUTHOR_CONFLICT
+        assessment.sourceCreatorNames shouldBe listOf("Somato")
+        assessment.verifiedCreatorNames shouldBe listOf("Soumatou")
+    }
+
+    @Test
     fun `Dungeon Meshi known Ryoko romanizations allow source evidence but not editorial authority`() {
         // Galaxy A54 code8 captured the *real* MangaFire HID 52020 with
         // VERIFIED_WITH_ALIASES, 200 observed numeric chapters, and

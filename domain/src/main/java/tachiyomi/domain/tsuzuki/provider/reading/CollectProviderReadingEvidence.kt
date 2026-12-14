@@ -3136,6 +3136,25 @@ class CollectProviderReadingEvidence private constructor(
                         DiagnosticProviderEditionQualification.valueOf(assessment.editionQualification.name),
                     ),
                 )
+                if (assessment.workVerification in setOf(
+                        ProviderWorkVerification.AUTHOR_CONFLICT,
+                        ProviderWorkVerification.MISSING_AUTHOR_EVIDENCE,
+                        ProviderWorkVerification.CANONICAL_METADATA_UNVERIFIED,
+                    )
+                ) {
+                    if (assessment.sourceCreatorNames.isNotEmpty()) {
+                        put(
+                            "provider_source_creator_names",
+                            DiagnosticAttributeValue.Text(assessment.sourceCreatorNames.joinToString(" | ")),
+                        )
+                    }
+                    if (assessment.verifiedCreatorNames.isNotEmpty()) {
+                        put(
+                            "provider_verified_creator_names",
+                            DiagnosticAttributeValue.Text(assessment.verifiedCreatorNames.joinToString(" | ")),
+                        )
+                    }
+                }
                 diagnostics.canonicalTitleReference(titleId)?.let {
                     put("canonical_title_ref", DiagnosticAttributeValue.Text(it))
                 }

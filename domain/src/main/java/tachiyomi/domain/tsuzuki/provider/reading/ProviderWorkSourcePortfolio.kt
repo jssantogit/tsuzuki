@@ -182,6 +182,11 @@ object ProviderWorkSourcePortfolio {
                 } else {
                     ProviderSourceEditionQualification.UNRESOLVED
                 },
+                sourceCreatorNames = candidate.authors.distinct().take(8),
+                verifiedCreatorNames = independentlyVerifiedAuthors.orEmpty()
+                    .filter { it.isNotBlank() && it.length <= 128 }
+                    .distinct()
+                    .take(8),
             )
         }
     }
@@ -435,6 +440,9 @@ data class ProviderWorkSourceAssessment(
     val workVerification: ProviderWorkVerification,
     val editionQualification: ProviderSourceEditionQualification,
     val sourceChapterPageAttested: Boolean = false,
+    /** Source and canonical creator names are retained only for detailed diagnostics. */
+    val sourceCreatorNames: List<String> = emptyList(),
+    val verifiedCreatorNames: List<String> = emptyList(),
 ) {
     /**
      * A first page with valid source chapter IDs permits *provisional, per-HID*
