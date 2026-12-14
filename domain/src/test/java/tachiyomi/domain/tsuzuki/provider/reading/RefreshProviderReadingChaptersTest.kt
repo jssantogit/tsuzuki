@@ -481,6 +481,26 @@ class RefreshProviderReadingChaptersTest {
     }
 
     @Test
+    fun `native cursor offset bounds even terminal pages without durable prefix`() = runBlocking {
+        val mangaAll = ProviderId("app.tsuzuki.mangaall")
+        val nativeBinding = binding.copy(ref = ProviderBindingRef(mangaAll, "en", "mangadot:317"))
+        val row = ProviderChapterObservation("mangadot:uploads:16001", "Chapter", language = "en")
+        val refresher = RefreshProviderReadingChapters(
+            gateway = gateway(expectedProviderId = mangaAll, nativeGrant = true) {
+                ProviderCallResult.Success(ProviderPage(listOf(row), null))
+            },
+            evidenceAdapter = ProviderChapterEvidenceAdapter(),
+            publishSnapshot = null,
+            onPageCollected = { _, _ -> error("Overflow must not deliver evidence") },
+        )
+        refresher.execute(
+            nativeBinding,
+            startingCursor = ProviderCursor("m1:317:en:0123456789abcdef:16000"),
+            nativeSnapshotVersionCode = 17L,
+        ) shouldBe ProviderCallResult.Failure(ProviderError(ProviderErrorCode.MALFORMED_RESULT, false))
+    }
+
+    @Test
     fun `native terminal empty page is valid and ordinary providers retain empty continuation behavior`() = runBlocking {
         val mangaAll = ProviderId("app.tsuzuki.mangaall")
         val nativeBinding = binding.copy(ref = ProviderBindingRef(mangaAll, "en", "mangadot:317"))
