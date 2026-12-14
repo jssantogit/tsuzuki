@@ -11,6 +11,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
 import tachiyomi.core.provider.packageformat.ParsedProviderPackage
 import tachiyomi.core.provider.packageformat.ProviderPackageException
 import tachiyomi.core.provider.packageformat.ProviderPackageParser
@@ -359,6 +362,13 @@ private fun IProviderHostBridge?.toHostServices(
 ): ProviderHostServices {
     if (this == null) return ProviderHostServices()
     val bridge = this
+    // Binder methods are blocking, even when exposed as JS async functions.
+    // Suspend on the IO dispatcher, not the QuickJS/Default dispatcher.
+    // Two transfers per invocation fit the existing 8 Mi-character retention
+    // budget even when both reach the maximum 4 Mi-character envelope.
+    val httpSlots = Semaphore(2)
+    suspend fun <T> httpCall(block: suspend () -> T): T =
+        httpSlots.withPermit { withContext(Dispatchers.IO) { block() } }
 
     return ProviderHostServices(
         mangaAllChapterSnapshot = if (ProviderHostModule.MANGAALL_CHAPTER_SNAPSHOT in allowedModules) {
@@ -381,7 +391,7 @@ private fun IProviderHostBridge?.toHostServices(
         },
         http = if (ProviderHostModule.HTTP in allowedModules) {
             object : ProviderHttpHostService {
-                override suspend fun request(request: ProviderHttpRequest): ProviderHttpResponse {
+                override suspend fun request(request: ProviderHttpRequest): ProviderHttpResponse = httpCall {
                     val encoded = ProviderHttpProtocol.encodeRequest(request)
                     val response = bridge.httpRequest(
                         encoded.boundedHostArg(
@@ -389,28 +399,30 @@ private fun IProviderHostBridge?.toHostServices(
                             "HTTP request",
                         ),
                     ).orEmpty()
-                    return ProviderHttpProtocol.decodeResponse(response)
+                    ProviderHttpProtocol.decodeResponse(response)
                 }
 
-                override suspend fun requestEncoded(request: ProviderHttpRequest): String {
+                override suspend fun requestEncoded(request: ProviderHttpRequest): String = httpCall {
                     val encoded = ProviderHttpProtocol.encodeRequest(request)
                     val start = bridge.httpRequestStart(encoded).orEmpty()
-                    return ProviderHttpResponseTransfer.receive(
+                    ProviderHttpResponseTransfer.receive(
                         initial = start,
                         read = { token, offset -> bridge.httpResponseRead(token, offset).orEmpty() },
                         discard = { token -> bridge.httpResponseDiscard(token) },
                     )
                 }
 
-                override suspend fun getText(url: String): String =
+                override suspend fun getText(url: String): String = httpCall {
                     bridge.httpGet(url.boundedHostArg(MAX_HOST_URL_CHARS, "HTTP URL")).orEmpty()
+                }
 
-                override suspend fun getResource(url: String): ProviderResourceHandle =
+                override suspend fun getResource(url: String): ProviderResourceHandle = httpCall {
                     ProviderResourceHandle(
                         bridge.httpGetResource(
                             url.boundedHostArg(MAX_HOST_URL_CHARS, "HTTP URL"),
                         ).orEmpty(),
                     )
+                }
             }
         } else {
             null
