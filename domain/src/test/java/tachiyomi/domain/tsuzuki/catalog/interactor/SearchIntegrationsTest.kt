@@ -48,6 +48,57 @@ import tachiyomi.domain.tsuzuki.integration.model.RatingIdentityEvidence
 class SearchIntegrationsTest {
 
     @Test
+    fun `unrelated title groups do not acquire unpublished mapping namespaces`() = runTest {
+        val kitsu = CatalogItem(
+            "kitsu", "k1", "First Work", format = CatalogItemFormat.MANGA,
+            externalIds = mapOf("anilist" to "a1"), authors = listOf("Creator A"),
+            startDate = "2020", chapterCount = 10,
+        )
+        val hikka = kitsu.copy(
+            provider = "hikka", providerId = "h1", title = "Second Story",
+            externalIds = emptyMap(), authors = listOf("Creator B"),
+        )
+        val calls = mutableListOf<Pair<String, String>>()
+        val providers = listOf(kitsu, hikka).map { item ->
+            object : MetadataProvider {
+                override val integrationId = IntegrationId(item.provider)
+                override suspend fun getDetails(externalId: String): Result<CatalogItem> {
+                    calls += item.provider to externalId
+                    return Result.success(item)
+                }
+            }
+        }
+        val search = SearchIntegrations(registry(metadataProviders = providers))
+        search.fetchSearchDuplicateEvidence(listOf(kitsu, hikka)).details.isEmpty() shouldBe true
+        calls.isEmpty() shouldBe true
+    }
+
+    @Test
+    fun `zero extents and blank credits trigger native acquisition in unresolved title groups`() = runTest {
+        val sparse = CatalogItem(
+            "bangumi", "b1", "Example Work", format = CatalogItemFormat.MANGA,
+            authors = listOf(" "), artists = listOf(""), startDate = "2020",
+            chapterCount = 0, volumeCount = 0,
+        )
+        val peer = sparse.copy(
+            provider = "mangaupdates", providerId = "u1",
+            authors = listOf("Creator"), artists = emptyList(), chapterCount = 10, volumeCount = 2,
+        )
+        val calls = mutableListOf<String>()
+        val provider = object : MetadataProvider {
+            override val integrationId = IntegrationId(sparse.provider)
+            override suspend fun getDetails(externalId: String): Result<CatalogItem> {
+                calls += externalId
+                return Result.success(sparse.copy(authors = peer.authors, chapterCount = 10, volumeCount = 2))
+            }
+        }
+        val search = SearchIntegrations(registry(metadataProviders = listOf(provider)))
+        val evidence = search.fetchSearchDuplicateEvidence(listOf(sparse, peer))
+        calls shouldBe listOf("b1")
+        evidence.details.keys shouldBe setOf("bangumi" to "b1")
+    }
+
+    @Test
     fun `complete quarantined groups acquire even rich native rows before individual sparse candidates`() = runTest {
         val mal = CatalogItem(
             "mal",
