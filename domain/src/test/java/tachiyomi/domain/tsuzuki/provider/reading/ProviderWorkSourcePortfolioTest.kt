@@ -801,6 +801,62 @@ class ProviderWorkSourcePortfolioTest {
     }
 
     @Test
+    fun `code18 restores expanded source portfolio admission and exact rejection diagnostics`() {
+        val provider = ProviderId("app.tsuzuki.mangaall")
+        val sources = listOf(
+            "mangaball:work" to "pt-br",
+            "atsumaru:work" to "en",
+            "webcomics:" + "a".repeat(24) to "pt",
+            "webtoon:es:action:fixture:1571" to "es",
+        )
+        for ((id, facet) in sources) {
+            val candidate = original.copy(externalWorkId = id, language = facet)
+            fun trusted(item: ProviderWorkCandidate, version: Long = 18L) =
+                ProviderWorkSourcePortfolio.trustedCandidates(provider, facet, listOf(item), version)
+            fun reasons(item: ProviderWorkCandidate, version: Long = 18L) =
+                ProviderWorkSourcePortfolio.trustRejectionReasons(provider, facet, item, version)
+            trusted(candidate) shouldBe listOf(candidate)
+            trusted(candidate, 17L) shouldBe listOf(candidate)
+            reasons(candidate) shouldBe emptySet()
+            trusted(candidate, 19L) shouldBe emptyList()
+            reasons(candidate, 19L) shouldBe setOf(ProviderWorkSourceTrustRejectionReason.UNSUPPORTED_SOURCE)
+
+            val incomplete = candidate.copy(
+                detailOutcome = ProviderWorkDetailOutcome.DETAIL_FAILED,
+                authors = emptyList(),
+                coverageOutcome = ProviderCoverageOutcome.UNKNOWN,
+                coverageObservedCount = null,
+                coverageMinMilli = null,
+                coverageMaxMilli = null,
+                coverageHasMore = null,
+            )
+            trusted(incomplete) shouldBe emptyList()
+            reasons(incomplete) shouldBe setOf(
+                ProviderWorkSourceTrustRejectionReason.DETAIL_FAILED,
+                ProviderWorkSourceTrustRejectionReason.AUTHOR_MISSING,
+                ProviderWorkSourceTrustRejectionReason.COVERAGE_UNKNOWN,
+            )
+            val verified = ProviderWorkSourcePortfolio.assess(
+                provider,
+                facet,
+                candidate.title,
+                candidate.authors.toSet(),
+                trusted(candidate),
+            ).single()
+            verified.canCollectProvisionalChapters shouldBe true
+            verified.canOpenReader shouldBe false
+            verified.canPromoteChapters shouldBe false
+        }
+
+        for (id in listOf("kagane:series", "onisaga:fixture", "comick:fixture", "comikey:fixture")) {
+            val parked = original.copy(externalWorkId = id, language = "en")
+            ProviderWorkSourcePortfolio.trustedCandidates(provider, "en", listOf(parked), 18L) shouldBe emptyList()
+            ProviderWorkSourcePortfolio.trustRejectionReasons(provider, "en", parked, 18L) shouldBe
+                setOf(ProviderWorkSourceTrustRejectionReason.UNSUPPORTED_SOURCE)
+        }
+    }
+
+    @Test
     fun `code17 Webtoon requires same locale independent creator and observed coverage`() {
         val provider = ProviderId("app.tsuzuki.mangaall")
         val candidate = original.copy(

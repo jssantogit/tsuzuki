@@ -46,7 +46,7 @@ object ProviderWorkSourcePortfolio {
                         candidate.coverageOutcome == ProviderCoverageOutcome.OBSERVED &&
                         candidate.coverageObservedCount?.let { it > 0 } == true
                 }
-                providerVersionCode in setOf(13L, 14L, 15L, 16L, 17L) ->
+                providerVersionCode in 13L..18L ->
                     trustRejectionReasons(providerId, facetId, candidate, providerVersionCode).isEmpty()
                 else -> false
             }
@@ -65,8 +65,9 @@ object ProviderWorkSourcePortfolio {
         candidate: ProviderWorkCandidate,
         providerVersionCode: Long,
     ): Set<ProviderWorkSourceTrustRejectionReason> {
-        if (providerId.value != MANGAALL_PROVIDER_ID || providerVersionCode !in setOf(13L, 14L, 15L, 16L, 17L)) {
-            return emptySet()
+        if (providerId.value != MANGAALL_PROVIDER_ID) return emptySet()
+        if (providerVersionCode !in 13L..18L) {
+            return setOf(ProviderWorkSourceTrustRejectionReason.UNSUPPORTED_SOURCE)
         }
         val source = candidate.externalWorkId.substringBefore(':')
         val localId = candidate.externalWorkId.substringAfter(':', "")

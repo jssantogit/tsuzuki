@@ -29,16 +29,19 @@ class MangaAllLookupResponseProjectionTest {
 
     @Test
     fun `exact lookup routes preserve consumed bibliography and pagination facts`() {
-        val dexRow = """{"id":"work","type":"manga","attributes":{"title":{"en":"Fixture"},"altTitles":[{"ja":"別名"}]}}"""
+        val dexRow = """{"id":"work","type":"manga","attributes":""" +
+            """{"title":{"en":"Fixture"},"altTitles":[{"ja":"別名"}]}}"""
         val dexLarge = dexRow.replace("\"altTitles\"", "\"description\":\"$padding\",\"altTitles\"")
         val dexSearchBody = """{"result":"ok","total":3,"offset":0,"limit":25,"data":[$dexLarge,null,7]}"""
         val dexSearchExpected = """{"result":"ok","total":3,"offset":0,"limit":25,"data":[$dexRow,null,7]}"""
         val relations = """"relationships":[{"id":"person","type":"author","attributes":{"name":"Creator"}}]"""
         val detailRow = dexRow.dropLast(1) + "," + relations + "}"
         val largeDetailRow = dexLarge.dropLast(1) + "," + relations + "}"
-        val atsuRow = """{"id":"work","title":"Fixture","englishTitle":"Other","otherNames":["Alias"],"medium":"novel"}"""
+        val atsuRow = """{"id":"work","title":"Fixture","englishTitle":"Other",""" +
+            """"otherNames":["Alias"],"medium":"novel"}"""
         val atsuLarge = atsuRow.dropLast(1) + ",\"unused\":\"$padding\"}"
-        val atsuDetailRow = """{"id":"work","title":"Fixture","otherNames":[],"authors":[{"name":"A","type":"Story"}]}"""
+        val atsuDetailRow = """{"id":"work","title":"Fixture","otherNames":[],""" +
+            """"authors":[{"name":"A","type":"Story"}]}"""
         val atsuDetailLarge = atsuDetailRow.dropLast(1) + ",\"unused\":\"$padding\"}"
         val fixtures = listOf(
             Triple(dexSearch, dexSearchBody, dexSearchExpected),
