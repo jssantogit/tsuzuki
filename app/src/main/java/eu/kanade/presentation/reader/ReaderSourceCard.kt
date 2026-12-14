@@ -63,7 +63,9 @@ internal fun readerReleaseGroups(
 ): List<List<ProviderChapterReadingOption>> =
     options.filter { readerProviderSourceName(it.contentSourceId) != null }
         .distinctBy(ProviderChapterReadingOption::readerSourceKey)
-        .groupBy { it.contentSourceId to it.facetId }
+        // A release belongs to one exact source work. Two HIDs from the same
+        // provider/facet are separate candidates, never releases of one another.
+        .groupBy { Triple(it.contentSourceId, it.facetId, it.externalWorkId) }
         .values.toList()
 
 @Composable
@@ -156,7 +158,7 @@ fun ColumnScope.ReaderSourceCard(
             )
             val groups = remember(providerOptions) { readerReleaseGroups(providerOptions) }
             var expansion by remember(providerOptions.firstOrNull()?.canonicalChapterId) {
-                mutableStateOf(emptyMap<Pair<String?, String?>, Boolean>())
+                mutableStateOf(emptyMap<Triple<String?, String?, String>, Boolean>())
             }
             LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 280.dp)) {
                 groups.forEach { releases ->
@@ -175,10 +177,10 @@ fun ColumnScope.ReaderSourceCard(
                             )
                         }
                     } else {
-                        val groupKey = first.contentSourceId to first.facetId
+                        val groupKey = Triple(first.contentSourceId, first.facetId, first.externalWorkId)
                         val expanded = expansion[groupKey]
                             ?: releases.any { it.readerSourceKey == activeProviderSourceKey }
-                        item(key = "group:${groupKey.first}:${groupKey.second}") {
+                        item(key = "group:${groupKey.first}:${groupKey.second}:${groupKey.third}") {
                             Column(
                                 modifier = Modifier.fillMaxWidth()
                                     .clickable(role = Role.Button) {
