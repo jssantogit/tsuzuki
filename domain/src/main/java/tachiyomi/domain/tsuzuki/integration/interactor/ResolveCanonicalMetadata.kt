@@ -215,7 +215,6 @@ class ResolveCanonicalMetadata private constructor(
         fingerprint: String,
     ): ResolvedMetadata? {
         val cache = ratingEnrichmentCache ?: return null
-        if (metadata.hasConflictingPublicationOrigins) return null
         val identities = canonicalTitleRepository.getExternalIdentities(canonicalTitleId)
             .filter(ExternalIdentity::verified)
             .groupBy(ExternalIdentity::provider)
@@ -223,6 +222,10 @@ class ResolveCanonicalMetadata private constructor(
         if (identities.isEmpty() || identities.values.any { it == null }) return null
         val anchors = identities.mapValues { requireNotNull(it.value) }
         if (metadata.externalIds.mapKeys { it.key.value } != anchors) return null
+        if (metadata.hasConflictingPublicationOrigins) {
+            cache.blockConflictingTransfers(anchors, fingerprint)
+            return null
+        }
         val original = metadata.ratings.ifEmpty { listOfNotNull(metadata.ratingDetails) }
         val existing = original.map { it.providerId }.toSet()
         val supplemental = registry.ratingsProviders().mapNotNull { provider ->
@@ -421,9 +424,9 @@ class ResolveCanonicalMetadata private constructor(
             candidates
         }
         val readingIds = identities.associate { IntegrationId(it.provider) to it.externalId }
-        val previous = snapshotRepository?.get(canonicalTitleId)
-            ?.takeIf { it.configurationFingerprint == fingerprint }
-            ?.metadata
+        // Historical origin evidence is a rejection signal, not an authorization
+        // to use metadata from a disabled provider. Keep it for unchanged native IDs.
+        val previous = snapshotRepository?.get(canonicalTitleId)?.metadata
         val readingOrigins = previous?.publicationOrigins.orEmpty().filterKeys { provider ->
             provider in readingIds && previous?.externalIds?.get(provider) == readingIds[provider]
         } + accepted.mapNotNull { candidate ->
@@ -482,12 +485,9 @@ class ResolveCanonicalMetadata private constructor(
         val configurationFingerprint = registry.configurationFingerprint()
         val identities = currentVerifiedIdentities(canonicalTitleId)
         val activeIds = uniqueIdentityMap(identities)
-        val cached = snapshotRepository
-            ?.get(canonicalTitleId)
-            ?.takeIf {
-                it.configurationFingerprint == configurationFingerprint &&
-                    snapshotMatchesIdentities(it.metadata, identities)
-            }
+        val stored = snapshotRepository?.get(canonicalTitleId)
+            ?.takeIf { snapshotMatchesIdentities(it.metadata, identities) }
+        val cached = stored?.takeIf { it.configurationFingerprint == configurationFingerprint }
         suspend fun stillCurrent(): Boolean = registry.configurationFingerprint() == configurationFingerprint &&
             currentVerifiedIdentities(canonicalTitleId) == identities
         val now = clock()
@@ -506,7 +506,7 @@ class ResolveCanonicalMetadata private constructor(
         }
 
         val resolve: suspend () -> Result<ResolvedMetadata> = {
-            resolveLive(canonicalTitleId, configurationFingerprint, cached?.metadata, identities)
+            resolveLive(canonicalTitleId, configurationFingerprint, cached?.metadata, stored?.metadata, identities)
         }
         val result = inFlightResolution?.execute(
             canonicalTitleId = canonicalTitleId,
@@ -596,8 +596,11 @@ class ResolveCanonicalMetadata private constructor(
         configurationFingerprint: String,
     ): Boolean {
         val cache = ratingEnrichmentCache ?: return false
-        if (metadata.hasConflictingPublicationOrigins) return false
         val anchors = metadata.externalIds.mapKeys { (provider, _) -> provider.value }
+        if (metadata.hasConflictingPublicationOrigins) {
+            cache.blockConflictingTransfers(anchors, configurationFingerprint)
+            return false
+        }
         val existing = metadata.ratings.ifEmpty { listOfNotNull(metadata.ratingDetails) }
             .map { it.providerId }.toSet()
         return registry.ratingsProviders().any { provider ->
@@ -613,6 +616,7 @@ class ResolveCanonicalMetadata private constructor(
         canonicalTitleId: String,
         configurationFingerprint: String,
         previous: ResolvedMetadata?,
+        originHistory: ResolvedMetadata?,
         observedIdentities: List<ExternalIdentity>,
     ): Result<ResolvedMetadata> {
         val trace = DiagnosticTrace.start(
@@ -683,8 +687,8 @@ class ResolveCanonicalMetadata private constructor(
             val currentIds = identities.associate { IntegrationId(it.provider) to it.externalId }
             // An outage or a detail that omits country is not evidence that a
             // previously observed contradiction has disappeared.
-            val publicationOrigins = previous?.publicationOrigins.orEmpty().filterKeys { provider ->
-                previous?.externalIds?.get(provider) == currentIds[provider] && provider in currentIds
+            val publicationOrigins = originHistory?.publicationOrigins.orEmpty().filterKeys { provider ->
+                originHistory?.externalIds?.get(provider) == currentIds[provider] && provider in currentIds
             } + candidates.mapNotNull { candidate ->
                 candidate.item.knownCatalogOriginCode()?.let { candidate.providerId to it }
             }.toMap()
