@@ -359,6 +359,9 @@ class RatingEnrichmentCache private constructor(
         }
     }
 
+    fun hasBlockedTransfers(item: CatalogItem, fingerprint: String): Boolean =
+        transferBlocked(item.externalIds + (item.provider to item.providerId), fingerprint)
+
     private fun transferBlocked(identities: Map<String, String>, fingerprint: String): Boolean =
         (blockedTransfers.value[TransferAnchor(identities, fingerprint)] ?: Long.MIN_VALUE) > clock()
 
