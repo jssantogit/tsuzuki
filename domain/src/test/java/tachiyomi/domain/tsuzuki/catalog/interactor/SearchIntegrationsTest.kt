@@ -84,6 +84,35 @@ class SearchIntegrationsTest {
     }
 
     @Test
+    fun `contradictory known origins do not spend the mapping-only native detail budget`() = runTest {
+        val mal = CatalogItem(
+            "mal", "m1", "Work",
+            format = CatalogItemFormat.MANGA,
+            country = "JP",
+            authors = listOf("Creator"),
+            startDate = "2020",
+            chapterCount = 10,
+        )
+        val anilist = mal.copy(provider = "anilist", providerId = "a1", country = "KR")
+        var calls = 0
+        val provider = object : MetadataProvider {
+            override val integrationId = IntegrationId("anilist")
+
+            override suspend fun getDetails(externalId: String): Result<CatalogItem> {
+                calls++
+                return Result.success(anilist.copy(country = "Japan", externalIds = mapOf("mal" to "m1")))
+            }
+        }
+        val search = SearchIntegrations(registry(metadataProviders = listOf(provider)))
+
+        search.fetchSearchDuplicateEvidence(listOf(mal, anilist)).details shouldBe emptyMap()
+        calls shouldBe 0
+        search.fetchSearchDuplicateEvidence(listOf(mal, anilist.copy(country = "Japan"))).details.keys shouldBe
+            setOf("anilist" to "a1")
+        calls shouldBe 1
+    }
+
+    @Test
     fun `zero extents and blank credits trigger native acquisition in unresolved title groups`() = runTest {
         val sparse = CatalogItem(
             "bangumi", "b1", "Example Work", format = CatalogItemFormat.MANGA,
