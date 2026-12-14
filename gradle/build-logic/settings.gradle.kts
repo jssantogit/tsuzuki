@@ -1,7 +1,12 @@
 pluginManagement {
     repositories {
         google()
-        maven(url = "https://maven-central.storage-download.googleapis.com/maven2/")
+        maven(url = "https://maven-central.storage-download.googleapis.com/maven2/") {
+            content {
+                includeGroup("org.jetbrains.kotlin")
+                includeGroup("com.diffplug.durian")
+            }
+        }
         gradlePluginPortal()
     }
 }
@@ -10,7 +15,12 @@ dependencyResolutionManagement {
     @Suppress("UnstableApiUsage")
     repositories {
         google()
-        maven(url = "https://maven-central.storage-download.googleapis.com/maven2/")
+        maven(url = "https://maven-central.storage-download.googleapis.com/maven2/") {
+            content {
+                includeGroup("org.jetbrains.kotlin")
+                includeGroup("com.diffplug.durian")
+            }
+        }
         mavenCentral()
         gradlePluginPortal()
     }

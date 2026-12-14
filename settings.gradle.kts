@@ -2,7 +2,12 @@ pluginManagement {
     includeBuild("gradle/build-logic")
     repositories {
         google()
-        maven(url = "https://maven-central.storage-download.googleapis.com/maven2/")
+        maven(url = "https://maven-central.storage-download.googleapis.com/maven2/") {
+            content {
+                includeGroup("org.jetbrains.kotlin")
+                includeGroup("com.diffplug.durian")
+            }
+        }
         mavenCentral()
         gradlePluginPortal()
         maven(url = "https://www.jitpack.io")
@@ -22,7 +27,12 @@ dependencyResolutionManagement {
     @Suppress("UnstableApiUsage")
     repositories {
         google()
-        maven(url = "https://maven-central.storage-download.googleapis.com/maven2/")
+        maven(url = "https://maven-central.storage-download.googleapis.com/maven2/") {
+            content {
+                includeGroup("org.jetbrains.kotlin")
+                includeGroup("com.diffplug.durian")
+            }
+        }
         mavenCentral()
         maven(url = "https://www.jitpack.io")
         maven(url = "https://dl.frostwire.com/maven") {
