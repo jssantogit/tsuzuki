@@ -272,7 +272,12 @@ class RatingEnrichmentCache private constructor(
                 !match.verifiedIdentity && match.externalId.isNotBlank() &&
                     match.rating.providerId.isNotBlank() && match.rating.providerId !in identities
             }.forEach { match ->
-                val key = CorroboratedKey(identities, configurationFingerprint, match.rating.providerId, item.knownCatalogOriginCode())
+                val key = CorroboratedKey(
+                    identities,
+                    configurationFingerprint,
+                    match.rating.providerId,
+                    item.knownCatalogOriginCode(),
+                )
                 val previous = corroboratedEntries[key]
                 changed = changed || previous == null || previous.value != match || previous.expiresAt <= clock()
                 corroboratedEntries[key] = Entry(match, clock() + positiveTtlMillis)
@@ -289,7 +294,12 @@ class RatingEnrichmentCache private constructor(
         publicationOrigin: String? = null,
     ): CatalogRatingMatch? {
         if (identities.isEmpty() || providerId in identities) return null
-        val key = CorroboratedKey(identities, configurationFingerprint, providerId, publicationOrigin.knownCatalogOriginCode())
+        val key = CorroboratedKey(
+            identities,
+            configurationFingerprint,
+            providerId,
+            publicationOrigin.knownCatalogOriginCode(),
+        )
         return mutex.withLock {
             if (transferBlocked(identities, configurationFingerprint)) return@withLock null
             val entry = corroboratedEntries[key]
