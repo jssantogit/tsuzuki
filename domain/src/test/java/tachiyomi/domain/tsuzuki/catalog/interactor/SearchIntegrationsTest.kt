@@ -164,6 +164,44 @@ class SearchIntegrationsTest {
     }
 
     @Test
+    fun `shared crosswalk without a native anchor is quarantined when creator roles conflict`() = runTest {
+        val hikka = CatalogItem(
+            provider = "hikka",
+            providerId = "royal-tutor",
+            title = "The Royal Tutor",
+            format = CatalogItemFormat.MANGA,
+            authors = listOf("Higasa Akai"),
+            startDate = "2013-11-18",
+            chapterCount = 103,
+        )
+        val kitsu = CatalogItem(
+            provider = "kitsu",
+            providerId = "27639",
+            title = "The Royal Tutor",
+            format = CatalogItemFormat.MANGA,
+            authors = listOf("Different Creator"),
+            startDate = "2013-11-18",
+            chapterCount = 103,
+        )
+        val metadata = listOf(hikka, kitsu).map { native ->
+            object : MetadataProvider {
+                override val integrationId = IntegrationId(native.provider)
+                override suspend fun getDetails(externalId: String): Result<CatalogItem> =
+                    Result.success(native.copy(externalIds = mapOf("mal" to "75243")))
+            }
+        }
+        val search = SearchIntegrations(registry(metadataProviders = metadata))
+        val rows = listOf(hikka, kitsu)
+        val evidence = search.fetchSearchDuplicateEvidence(rows)
+
+        val result = search.consolidateEnrichedResults(rows, evidence.details)
+        result.map { it.provider to it.providerId }.toSet() shouldBe
+            setOf("hikka" to "royal-tutor", "kitsu" to "27639")
+        result.all { it.hasIdentityConflict } shouldBe true
+        result.none { "mal" in it.externalIds } shouldBe true
+    }
+
+    @Test
     fun `Kitsu details can bridge MangaUpdates without a MAL anchor`() = runTest {
         val mangaUpdates = CatalogItem(
             provider = "mangaupdates",

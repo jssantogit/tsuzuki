@@ -1065,20 +1065,31 @@ internal fun reconcileSearchIdentityGroupsAfterDetails(
 
 /**
  * Search must not turn a contradicted crosswalk into a shared alias, score or work.
- * Reject the specific source claim when its published target is present and its
- * known format, creator roles, edition or publication date contradicts that target.
- * Other independently compatible rows can still consolidate. Keep the rejected native row selectable.
+ * Reject the specific source claim when another native or mapped row claims its
+ * target and format, creator roles, edition or publication date contradict it.
+ * Other independently compatible rows can still consolidate. Keep rejected rows selectable.
  */
 internal fun mergeSearchCatalogItemsByVerifiedIdentity(items: List<CatalogItem>): List<CatalogItem> {
-    val nativeRows = items.groupBy { it.provider to it.providerId }
+    val identityClaimRows = mutableMapOf<Pair<String, String>, MutableList<CatalogItem>>()
+    items.forEach { item ->
+        identityClaimRows.getOrPut(item.provider to item.providerId) { mutableListOf() } += item
+        item.externalIds.forEach { (provider, id) ->
+            if (provider.isNotBlank() && id.isNotBlank()) {
+                identityClaimRows.getOrPut(provider to id) { mutableListOf() } += item
+            }
+        }
+    }
     val rejectedClaims = items.map { item ->
         item.externalIds.filter { (provider, id) ->
             (provider == item.provider && id != item.providerId) ||
-                nativeRows[provider to id].orEmpty().any { target ->
-                    val formatConflict = item.format != CatalogItemFormat.UNKNOWN &&
-                        target.format != CatalogItemFormat.UNKNOWN && item.format != target.format
-                    formatConflict || conflictsVerifiedPublicationDate(item, target) ||
-                        hasDistinctPrimaryEdition(item, target) || contradictsCreatorRoles(item, target)
+                identityClaimRows[provider to id].orEmpty().any { target ->
+                    (target.provider to target.providerId) != (item.provider to item.providerId) &&
+                        !target.hasIdentityConflict && run {
+                            val formatConflict = item.format != CatalogItemFormat.UNKNOWN &&
+                                target.format != CatalogItemFormat.UNKNOWN && item.format != target.format
+                            formatConflict || conflictsVerifiedPublicationDate(item, target) ||
+                                hasDistinctPrimaryEdition(item, target) || contradictsCreatorRoles(item, target)
+                        }
                 }
         }.keys
     }
@@ -1115,8 +1126,8 @@ internal fun mergeSearchCatalogItemsByVerifiedIdentity(items: List<CatalogItem>)
         }
         if (anchored) item else item.withQuarantinedIdentity()
     }
-    // Third-party keys without a native target must also fail closed. Check
-    // the actual connected identity group before combining any score or alias.
+    // Rows that share a published crosswalk are checked against each other above,
+    // even when no native record for that namespace appears in the search results.
     return mergeCatalogItemsByVerifiedIdentity(checked, rejectPublicationConflicts = true)
 }
 
