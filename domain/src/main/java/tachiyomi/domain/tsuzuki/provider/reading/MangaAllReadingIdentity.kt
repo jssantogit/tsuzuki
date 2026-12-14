@@ -30,7 +30,7 @@ object MangaAllReadingIdentity {
     // and physical verification of MangaDex@Home image delivery.
     // A package-wide pages capability alone never establishes readability.
     private val readerReadySources =
-        setOf("mangafire", "mangadot", "mangadex", "mangaball", "atsumaru", "onisaga", "webcomics", "kagane")
+        setOf("mangafire", "mangadot", "mangadex", "mangaball", "atsumaru", "onisaga", "webcomics", "kagane", "webtoon")
     private val code13Languages = mapOf(
         "mangaball" to MANGAALL_MANGADEX_LANGUAGES,
         "atsumaru" to setOf("en"),
@@ -53,6 +53,8 @@ object MangaAllReadingIdentity {
         "atsumaru" to setOf("en"),
         "webcomics" to setOf("en", "pt", "es"),
     )
+    private val code17LanguageOverrides = code16LanguageOverrides + ("webtoon" to setOf("en", "es"))
+    internal val webtoonWorkId = Regex("(en|es):[a-z0-9][a-z0-9_-]{0,95}:[a-z0-9][a-z0-9_-]{0,95}:[1-9][0-9]{0,9}")
     private val simpleId = Regex("[A-Za-z0-9_-]{1,128}")
     private val titleTokenSeparators = Regex("[^\\p{L}\\p{N}\\p{M}]+")
 
@@ -76,7 +78,7 @@ object MangaAllReadingIdentity {
         return source.takeIf {
             (
                 it in legacyLanguages || it in code13Languages || it in code14LanguageOverrides ||
-                    it in code16LanguageOverrides
+                    it in code17LanguageOverrides
                 ) &&
                 localId.isNotBlank()
         }
@@ -88,23 +90,24 @@ object MangaAllReadingIdentity {
      * is a query capability, never proof of upstream translation availability.
      */
     fun supportsSourceLanguage(source: String, language: String?, version: Long? = null): Boolean {
-        if (source in code13Languages || source in code14LanguageOverrides || source in code16LanguageOverrides) {
+        if (source in code13Languages || source in code14LanguageOverrides || source in code17LanguageOverrides) {
             val languages = when (version) {
                 // Persisted structural evidence can originate in either reviewed
                 // generation. Active collection and delivery still require the
                 // exact installed version; this union does not authorize a request.
                 null -> code13Languages[source].orEmpty() + code14LanguageOverrides[source].orEmpty() +
-                    code16LanguageOverrides[source].orEmpty()
+                    code17LanguageOverrides[source].orEmpty()
                 13L -> code13Languages[source] ?: return false
                 14L, 15L -> code14LanguageOverrides[source] ?: code13Languages[source] ?: return false
                 16L -> code16LanguageOverrides[source] ?: return false
+                17L -> code17LanguageOverrides[source] ?: return false
                 else -> return false
             }
             return language?.lowercase() in languages
         }
         if (source !in legacyLanguages) return false
         val languages = when {
-            version == null || version in setOf(12L, 13L, 14L, 15L, 16L) -> MANGAALL_MANGADEX_LANGUAGES
+            version == null || version in setOf(12L, 13L, 14L, 15L, 16L, 17L) -> MANGAALL_MANGADEX_LANGUAGES
             version == 11L && source == "mangadex" -> MANGAALL_MANGADEX_LANGUAGES
             version in 1L..11L -> legacyLanguages.getValue(source)
             else -> emptySet()
@@ -156,6 +159,15 @@ object MangaAllReadingIdentity {
             if (!Regex("[a-z0-9-]{1,100}").matches(workLocalId) ||
                 !chapterLocalId.startsWith("$workLocalId:") ||
                 !Regex("[A-Za-z0-9_-]{1,64}:[A-Za-z0-9_-]{1,64}").matches(chapterLocalId.removePrefix("$workLocalId:"))
+            ) {
+                return false
+            }
+        }
+        if (workSource == "webtoon") {
+            if (!webtoonWorkId.matches(workLocalId) ||
+                !workLocalId.startsWith("$language:") ||
+                !chapterLocalId.startsWith("$workLocalId:") ||
+                !Regex("[1-9][0-9]{0,9}").matches(chapterLocalId.removePrefix("$workLocalId:"))
             ) {
                 return false
             }
