@@ -80,11 +80,11 @@ private object ProviderBrowserServiceWorkerPolicyRegistry {
     fun install(view: WebView, profileName: String) {
         synchronized(installLock) {
             if (profileName in installedProfiles) return
-            val controller = WebViewCompat.getProfile(view).serviceWorkerController
             if (
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.N &&
                 WebViewFeature.isFeatureSupported(WebViewFeature.SERVICE_WORKER_BASIC_USAGE)
             ) {
+                val controller = WebViewCompat.getProfile(view).serviceWorkerController
                 if (WebViewFeature.isFeatureSupported(WebViewFeature.SERVICE_WORKER_SHOULD_INTERCEPT_REQUEST)) {
                     controller.setServiceWorkerClient(
                         object : ServiceWorkerClient() {
