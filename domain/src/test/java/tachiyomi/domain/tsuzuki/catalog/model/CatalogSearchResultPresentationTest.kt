@@ -94,6 +94,35 @@ class CatalogSearchResultPresentationTest {
     }
 
     @Test
+    fun `native detail compact title differences do not discard published mappings`() {
+        val base = CatalogItem("kitsu", "k1", "Demon Queen", format = CatalogItemFormat.MANHUA)
+        val peer = base.copy(provider = "mal", providerId = "m1")
+        val detail = base.copy(
+            title = "DemonQueen",
+            externalIds = mapOf("mal" to "m1"),
+            authors = listOf("Creator"),
+        )
+        val key = base.provider to base.providerId
+        val rows = listOf(base, peer)
+
+        mergeVerifiedNativeRatingMetadata(base, detail)?.authors shouldBe listOf("Creator")
+        val reconciled = reconcileNativeCatalogDetailIdentities(rows, mapOf(key to detail))
+        mergeSearchCatalogItemsByVerifiedIdentity(reconciled).single().externalIds shouldBe
+            mapOf("kitsu" to "k1", "mal" to "m1")
+
+        listOf(
+            detail.copy(providerId = "other"),
+            detail.copy(title = "Different Work"),
+            detail.copy(title = "Demon Queen 2"),
+            detail.copy(format = CatalogItemFormat.NOVEL),
+        ).forEach { invalid ->
+            mergeVerifiedNativeRatingMetadata(base, invalid) shouldBe null
+            val rejected = reconcileNativeCatalogDetailIdentities(rows, mapOf(key to invalid))
+            mergeSearchCatalogItemsByVerifiedIdentity(rejected).size shouldBe 2
+        }
+    }
+
+    @Test
     fun `verified search rejects a dated spinoff crosswalk without losing the clean pair`() {
         val original = CatalogItem(
             provider = "kitsu",
