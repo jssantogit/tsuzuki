@@ -3151,6 +3151,81 @@ class CollectProviderReadingEvidenceTest {
     }
 
     @Test
+    fun `provisional source failures preserve pages only for recoverable transport errors`() = runTest {
+        for (code in listOf(
+            ProviderErrorCode.NETWORK_ERROR,
+            ProviderErrorCode.TIMEOUT,
+            ProviderErrorCode.PERMISSION_DENIED,
+            ProviderErrorCode.CHAPTER_IDENTITY_UNVERIFIED,
+            ProviderErrorCode.MALFORMED_RESULT,
+        )) {
+            val id = IntegrationId("mal")
+            val metadata = mockk<CanonicalMetadataSnapshotRepository>()
+            coEvery { metadata.get(canonicalTitle.id) } returns CanonicalMetadataSnapshot(
+                canonicalTitleId = canonicalTitle.id,
+                configurationFingerprint = "current",
+                metadata = ResolvedMetadata(
+                    authors = ProvenancedMetadata(listOf("Hiromu Arakawa"), id, externalId = "mal-verified"),
+                    externalIds = mapOf(id to "mal-verified"),
+                ),
+                refreshedAt = 42L,
+            )
+            val collector = CollectProviderReadingEvidence(
+                canonicalTitleRepository = titleRepository(canonicalTitle),
+                providerRegistry = registry(),
+                gateway = gateway(
+                    lookupHandler = {
+                        ProviderCallResult.Success(
+                            ProviderPage(
+                                items = listOf("clean-hid", "interrupted-hid").map { workId ->
+                                    ProviderWorkCandidate(
+                                        externalWorkId = workId,
+                                        title = "Dandadan",
+                                        authors = listOf("Hiromu Arakawa"),
+                                        detailOutcome = ProviderWorkDetailOutcome.VERIFIED_NO_ALIASES,
+                                        coverageOutcome = ProviderCoverageOutcome.OBSERVED,
+                                        coverageObservedCount = 1,
+                                    )
+                                },
+                                nextCursor = null,
+                            ),
+                        )
+                    },
+                    chaptersHandler = { request ->
+                        val workId = request.binding.externalWorkId
+                        if (request.cursor != null) {
+                            ProviderCallResult.Failure(ProviderError(code, retryable = true))
+                        } else {
+                            ProviderCallResult.Success(
+                                ProviderPage(
+                                    items = listOf(ProviderChapterObservation("chapter-$workId", "Chapter 1")),
+                                    nextCursor = if (workId == "interrupted-hid") ProviderCursor("more") else null,
+                                ),
+                            )
+                        }
+                    },
+                ),
+                bindingRepository = MemoryBindingRepository(),
+                evidenceAdapter = ProviderChapterEvidenceAdapter(),
+                clock = { 42L },
+                canonicalMetadataSnapshotRepository = metadata,
+                workSourceAssociationRepository = MemoryWorkSourceAssociationRepository(),
+            )
+            val result = collector.execute(canonicalTitle.id)
+            val recoverable = code in setOf(ProviderErrorCode.NETWORK_ERROR, ProviderErrorCode.TIMEOUT)
+            val expected = if (recoverable) {
+                setOf("chapter-clean-hid", "chapter-interrupted-hid")
+            } else {
+                setOf("chapter-clean-hid")
+            }
+            result.partialEvidence.mapNotNull { it.externalChapterKey }.toSet() shouldBe expected
+            result.cursorProgress.any { it.ref.externalWorkId == "interrupted-hid" } shouldBe recoverable
+            result.complete shouldBe false
+            result.snapshots shouldBe emptyList()
+        }
+    }
+
+    @Test
     fun `multi HIDs yield separate provisional chapter evidence`() = runBlocking<Unit> {
         val id = IntegrationId("mal")
         val metadata = mockk<CanonicalMetadataSnapshotRepository>()
