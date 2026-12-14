@@ -54,4 +54,8 @@ data class ProviderHttpDiagnostic(
     val parentOperationId: String? = null,
     val redirectPolicyReason: ProviderRedirectPolicyReason? = null,
     val mangaBallOperation: ProviderMangaBallHttpOperation? = null,
+    /** Declared response size only; -1/unknown values are omitted by the Host. */
+    val responseContentLengthBytes: Long? = null,
+    /** Decoded upstream text characters observed before projection, including limit crossings. */
+    val responseCharsObserved: Long? = null,
 )
