@@ -683,6 +683,25 @@ class ProviderWorkSourcePortfolioTest {
     }
 
     @Test
+    fun `blank and punctuation-only source credits do not enter the trusted portfolio`() {
+        val provider = ProviderId("app.tsuzuki.mangaall")
+        val candidate = original.copy(externalWorkId = "webcomics:" + "a".repeat(24), language = "pt-br")
+        for (credits in listOf(listOf(" "), listOf("???"), listOf("", "--"))) {
+            val sparse = candidate.copy(authors = credits)
+            ProviderWorkSourcePortfolio.trustedCandidates(provider, "pt-br", listOf(sparse), 16L) shouldBe emptyList()
+            ProviderWorkSourcePortfolio.trustRejectionReasons(provider, "pt-br", sparse, 16L) shouldBe
+                setOf(ProviderWorkSourceTrustRejectionReason.AUTHOR_MISSING)
+            ProviderWorkSourcePortfolio.assess(
+                provider,
+                "pt-br",
+                sparse.title,
+                setOf("Tatsuki Fujimoto"),
+                listOf(sparse),
+            ).single().workVerification shouldBe ProviderWorkVerification.MISSING_AUTHOR_EVIDENCE
+        }
+    }
+
+    @Test
     fun `code14 Kagane enters provisional portfolio only with exact identity and observed coverage`() {
         val provider = ProviderId("app.tsuzuki.mangaall")
         for (facet in listOf("en", "pt-br", "pt", "es")) {
