@@ -145,7 +145,9 @@ class MangaBallResponseProjectionTest {
             fileName = "main.js",
             limits = ProviderRuntimeLimitsDto(),
         )
-        val input = """{"binding":{"providerId":"app.tsuzuki.mangaall","externalWorkId":"mangaball:work","facetId":"pt"}}"""
+        val input = """
+            {"binding":{"providerId":"app.tsuzuki.mangaall","externalWorkId":"mangaball:work","facetId":"pt"}}
+        """.trimIndent()
         val scope = requireNotNull(MangaBallInventoryScope.fromInvocation(request, input))
         scope.forRequest("""{"title_id":"work"}""") shouldBe scope
         scope.forRequest("""{"title_id":"other"}""") shouldBe null
@@ -188,7 +190,9 @@ class MangaBallResponseProjectionTest {
         val scope = requireNotNull(
             MangaBallInventoryScope.fromInvocation(
                 request,
-                """{"binding":{"providerId":"app.tsuzuki.mangaall","externalWorkId":"mangaball:work","facetId":"en"}}""",
+                """
+                    {"binding":{"providerId":"app.tsuzuki.mangaall","externalWorkId":"mangaball:work","facetId":"en"}}
+                """.trimIndent(),
             ),
         )
         val original = (1..6_000).joinToString(prefix = """{"code":200,"data":[""", postfix = "]}") { id ->
@@ -208,7 +212,10 @@ class MangaBallResponseProjectionTest {
             DefaultProviderHttpHostService(
                 owner = ProviderResourceOwner(request.providerId, "large"),
                 resources = ProviderResourceStore(),
-                policy = ProviderNetworkPolicy(allowedOrigins = setOf("https://mangaball.net"), allowLocalNetwork = false),
+                policy = ProviderNetworkPolicy(
+                    allowedOrigins = setOf("https://mangaball.net"),
+                    allowLocalNetwork = false,
+                ),
                 cookieJar = ProviderHttpSessionStore().cookieJar(request.providerId),
                 baseClient = client,
                 mangaBallInventoryScope = allowedScope,
