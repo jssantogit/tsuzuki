@@ -175,60 +175,67 @@ class SearchIntegrations(
         coroutineScope {
             val providers = registry.metadataProviders().associateBy { it.integrationId.value }
             val groups = searchDuplicateCandidateGroups(items)
-            // These adapters expose explicit MAL mappings on native detail responses.
-            // Rich or visually corroborated records can still lack a crosswalk on search.
-            // Smoke4 confirmed late native MAL mappings for Hikka and Kitsu as well.
-            val mappingProviders = setOf("shikimori", "hikka", "kitsu")
-            val malAnchors = items.filter { item ->
+            // Only these providers publish explicit cross-catalog IDs on native details.
+            // Hikka/Shikimori publish MAL; Kitsu also publishes AniList and MangaUpdates.
+            val mappingNamespacesByProvider = mapOf(
+                "shikimori" to setOf("mal"),
+                "hikka" to setOf("mal"),
+                "kitsu" to setOf("mal", "anilist", "mangaupdates"),
+            )
+            val mappingAnchorNamespaces = mappingNamespacesByProvider.values.flatten().toSet()
+            val mappingAnchors = items.filter { item ->
                 !item.hasIdentityConflict &&
                     item.providerId.isNotBlank() &&
                     item.externalIds[item.provider]?.let { it != item.providerId } != true &&
-                    (item.provider == "mal" || !item.externalIds["mal"].isNullOrBlank())
+                    (
+                        item.provider in mappingAnchorNamespaces ||
+                            item.externalIds.keys.any { it in mappingAnchorNamespaces }
+                        )
+            }
+            fun canAcquirePublishedMapping(candidate: CatalogItem, anchor: CatalogItem): Boolean {
+                val supportedNamespaces = mappingNamespacesByProvider[candidate.provider] ?: return false
+                if (candidate.hasIdentityConflict || candidate.providerId.isBlank()) return false
+                if (candidate.externalIds[candidate.provider]?.let { it != candidate.providerId } == true) {
+                    return false
+                }
+                val candidateIds = candidate.externalIds + (candidate.provider to candidate.providerId)
+                val anchorIds = anchor.externalIds + (anchor.provider to anchor.providerId)
+                val hasMissingSharedMapping = supportedNamespaces.any { namespace ->
+                    !anchorIds[namespace].isNullOrBlank() && candidateIds[namespace].isNullOrBlank()
+                }
+                if (!hasMissingSharedMapping) return false
+                if (
+                    anchor.format != CatalogItemFormat.UNKNOWN &&
+                    candidate.format != CatalogItemFormat.UNKNOWN &&
+                    anchor.format != candidate.format
+                ) {
+                    return false
+                }
+                val hasConflictingIdentityClaim = candidateIds.any { (provider, id) ->
+                    anchorIds[provider]?.let { it != id } == true
+                } || anchorIds.any { (provider, id) ->
+                    candidateIds[provider]?.let { it != id } == true
+                }
+                return !hasConflictingIdentityClaim
             }
             val groupedMappingCandidates = groups.flatMap { indices ->
                 val rows = indices.map { items[it] }
-                if (rows.none {
-                        !it.hasIdentityConflict && (it.provider == "mal" || !it.externalIds["mal"].isNullOrBlank())
-                    }
-                ) {
-                    emptyList()
-                } else {
-                    rows.filter {
-                        it.provider in mappingProviders && !it.hasIdentityConflict &&
-                            it.externalIds["mal"].isNullOrBlank()
+                val rowKeys = rows.map { it.provider to it.providerId }.toSet()
+                rows.filter { candidate ->
+                    mappingAnchors.any { anchor ->
+                        (anchor.provider to anchor.providerId) in rowKeys &&
+                            canAcquirePublishedMapping(candidate, anchor)
                     }
                 }
             }
-            // A translated native title may not share a search-title bucket with
-            // its MAL peer. Still inspect its own published mapping when format and
-            // existing identity claims are compatible; the detail is never accepted
-            // as a crosswalk until its exact native record is independently verified.
-            val ungroupedMappingCandidates = if (malAnchors.isEmpty()) {
+            // A translated native title may not share a search-title bucket with its peer.
+            // Inspect only providers capable of publishing the peer's explicit ID namespace.
+            // The returned detail still has to identify and verify its exact native record.
+            val ungroupedMappingCandidates = if (mappingAnchors.isEmpty()) {
                 emptyList()
             } else {
                 items.filter { candidate ->
-                    candidate.provider in mappingProviders &&
-                        !candidate.hasIdentityConflict &&
-                        candidate.providerId.isNotBlank() &&
-                        candidate.externalIds[candidate.provider]?.let { it != candidate.providerId } != true &&
-                        candidate.externalIds["mal"].isNullOrBlank() &&
-                        malAnchors.any { anchor ->
-                            if (
-                                anchor.format != CatalogItemFormat.UNKNOWN &&
-                                candidate.format != CatalogItemFormat.UNKNOWN &&
-                                anchor.format != candidate.format
-                            ) {
-                                false
-                            } else {
-                                val candidateIds = candidate.externalIds + (candidate.provider to candidate.providerId)
-                                val anchorIds = anchor.externalIds + (anchor.provider to anchor.providerId)
-                                candidateIds.none { (provider, id) ->
-                                    anchorIds[provider]?.let { it != id } == true
-                                } && anchorIds.none { (provider, id) ->
-                                    candidateIds[provider]?.let { it != id } == true
-                                }
-                            }
-                        }
+                    mappingAnchors.any { anchor -> canAcquirePublishedMapping(candidate, anchor) }
                 }
             }
             val mappingCandidates = (groupedMappingCandidates + ungroupedMappingCandidates)

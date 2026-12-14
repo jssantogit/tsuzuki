@@ -159,6 +159,45 @@ class SearchIntegrationsTest {
     }
 
     @Test
+    fun `Kitsu details can bridge MangaUpdates without a MAL anchor`() = runTest {
+        val mangaUpdates = CatalogItem(
+            provider = "mangaupdates",
+            providerId = "12345",
+            title = "The Royal Tutor",
+            format = CatalogItemFormat.MANGA,
+            authors = listOf("Higasa Akai"),
+            startDate = "2013-11-18",
+            chapterCount = 103,
+        )
+        val kitsu = CatalogItem(
+            provider = "kitsu",
+            providerId = "27639",
+            title = "Koshaku no Kyoju",
+            format = CatalogItemFormat.MANGA,
+            authors = listOf("Higasa Akai"),
+            startDate = "2013-11-18",
+            chapterCount = 103,
+        )
+        val calls = mutableListOf<String>()
+        val metadata = object : MetadataProvider {
+            override val integrationId = IntegrationId("kitsu")
+            override suspend fun getDetails(externalId: String): Result<CatalogItem> {
+                calls += externalId
+                return Result.success(kitsu.copy(externalIds = mapOf("mangaupdates" to mangaUpdates.providerId)))
+            }
+        }
+        val search = SearchIntegrations(registry(metadataProviders = listOf(metadata)))
+        val rows = listOf(mangaUpdates, kitsu)
+
+        collapseCorroboratedSearchDuplicates(rows).size shouldBe 2
+        val evidence = search.fetchSearchDuplicateEvidence(rows)
+        calls shouldBe listOf("27639")
+
+        val merged = search.consolidateEnrichedResults(rows, evidence.details).single()
+        merged.externalIds shouldBe mapOf("mangaupdates" to "12345", "kitsu" to "27639")
+    }
+
+    @Test
     fun `translated provider titles still acquire published MAL mappings from native details`() = runTest {
         val mal = CatalogItem(
             provider = "mal",
