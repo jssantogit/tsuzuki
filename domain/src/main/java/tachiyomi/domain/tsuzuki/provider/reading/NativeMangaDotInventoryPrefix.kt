@@ -99,9 +99,11 @@ data class NativeMangaDotInventoryPrefix(
             val following = if (nextNative) parseCursor(ref, checkNotNull(next)) ?: return false else null
             if (current != null && previous == null) return false
             if (next != null && following == null) return false
+            val offset = previous?.offset ?: 0
+            if (rowCount < 0 || rowCount > MAX_ROWS - offset) return false
             if (following == null) return previous != null
-            if (rowCount <= 0) return false
-            return following.offset == (previous?.offset ?: 0) + rowCount &&
+            if (rowCount == 0) return false
+            return following.offset == offset + rowCount &&
                 (previous == null || previous.generation == following.generation)
         }
 
@@ -111,7 +113,7 @@ data class NativeMangaDotInventoryPrefix(
             priorKeyCount: Int,
         ): Boolean {
             if (cursor?.value?.startsWith("m1:") != true) return priorKeyCount == 0
-            val parsed = parseCursor(ref, cursor) ?: return false
+            val parsed = parseCursor(ref, checkNotNull(cursor)) ?: return false
             return priorKeyCount == 0 || parsed.offset == priorKeyCount
         }
 
