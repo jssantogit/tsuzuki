@@ -18,6 +18,7 @@ import kotlinx.coroutines.withTimeout
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import okhttp3.OkHttpClient
+import okio.Buffer
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttributeValue
@@ -28,11 +29,19 @@ import tachiyomi.domain.tsuzuki.diagnostics.StructuredDiagnosticRecorder
 import tachiyomi.domain.tsuzuki.reader.model.PreparedHttpPage
 import java.io.IOException
 import java.nio.file.Path
+import java.util.Base64
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 class ProviderHttpPageLoaderTest {
+
+    // Actual 1×1 PNG, rather than text pretending to be a page image.
+    private val pageImage: ByteArray = Base64.getDecoder().decode(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aL0sAAAAASUVORK5CYII=",
+    )
+
+    private fun imageBody(): Buffer = Buffer().write(pageImage)
 
     @TempDir
     lateinit var tempDir: Path
@@ -85,7 +94,7 @@ class ProviderHttpPageLoaderTest {
         server.start()
         server.enqueue(
             MockResponse.Builder()
-                .body("image-bytes")
+                .body(imageBody())
                 .build(),
         )
         val request = PreparedHttpPage(
@@ -109,7 +118,7 @@ class ProviderHttpPageLoaderTest {
 
             page.status shouldBe Page.State.Ready
             page.stream!!.invoke().use { input ->
-                input.readBytes().decodeToString() shouldBe "image-bytes"
+                input.readBytes().contentEquals(pageImage) shouldBe true
             }
             server.takeRequest().headers["Referer"] shouldBe "https://reader.example/"
         } finally {
@@ -124,7 +133,7 @@ class ProviderHttpPageLoaderTest {
         server.start()
         server.enqueue(
             MockResponse.Builder()
-                .body("image-bytes")
+                .body(imageBody())
                 .build(),
         )
         val requestStarted = CountDownLatch(1)
@@ -181,7 +190,7 @@ class ProviderHttpPageLoaderTest {
     fun `canceled OkHttp callback from Reader recycle does not crash the page caller`() = runTest {
         val server = MockWebServer()
         server.start()
-        server.enqueue(MockResponse.Builder().body("unused-image").build())
+        server.enqueue(MockResponse.Builder().body(imageBody()).build())
         val requestStarted = CountDownLatch(1)
         val releaseRequest = CountDownLatch(1)
         val client = OkHttpClient.Builder()
@@ -233,7 +242,7 @@ class ProviderHttpPageLoaderTest {
     fun `ordinary OkHttp IO failures update status without escaping the Reader caller`() = runTest {
         val server = MockWebServer()
         server.start()
-        server.enqueue(MockResponse.Builder().body("working-image").build())
+        server.enqueue(MockResponse.Builder().body(imageBody()).build())
         val attempts = AtomicInteger()
         val client = OkHttpClient.Builder()
             .addInterceptor { chain ->
@@ -263,7 +272,7 @@ class ProviderHttpPageLoaderTest {
             page.status = Page.State.Queue
             loader.loadPage(page)
             page.status shouldBe Page.State.Ready
-            page.stream!!.invoke().use { it.readBytes().decodeToString() shouldBe "working-image" }
+            page.stream!!.invoke().use { it.readBytes().contentEquals(pageImage) shouldBe true }
             server.requestCount shouldBe 1
         } finally {
             loader.recycle()
@@ -457,11 +466,39 @@ class ProviderHttpPageLoaderTest {
     }
 
     @Test
+    fun `unknown or truncated image header never reaches ready state`() = runTest {
+        val server = MockWebServer()
+        server.start()
+        server.enqueue(MockResponse.Builder().addHeader("Content-Type", "image/png").body("not an image").build())
+        server.enqueue(MockResponse.Builder().body(Buffer().write(pageImage.copyOf(12))).build())
+        val loader = ProviderHttpPageLoader(
+            requests = (1..2).map { index ->
+                PreparedHttpPage(
+                    url = server.url("/page-$index.png").toString(),
+                    allowedOrigins = setOf(server.origin()),
+                    allowLocalNetwork = true,
+                )
+            },
+            cacheRoot = tempDir.toFile(),
+        )
+        try {
+            for (page in loader.getPages()) {
+                loader.loadPage(page)
+                (page.status is Page.State.Error) shouldBe true
+            }
+            tempDir.toFile().walkTopDown().none { it.isFile } shouldBe true
+        } finally {
+            loader.recycle()
+            server.close()
+        }
+    }
+
+    @Test
     fun `concurrent requests for one page share the completed file`() = runTest {
         val server = MockWebServer()
         server.start()
-        server.enqueue(MockResponse.Builder().body("image-bytes").build())
-        server.enqueue(MockResponse.Builder().body("unexpected-duplicate").build())
+        server.enqueue(MockResponse.Builder().body(imageBody()).build())
+        server.enqueue(MockResponse.Builder().body(imageBody()).build())
         val loader = ProviderHttpPageLoader(
             requests = listOf(
                 PreparedHttpPage(
@@ -480,7 +517,7 @@ class ProviderHttpPageLoaderTest {
             second.await()
             server.requestCount shouldBe 1
             page.status shouldBe Page.State.Ready
-            page.stream!!.invoke().use { it.readBytes().decodeToString() shouldBe "image-bytes" }
+            page.stream!!.invoke().use { it.readBytes().contentEquals(pageImage) shouldBe true }
         } finally {
             loader.recycle()
             server.close()
@@ -491,7 +528,7 @@ class ProviderHttpPageLoaderTest {
     fun `cancelled earlier attempt cannot delete a successful retry file`() = runTest {
         val server = MockWebServer()
         server.start()
-        server.enqueue(MockResponse.Builder().body("retry-image").build())
+        server.enqueue(MockResponse.Builder().body(imageBody()).build())
         val firstEntered = CountDownLatch(1)
         val releaseFirst = CountDownLatch(1)
         val attempts = AtomicInteger()
@@ -529,7 +566,7 @@ class ProviderHttpPageLoaderTest {
                     while (client.dispatcher.runningCallsCount() != 0) delay(10)
                 }
             }
-            page.stream!!.invoke().use { it.readBytes().decodeToString() shouldBe "retry-image" }
+            page.stream!!.invoke().use { it.readBytes().contentEquals(pageImage) shouldBe true }
             tempDir.toFile().walkTopDown().filter { it.isFile }.map { it.name }.toList() shouldBe listOf("page-0.bin")
         } finally {
             releaseFirst.countDown()
@@ -551,7 +588,7 @@ class ProviderHttpPageLoaderTest {
                 .addHeader("Content-Type", "application/json")
                 .build(),
         )
-        server.enqueue(MockResponse.Builder().body("image-bytes").build())
+        server.enqueue(MockResponse.Builder().body(imageBody()).build())
         val refreshCalls = AtomicInteger()
         val initial = PreparedHttpPage(
             url = server.url("/page?token=expired").toString(),
@@ -575,7 +612,7 @@ class ProviderHttpPageLoaderTest {
             refreshCalls.get() shouldBe 1
             server.takeRequest().target shouldBe "/page?token=expired"
             server.takeRequest().target shouldBe "/page?token=renewed"
-            page.stream!!.invoke().use { it.readBytes().decodeToString() } shouldBe "image-bytes"
+            page.stream!!.invoke().use { it.readBytes().contentEquals(pageImage) } shouldBe true
         } finally {
             loader.recycle()
             server.close()
