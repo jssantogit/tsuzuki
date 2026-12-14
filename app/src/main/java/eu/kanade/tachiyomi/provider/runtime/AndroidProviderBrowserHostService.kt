@@ -43,7 +43,6 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
-
 private fun blockedProviderBrowserResponse(): WebResourceResponse =
     WebResourceResponse(
         "text/plain",
@@ -60,18 +59,18 @@ private fun blockedProviderBrowserResponse(): WebResourceResponse =
  * unavailable. Concurrent invocations for one profile must all permit a request.
  */
 private object ProviderBrowserServiceWorkerPolicyRegistry {
-    private val activePolicies =
-        ConcurrentHashMap<String, ConcurrentHashMap<String, ProviderNetworkPolicy>>()
+    private val activePolicies = ConcurrentHashMap<String, Map<String, ProviderNetworkPolicy>>()
     private val installedProfiles = ConcurrentHashMap.newKeySet<String>()
     private val installLock = Any()
 
     fun register(profileName: String, policy: ProviderNetworkPolicy): AutoCloseable {
         val registrationId = UUID.randomUUID().toString()
-        activePolicies.computeIfAbsent(profileName) { ConcurrentHashMap() }[registrationId] = policy
+        activePolicies.compute(profileName) { _, registrations ->
+            registrations.orEmpty() + (registrationId to policy)
+        }
         return AutoCloseable {
-            activePolicies[profileName]?.let { registrations ->
-                registrations.remove(registrationId)
-                if (registrations.isEmpty()) activePolicies.remove(profileName, registrations)
+            activePolicies.computeIfPresent(profileName) { _, registrations ->
+                (registrations - registrationId).takeIf { it.isNotEmpty() }
             }
         }
     }
