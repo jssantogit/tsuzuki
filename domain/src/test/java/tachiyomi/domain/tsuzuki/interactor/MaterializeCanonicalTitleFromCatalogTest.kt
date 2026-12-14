@@ -8,6 +8,8 @@ import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogIdentityEvidence
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogTitleEvidence
 import tachiyomi.domain.tsuzuki.catalog.model.mergeVerifiedNativeBibliographyMetadata
 import tachiyomi.domain.tsuzuki.metadata.ReportedChapterCount
 import tachiyomi.domain.tsuzuki.metadata.repository.ReportedChapterCountRepository
@@ -193,6 +195,48 @@ class MaterializeCanonicalTitleFromCatalogTest {
         names.single().canonicalTitleId shouldBe title.id
         names.single().provider shouldBe "kitsu"
         names.single().value shouldBe "Native Alias"
+    }
+
+    @Test
+    fun `conflicting provenance cannot persist a foreign alias or external mapping`() = runTest {
+        val repository = FakeCanonicalTitleRepository()
+        val observations = mutableListOf<TitleNameObservation>()
+        val names = object : TitleNameObservationRepository {
+            override suspend fun getByTitle(canonicalTitleId: String) =
+                observations.filter { it.canonicalTitleId == canonicalTitleId }
+
+            override suspend fun upsert(observation: TitleNameObservation) {
+                observations += observation
+            }
+        }
+        val interactor = MaterializeCanonicalTitleFromCatalog(
+            materializeCanonicalTitle = MaterializeCanonicalTitle(
+                repository = repository,
+                idFactory = { "uuid-native-only" },
+                clock = { 5000L },
+            ),
+            reportedChapterCountRepository = null,
+            clock = { 6000L },
+            titleNameObservationRepository = names,
+        )
+        val item = CatalogItem(
+            provider = "kitsu",
+            providerId = "k1",
+            title = "Native Work",
+            format = CatalogItemFormat.MANHWA,
+            titles = mapOf("en" to "Foreign Work", "source:anilist" to "Foreign Work"),
+            externalIds = mapOf("mal" to "1"),
+            identityEvidence = listOf(CatalogIdentityEvidence("kitsu", "k1", "mal", "9")),
+            titleEvidence = listOf(
+                CatalogTitleEvidence("kitsu", "k1", "primary", "Native Work"),
+                CatalogTitleEvidence("kitsu", "k1", "ko", "Native Alias"),
+                CatalogTitleEvidence("anilist", "9", "en", "Foreign Work"),
+            ),
+        )
+        val title = interactor.execute(item)
+        title.displayTitle shouldBe "Native Work"
+        repository.identities.map { it.provider to it.externalId } shouldBe listOf("kitsu" to "k1")
+        observations.map { it.value } shouldBe listOf("Native Alias")
     }
 
     @Test
