@@ -56,6 +56,13 @@ The code17 package pin, publication gate and production source permissions remai
 - Include AniList among native metadata publishers of MAL identifiers. Within the existing eight-detail budget, acquire an absent MAL mapping from an exact native AniList detail when the existing candidate rules warrant it. The ordinary native reconciliation still rejects contradictions; this does not promote reverse rating-only matches into crosswalks.
 - Added deterministic regressions for configuration revocation during concurrent rating calls and acquisition of a missing native AniList mapping. No test execution or physical validation in this batch.
 
+## Search failure isolation and configuration admission
+
+- Treat ordinary thrown search-provider exceptions like returned failures: healthy providers continue, diagnostics preserve the failure, and an incomplete aggregate is not cached as a full result. Cancellation and fatal errors still propagate.
+- Pin the integration configuration before selecting providers and forming the search cache key. Check it before provider admission, progressive publication, after callbacks and before returning cached or freshly loaded native rows. Cancel an obsolete operation instead of returning or caching its late rows under a newer configuration.
+- Apply equivalent configuration checks to bounded native-detail and creator-alias acquisition, including the intermediate details callback. Preserve the eight-detail/four-alias budgets and existing verification rules.
+- Regressions cover thrown exceptions with healthy peers and a fresh retry, revocation in both progressive and shared-cache search paths, and revocation before a native detail callback. Already published results require caller lifecycle handling; running calls are not proactively interrupted merely by a settings change until an admission check is reached. All new tests remain unexecuted.
+
 ## Deferred until physical validation
 
 - Evaluate measured lifecycle and cache costs using authorized local fixtures. Existing isolated profiles are retained.
