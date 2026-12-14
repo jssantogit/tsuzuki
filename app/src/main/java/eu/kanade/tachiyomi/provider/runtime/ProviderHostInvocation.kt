@@ -160,6 +160,7 @@ class ProviderHostInvocationFactory(
         policy: ProviderHostInvocationPolicy,
         invocationTimeoutMs: Long = ProviderRuntimeLimitsDto().wallClockTimeoutMs,
         mangaBallInventoryScope: MangaBallInventoryScope? = null,
+        mangaAllCode17InventoryProjection: Boolean = false,
     ): ProviderHostInvocation {
         val owner = ProviderResourceOwner(
             providerId = policy.providerId,
@@ -181,6 +182,7 @@ class ProviderHostInvocationFactory(
                     baseClient = baseHttpClient,
                     invocationTimeoutMs = invocationTimeoutMs,
                     mangaBallInventoryScope = mangaBallInventoryScope,
+                    mangaAllCode17InventoryProjection = mangaAllCode17InventoryProjection,
                     diagnosticSink = { diagnostic ->
                         logSink(policy.providerId, diagnostic.toRuntimeLogMessage())
                         // Structured recorder receives the typed, sanitized counterpart only

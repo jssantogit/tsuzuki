@@ -194,6 +194,8 @@ class ProviderRuntimeClient(
                 policy = hostPolicy,
                 invocationTimeoutMs = request.limits.wallClockTimeoutMs,
                 mangaBallInventoryScope = MangaBallInventoryScope.fromInvocation(request, inputJson),
+                mangaAllCode17InventoryProjection = request.providerId == "app.tsuzuki.mangaall" &&
+                    request.artifactVersionCode == 17L,
             )
             try {
                 callRemote(

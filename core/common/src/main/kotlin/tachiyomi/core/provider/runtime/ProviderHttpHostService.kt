@@ -49,8 +49,9 @@ class DefaultProviderHttpHostService(
     private val maxTextChars: Int = ProviderHttpProtocol.MAX_RESPONSE_BODY_CHARS,
     private val maxResponseBytes: Int = 16 * 1024 * 1024,
     private val invocationTimeoutMs: Long = ProviderRuntimeLimits().wallClockTimeoutMs,
-    private val diagnosticSink: (ProviderHttpDiagnostic) -> Unit = {},
     private val mangaBallInventoryScope: MangaBallInventoryScope? = null,
+    private val mangaAllCode17InventoryProjection: Boolean = false,
+    private val diagnosticSink: (ProviderHttpDiagnostic) -> Unit = {},
 ) : ProviderHttpHostService, AutoCloseable {
 
     private val activeCalls = ConcurrentHashMap.newKeySet<Call>()
@@ -86,21 +87,38 @@ class DefaultProviderHttpHostService(
                     original == finalUrl &&
                     finalRequest.method == ProviderHttpMethod.POST.name &&
                     MangaBallResponseProjection.applies(owner.providerId, request.method, finalUrl)
-                val text = if (mangaBallInventory) {
-                    body?.readBoundedText(MangaBallResponseProjection.MAX_UPSTREAM_CHARS)?.let {
-                        MangaBallResponseProjection.project(
-                            it,
-                            maxTextChars,
-                            mangaBallInventoryScope?.takeIf { scope -> scope.matchesRequest(request.body) },
-                        )
-                    }.orEmpty()
+                val otherInventory = if (
+                    mangaAllCode17InventoryProjection &&
+                    owner.providerId == "app.tsuzuki.mangaall" &&
+                    statusCode == 200 && original == finalUrl && finalRequest.method == request.method.name
+                ) {
+                    MangaAllChapterResponseProjection.shape(request.method, finalUrl)
                 } else {
-                    body?.readBoundedText(maxTextChars).orEmpty()
+                    null
+                }
+                val text = when {
+                    mangaBallInventory -> body?.readBoundedText(MangaBallResponseProjection.MAX_UPSTREAM_CHARS)
+                        ?.let {
+                            MangaBallResponseProjection.project(
+                                it,
+                                maxTextChars,
+                                mangaBallInventoryScope?.takeIf { scope -> scope.matchesRequest(request.body) },
+                            )
+                        }.orEmpty()
+                    otherInventory != null -> body?.readBoundedText(MangaAllChapterResponseProjection.MAX_UPSTREAM_CHARS)
+                        ?.let { MangaAllChapterResponseProjection.project(it, maxTextChars, otherInventory) }.orEmpty()
+                    else -> body?.readBoundedText(maxTextChars).orEmpty()
                 }
                 ProviderHttpResponse(
                     statusCode = statusCode,
                     body = text,
-                )
+                ).also { response ->
+                    // Escaping can exceed the Binder envelope even when the raw body fits.
+                    // Validate before emitting SUCCEEDED; tiny payloads fit even at 6x escaping.
+                    if (text.length > (ProviderHttpProtocol.MAX_RESPONSE_JSON_CHARS - 128) / 6) {
+                        ProviderHttpProtocol.encodeResponse(response)
+                    }
+                }
             }
         }
 
@@ -406,7 +424,8 @@ class DefaultProviderHttpHostService(
             error.message == "Provider HTTP response was not successful" ->
                 ProviderHttpFailureFamily.HTTP_STATUS
             error.message == "Provider HTTP text response exceeds the size limit" ||
-                error.message == "Provider HTTP binary response exceeds the size limit" ->
+                error.message == "Provider HTTP binary response exceeds the size limit" ||
+                error.message == "Provider HTTP response exceeds the IPC size limit" ->
                 ProviderHttpFailureFamily.RESPONSE_LIMIT
             error.message == "Provider HTTP broker is closed" -> ProviderHttpFailureFamily.CANCELLED
             else -> ProviderHttpFailureFamily.UNKNOWN
