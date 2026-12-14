@@ -190,4 +190,47 @@ class ProviderHttpDiagnosticTraceTest {
         sanitized.attributes[DiagnosticAttribute.PROVIDER_HTTP_FAILURE] shouldBe null
         sanitized.attributes.size shouldBe 2
     }
+
+    @Test
+    fun `MangaBall inventory response sizes are bounded and source scoped`() {
+        val diagnostic = ProviderHttpDiagnostic(
+            phase = ProviderHttpDiagnosticPhase.FAILED,
+            host = "mangaball.net",
+            elapsedMs = 100,
+            timeoutMs = 20_000,
+            statusCode = 200,
+            failureFamily = ProviderHttpFailureFamily.RESPONSE_LIMIT,
+            mangaBallOperation = ProviderMangaBallHttpOperation.INVENTORY,
+            responseContentLengthBytes = 3_000_000,
+            responseCharsObserved = 2_105_000,
+        )
+        val event = diagnostic.toStructuredDiagnosticEvent("app.tsuzuki.mangaall", session, 2000)
+        val attrs = requireNotNull(StructuredDiagnosticSanitizer.sanitize(event)).attributes
+        attrs[DiagnosticAttribute.HTTP_RESPONSE_CONTENT_LENGTH_BYTES] shouldBe
+            DiagnosticAttributeValue.Number(3_000_000)
+        attrs[DiagnosticAttribute.HTTP_RESPONSE_CHARS_OBSERVED] shouldBe
+            DiagnosticAttributeValue.Number(2_105_000)
+
+        val wrongOperation = event.copy(
+            attributes = event.attributes +
+                ("provider_http_operation" to DiagnosticAttributeValue.Code(DiagnosticRouterHttpOperation.SEARCH)),
+        )
+        val rejected = requireNotNull(StructuredDiagnosticSanitizer.sanitize(wrongOperation)).attributes
+        rejected[DiagnosticAttribute.HTTP_RESPONSE_CONTENT_LENGTH_BYTES] shouldBe null
+        rejected[DiagnosticAttribute.HTTP_RESPONSE_CHARS_OBSERVED] shouldBe null
+
+        val wrongProvider = diagnostic.toStructuredDiagnosticEvent("app.tsuzuki.other", session, 2000)
+        val rejectedProvider = requireNotNull(StructuredDiagnosticSanitizer.sanitize(wrongProvider)).attributes
+        rejectedProvider[DiagnosticAttribute.HTTP_RESPONSE_CONTENT_LENGTH_BYTES] shouldBe null
+        rejectedProvider[DiagnosticAttribute.HTTP_RESPONSE_CHARS_OBSERVED] shouldBe null
+
+        val tooLarge = event.copy(
+            attributes = event.attributes +
+                ("http_response_content_length_bytes" to DiagnosticAttributeValue.Number(Long.MAX_VALUE)),
+        )
+        requireNotNull(StructuredDiagnosticSanitizer.sanitize(tooLarge)).attributes[
+            DiagnosticAttribute.HTTP_RESPONSE_CONTENT_LENGTH_BYTES
+        ] shouldBe null
+    }
+
 }
