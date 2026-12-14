@@ -33,10 +33,32 @@ class ReaderSourceCardRecoveryTest {
             externalWorkId = "atsumaru:other-work",
             providerChapterId = "atsumaru:other-work:release-one",
         )
-        val groups = readerReleaseGroups(
-            listOf(english, portuguese, second, separateWork, english.copy(scanlationGroup = "Updated")),
+        val kagane = english.copy(
+            externalWorkId = "kagane:work",
+            providerChapterId = "kagane:work:release-one",
         )
-        groups shouldBe listOf(listOf(english, second), listOf(portuguese), listOf(separateWork))
+        val webtoon = english.copy(
+            externalWorkId = "webtoon:work",
+            providerChapterId = "webtoon:work:release-one",
+        )
+        val groups = readerReleaseGroups(
+            listOf(
+                english,
+                portuguese,
+                second,
+                separateWork,
+                kagane,
+                webtoon,
+                english.copy(scanlationGroup = "Updated"),
+            ),
+        )
+        groups shouldBe listOf(
+            listOf(english, second),
+            listOf(portuguese),
+            listOf(separateWork),
+            listOf(kagane),
+            listOf(webtoon),
+        )
     }
 
     @Test
