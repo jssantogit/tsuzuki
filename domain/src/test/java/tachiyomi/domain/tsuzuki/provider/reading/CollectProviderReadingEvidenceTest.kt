@@ -3152,12 +3152,29 @@ class CollectProviderReadingEvidenceTest {
 
     @Test
     fun `provisional source failures preserve pages only for recoverable transport errors`() = runTest {
-        for (code in listOf(
-            ProviderErrorCode.NETWORK_ERROR,
-            ProviderErrorCode.TIMEOUT,
-            ProviderErrorCode.PERMISSION_DENIED,
-            ProviderErrorCode.CHAPTER_IDENTITY_UNVERIFIED,
-            ProviderErrorCode.MALFORMED_RESULT,
+        for ((failure, recoverable) in listOf(
+            ProviderError(ProviderErrorCode.NETWORK_ERROR, true) to true,
+            ProviderError(ProviderErrorCode.TIMEOUT, true) to true,
+            ProviderError(ProviderErrorCode.PERMISSION_DENIED, true) to false,
+            ProviderError(ProviderErrorCode.CHAPTER_IDENTITY_UNVERIFIED, true) to false,
+            ProviderError(ProviderErrorCode.MALFORMED_RESULT, true) to false,
+            ProviderError(
+                ProviderErrorCode.SOURCE_READ_ERROR,
+                true,
+                sourceFailureCode = ProviderLookupFailureCode.CHALLENGE_BLOCKED,
+                httpStatus = 403,
+            ) to false,
+            ProviderError(
+                ProviderErrorCode.NETWORK_ERROR,
+                true,
+                sourceFailureCode = ProviderLookupFailureCode.HTTP_ERROR,
+                httpStatus = 503,
+            ) to true,
+            ProviderError(
+                ProviderErrorCode.SOURCE_READ_ERROR,
+                true,
+                sourceFailureCode = ProviderLookupFailureCode.INVALID_RESPONSE,
+            ) to false,
         )) {
             val id = IntegrationId("mal")
             val metadata = mockk<CanonicalMetadataSnapshotRepository>()
@@ -3194,7 +3211,7 @@ class CollectProviderReadingEvidenceTest {
                     chaptersHandler = { request ->
                         val workId = request.binding.externalWorkId
                         if (request.cursor != null) {
-                            ProviderCallResult.Failure(ProviderError(code, retryable = true))
+                            ProviderCallResult.Failure(failure)
                         } else {
                             ProviderCallResult.Success(
                                 ProviderPage(
@@ -3212,7 +3229,6 @@ class CollectProviderReadingEvidenceTest {
                 workSourceAssociationRepository = MemoryWorkSourceAssociationRepository(),
             )
             val result = collector.execute(canonicalTitle.id)
-            val recoverable = code in setOf(ProviderErrorCode.NETWORK_ERROR, ProviderErrorCode.TIMEOUT)
             val expected = if (recoverable) {
                 setOf("chapter-clean-hid", "chapter-interrupted-hid")
             } else {
