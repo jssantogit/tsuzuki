@@ -102,6 +102,13 @@ The code17 package pin, publication gate and production source permissions remai
 - Include country in the unanchored rating cache key. This is not a change to the identity-only detail/corroborated handoff key or a new canonical identity mapping.
 - Five regression cases cover provider selection revocation, empty-provider publication, origin-sensitive cache isolation, conflicting cache identity and raw conflict projection. Cumulative compilation and tests remain pending; the stronger admission rule can reduce rating coverage for disconnected bibliographic rows and must be checked in the next smoke.
 
+## AniList response classification and fatal failure propagation
+
+- Reverse MAL-ID rating lookup now rejects contradictory recognized publication origins even when catalog format is unknown. JP/KR/CN/TW codes and common aliases are normalized; absent or unfamiliar origin labels do not independently establish a contradiction. The result remains rating-only and creates no canonical crosswalk.
+- Explicit null Media is classified as missing native details/ratings or an empty reverse rating match. A non-null, non-object Media value is consistently treated as a serialization failure, rather than falsely reported as an empty match.
+- Search, native detail, creator alias and rating orchestration now distinguish fatal Error results from ordinary provider failures; ordinary exceptions remain isolated and cancellation is preserved. Rating cache workers still complete their waiters through Result, while orchestration propagates fatal failures.
+- Five new regression tests cover origin conflict, null/malformed Media, and fatal search, details and rating failures. No cumulative compilation, test run, live API verification or physical validation has been performed.
+
 ## Deferred until physical validation
 
 - Evaluate measured lifecycle and cache costs using authorized local fixtures. Existing isolated profiles are retained.
