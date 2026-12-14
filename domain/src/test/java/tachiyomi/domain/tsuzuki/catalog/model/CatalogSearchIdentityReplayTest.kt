@@ -377,6 +377,42 @@ class CatalogSearchIdentityReplayTest {
         conflictsVerifiedPublicationDateInIdentityGroup(mal, kitsu, listOf(mal, kitsu)) shouldBe true
         conflictsVerifiedPublicationDateInIdentityGroup(mal, kitsu.copy(chapterCount = null), rows) shouldBe true
         conflictsVerifiedPublicationDateInIdentityGroup(mal, kitsu.copy(startDate = "2021-10-31"), rows) shouldBe true
+
+        // Replay the full quarantined native group seen in Smoke6, including
+        // the MAL aliases and MangaUpdates claim carried by Kitsu.
+        val shiki = mal.copy(
+            provider = "shikimori",
+            externalIds = mapOf("mal" to mal.providerId),
+        )
+        val hikka = mal.copy(
+            provider = "hikka",
+            providerId = "the-crown-princess-scandal-bbd7d6",
+            externalIds = mapOf("mal" to mal.providerId),
+            authors = emptyList(),
+            artists = emptyList(),
+        )
+        val updates = mal.copy(
+            provider = "mangaupdates",
+            providerId = "66696614576",
+            startDate = "2021",
+            chapterCount = null,
+            authors = listOf("Jeonghyeon", "KITROW"),
+            artists = listOf("KITROW"),
+        )
+        val native = listOf(mal, shiki, hikka, ani, kitsu, updates)
+        val details = native.associateBy { it.provider to it.providerId }
+        val quarantined = native.map { item ->
+            item.copy(
+                hasIdentityConflict = true,
+                identityConflict = true,
+                externalIds = mapOf(item.provider to item.providerId),
+            )
+        }
+        val recovered = requireNotNull(recoverVerifiedCatalogIdentity(quarantined, details))
+        recovered.hasIdentityConflict shouldBe false
+        recovered.externalIds shouldBe native.associate { it.provider to it.providerId }
+        recovered.startDate shouldBe mal.startDate
+        recoverVerifiedCatalogIdentity(quarantined, details - ("anilist" to ani.providerId)) shouldBe null
     }
 
     @Test
