@@ -156,6 +156,10 @@ class ProviderRuntimeIsolationTest {
                         ),
                     )
                 }
+                override fun httpRequestStart(requestJson: String?): String = "I" + httpRequest(requestJson)
+                override fun httpResponseRead(token: String?, offset: Int): String =
+                    throw UnsupportedOperationException()
+                override fun httpResponseDiscard(token: String?) = Unit
                 override fun p2pAcquire(requestJson: String?): String {
                     p2pAcquireCalled.set(true)
                     return ProviderP2pProtocol.encodeResponse(
@@ -347,6 +351,12 @@ class ProviderRuntimeIsolationTest {
 
         override fun httpRequest(requestJson: String?): String =
             throw UnsupportedOperationException()
+
+        override fun httpRequestStart(requestJson: String?): String =
+            throw UnsupportedOperationException()
+        override fun httpResponseRead(token: String?, offset: Int): String =
+            throw UnsupportedOperationException()
+        override fun httpResponseDiscard(token: String?) = Unit
 
         override fun p2pAcquire(requestJson: String?): String =
             throw UnsupportedOperationException()

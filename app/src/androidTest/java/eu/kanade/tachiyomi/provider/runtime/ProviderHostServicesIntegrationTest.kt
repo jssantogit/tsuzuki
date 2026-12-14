@@ -18,11 +18,16 @@ import kotlinx.coroutines.withTimeout
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import okhttp3.Headers.Companion.headersOf
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
 import okio.Buffer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import tachiyomi.core.provider.runtime.MangaBallInventoryScope
 import tachiyomi.core.provider.runtime.ProviderHostModule
 import tachiyomi.core.provider.runtime.ProviderRuntimeInvocationRequest
 import tachiyomi.core.provider.runtime.ProviderRuntimeInvocationResponse
@@ -394,6 +399,77 @@ class ProviderHostServicesIntegrationTest {
             runtime.close()
             allowed.close()
             blocked.close()
+        }
+    }
+
+    @Test
+    fun reviewedInventoryTraversesRealBinderAndQuickJsWithoutTruncation() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val rowCount = 6_000
+        val body = (1..rowCount).joinToString(
+            prefix = """{"code":200,"data":[""",
+            postfix = "]}",
+        ) { index ->
+            """{"id":"c$index","title_id":"work","language":"pt-br","number":"$index"}"""
+        }
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            Response.Builder()
+                .request(chain.request())
+                .protocol(Protocol.HTTP_1_1)
+                .code(200)
+                .message("fixture")
+                .body(body.toResponseBody())
+                .build()
+        }.build()
+        val request = ProviderRuntimeInvocationRequest(
+            protocolVersion = ProviderRuntimeProtocol.VERSION,
+            invocationId = "large-inventory",
+            providerId = "app.tsuzuki.mangaall",
+            artifactVersionCode = 17,
+            capabilityId = "reading.chapters",
+            capabilityVersion = 1,
+            configurationFingerprint = "fixture",
+            fileName = "main.js",
+            limits = ProviderRuntimeLimitsDto(),
+        )
+        val scope = requireNotNull(
+            MangaBallInventoryScope.fromInvocation(
+                request,
+                """{"binding":{"providerId":"app.tsuzuki.mangaall","externalWorkId":"mangaball:work","facetId":"pt-br"}}""",
+            ),
+        )
+        val runtime = bindRuntime(context)
+        val invocation = ProviderHostInvocationFactory(context, baseHttpClient = client).create(
+            policy = ProviderHostInvocationPolicy(
+                providerId = request.providerId,
+                invocationId = request.invocationId,
+                networkOrigins = setOf("https://mangaball.net"),
+                maxHostOperations = 1,
+            ),
+            invocationTimeoutMs = 10_000,
+            mangaBallInventoryScope = scope,
+            mangaAllCode17InventoryProjection = true,
+        )
+        try {
+            val response = invoke(
+                runtime = runtime.remote,
+                source = """
+                    const envelope = JSON.parse(await tsuzuki.http.request(
+                        'POST', 'https://mangaball.net/api/v1/chapter/chapter-listing-by-title-id',
+                        '{}', JSON.stringify({title_id:'work'})));
+                    const rows = JSON.parse(envelope.body).data;
+                    rows.length + ':' + rows[rows.length - 1].id
+                """.trimIndent(),
+                invocationId = request.invocationId,
+                hostBridge = invocation.bridge,
+                providerId = request.providerId,
+                hostModules = setOf(ProviderHostModule.HTTP),
+            )
+            assertEquals(null, response.failure)
+            assertEquals("$rowCount:c$rowCount", response.value)
+        } finally {
+            invocation.close()
+            runtime.close()
         }
     }
 

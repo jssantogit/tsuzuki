@@ -172,6 +172,62 @@ class MangaBallResponseProjectionTest {
     }
 
     @Test
+    fun `large retained facet uses inventory transport but ordinary IPC remains bounded`() = runBlocking {
+        val route = "https://mangaball.net/api/v1/chapter/chapter-listing-by-title-id"
+        val request = ProviderRuntimeInvocationRequest(
+            protocolVersion = ProviderRuntimeProtocol.VERSION,
+            invocationId = "large",
+            providerId = "app.tsuzuki.mangaall",
+            artifactVersionCode = 17,
+            capabilityId = "reading.chapters",
+            capabilityVersion = 1,
+            configurationFingerprint = "fixture",
+            fileName = "main.js",
+            limits = ProviderRuntimeLimitsDto(),
+        )
+        val scope = requireNotNull(
+            MangaBallInventoryScope.fromInvocation(
+                request,
+                """{"binding":{"providerId":"app.tsuzuki.mangaall","externalWorkId":"mangaball:work","facetId":"en"}}""",
+            ),
+        )
+        val original = (1..6_000).joinToString(prefix = """{"code":200,"data":[""", postfix = "]}") { id ->
+            """{"id":"c$id","title_id":"work","language":"en","number":"$id"}"""
+        }
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            Response.Builder()
+                .request(chain.request())
+                .protocol(Protocol.HTTP_1_1)
+                .code(200)
+                .message("fixture")
+                .body(original.toResponseBody())
+                .build()
+        }.build()
+        val httpRequest = ProviderHttpRequest(ProviderHttpMethod.POST, route, body = """{"title_id":"work"}""")
+        for (allowedScope in listOf(scope, null)) {
+            DefaultProviderHttpHostService(
+                owner = ProviderResourceOwner(request.providerId, "large"),
+                resources = ProviderResourceStore(),
+                policy = ProviderNetworkPolicy(allowedOrigins = setOf("https://mangaball.net"), allowLocalNetwork = false),
+                cookieJar = ProviderHttpSessionStore().cookieJar(request.providerId),
+                baseClient = client,
+                mangaBallInventoryScope = allowedScope,
+            ).use { http ->
+                runCatching { http.request(httpRequest) }.isFailure shouldBe true
+                val result = runCatching { http.requestEncoded(httpRequest) }
+                if (allowedScope == null) {
+                    result.isFailure shouldBe true
+                } else {
+                    result.getOrThrow().length > ProviderHttpProtocol.MAX_RESPONSE_JSON_CHARS shouldBe true
+                    val envelope = Json.parseToJsonElement(result.getOrThrow()) as JsonObject
+                    val content = (envelope["body"] as kotlinx.serialization.json.JsonPrimitive).content
+                    Json.parseToJsonElement(content) shouldBe Json.parseToJsonElement(original)
+                }
+            }
+        }
+    }
+
+    @Test
     fun `rejects rather than truncating oversized retained evidence or malformed groups`() {
         val body = """{"data":[{"id":"${"x".repeat(500)}","language":"en"}]}"""
         runCatching { MangaBallResponseProjection.project(body, 100) }.isFailure shouldBe true
