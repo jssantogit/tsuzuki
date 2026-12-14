@@ -25,7 +25,6 @@ import tachiyomi.domain.tsuzuki.interactor.MaterializeCanonicalTitle
 import tachiyomi.domain.tsuzuki.model.CanonicalIdentityState
 import tachiyomi.domain.tsuzuki.model.CanonicalTitle
 import tachiyomi.domain.tsuzuki.model.ExternalIdentity
-import tachiyomi.domain.tsuzuki.repository.CanonicalTitleRepository
 import java.nio.file.Files
 
 class CanonicalTitleRepositoryIdentitySafetyTest {
@@ -185,30 +184,44 @@ class CanonicalTitleRepositoryIdentitySafetyTest {
 
     @Test
     fun `failed crosswalk insertion rolls back the native title and earlier identities`() = runBlocking<Unit> {
-        var insertions = 0
-        val failingRepository = object : CanonicalTitleRepository by repository {
-            override suspend fun addExternalIdentity(identity: ExternalIdentity) {
-                insertions += 1
-                repository.addExternalIdentity(identity)
-                if (insertions == 2) error("synthetic crosswalk write failure")
-            }
-        }
-        val materializer = MaterializeCanonicalTitle(failingRepository)
-
-        runCatching {
+        // Fail the actual SQLite write inside materializeCatalogIdentities, not a
+        // delegated repository method that the production transaction bypasses.
+        driver.execute(
+            null,
+            """
+            CREATE TRIGGER fail_catalog_crosswalk BEFORE INSERT ON tsuzuki_external_identities
+            WHEN NEW.provider = 'bangumi' AND NEW.external_id = '4'
+            BEGIN
+                SELECT RAISE(ABORT, 'synthetic crosswalk write failure');
+            END
+            """.trimIndent(),
+            0,
+        ).await()
+        val materializer = materializer()
+        val failure = runCatching {
             materializer.fromCatalog(
                 displayTitle = "Synthetic work",
                 provider = "qobuz",
                 externalId = "3",
                 externalIds = linkedMapOf("mal" to "1", "bangumi" to "4"),
             )
-        }.exceptionOrNull()?.message shouldBe "synthetic crosswalk write failure"
-        insertions shouldBe 2
+        }.exceptionOrNull()
+        (failure?.message?.contains("synthetic crosswalk write failure") == true) shouldBe true
 
         repository.getAllAsFlow().first().none { it.displayTitle == "Synthetic work" } shouldBe true
         repository.getByExternalIdentity("qobuz", "3") shouldBe null
         repository.getByExternalIdentity("mal", "1") shouldBe null
         repository.getByExternalIdentity("bangumi", "4") shouldBe null
+
+        driver.execute(null, "DROP TRIGGER fail_catalog_crosswalk", 0).await()
+        val retried = materializer.fromCatalog(
+            displayTitle = "Synthetic work",
+            provider = "qobuz",
+            externalId = "3",
+            externalIds = linkedMapOf("mal" to "1", "bangumi" to "4"),
+        )
+        repository.getExternalIdentities(retried.id).map { it.provider to it.externalId }.toSet() shouldBe
+            setOf("qobuz" to "3", "mal" to "1", "bangumi" to "4")
     }
 
     @Test
