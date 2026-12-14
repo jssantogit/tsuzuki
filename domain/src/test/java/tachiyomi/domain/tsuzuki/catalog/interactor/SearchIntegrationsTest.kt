@@ -1639,6 +1639,56 @@ class SearchIntegrationsTest {
     }
 
     @Test
+    fun `rating selection changed during provider snapshot never invokes obsolete provider`() = runTest {
+        var enabled = true
+        val revoked = object : RatingsProvider {
+            override val integrationId = IntegrationId("anilist")
+            override suspend fun resolveExternalIds(item: CatalogItem): Result<Map<String, String>> =
+                error("Revoked provider must not resolve identity")
+            override suspend fun ratings(externalId: String): Result<List<ExternalRating>> =
+                error("Revoked provider must not request ratings")
+        }
+        val mutableRegistry = object : IntegrationRegistry by registry() {
+            override fun configurationFingerprint(): String = if (enabled) "initial" else "revoked"
+            override fun ratingsProviders(): List<RatingsProvider> {
+                if (!enabled) return emptyList()
+                enabled = false
+                return listOf(revoked)
+            }
+        }
+        val search = SearchIntegrations(mutableRegistry)
+        val item = CatalogItem("mal", "42", "Work", externalIds = mapOf("anilist" to "99"))
+        val published = mutableListOf<CatalogItem>()
+        val result = search.enrichRatingsProgressively(listOf(item)) { _, row -> published += row }
+        enabled shouldBe false
+        result.single().scores shouldBe emptyList()
+        result.single().externalIds shouldBe item.externalIds
+        published shouldBe result
+    }
+
+    @Test
+    fun `rating configuration enabled during empty-provider publication restores original ratings`() = runTest {
+        var enabled = false
+        val native = FakeRatingsProvider("mal", emptyMap())
+        val mutableRegistry = object : IntegrationRegistry by registry() {
+            override fun configurationFingerprint(): String = if (enabled) "enabled" else "disabled"
+            override fun ratingsProviders(): List<RatingsProvider> = if (enabled) listOf(native) else emptyList()
+        }
+        val search = SearchIntegrations(mutableRegistry)
+        val items = listOf(
+            CatalogItem("mal", "42", "First", score = CatalogScore("mal", 8.0, 10.0)),
+            CatalogItem("mal", "43", "Second", score = CatalogScore("mal", 9.0, 10.0)),
+        )
+        val published = items.toMutableList()
+        val result = search.enrichRatingsProgressively(items) { index, row ->
+            published[index] = row
+            enabled = true
+        }
+        result.map { it.scores } shouldBe items.map { it.scores }
+        published shouldBe result
+    }
+
+    @Test
     fun `configuration change retracts partial ratings and discards late crosswalks`() = runTest {
         val lateStarted = CompletableDeferred<Unit>()
         val lateRelease = CompletableDeferred<Unit>()
