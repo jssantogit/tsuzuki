@@ -1187,6 +1187,34 @@ class SearchIntegrationsTest {
     }
 
     @Test
+    fun `thrown provider failure preserves progressive native results and permits a fresh retry`() = runTest {
+        val healthy = CatalogItem("mal", "10", "Work")
+        val recovered = CatalogItem("anilist", "20", "Work")
+        var calls = 0
+        val flaky = object : SearchProvider {
+            override val integrationId = IntegrationId("anilist")
+
+            override suspend fun search(query: CatalogQuery): Result<CatalogPage> {
+                calls++
+                if (calls == 1) throw IllegalStateException("temporary provider failure")
+                return Result.success(page(recovered))
+            }
+        }
+        val search = SearchIntegrations(
+            registry(FakeSearchProvider("mal", Result.success(page(healthy))), flaky),
+            baseSearchCache = BaseCatalogSearchCache(scope = this),
+        )
+        val query = CatalogQuery(query = "Work")
+        val published = mutableListOf<List<CatalogItem>>()
+
+        search.executeBaseProgressivelyWithNativeRows(query) { published += it } shouldBe listOf(healthy)
+        published.last() shouldBe listOf(healthy)
+        search.executeBase(query) shouldBe listOf(healthy, recovered)
+        search.executeBase(query) shouldBe listOf(healthy, recovered)
+        calls shouldBe 2
+    }
+
+    @Test
     fun `same provider and title with distinct external identities remain distinct`() = runTest {
         val search = SearchIntegrations(
             registry(
