@@ -785,7 +785,7 @@ private fun acceptsNativeSearchEvidence(
     ) {
         return false
     }
-    if (hasDistinctPrimaryEdition(item, response) || !sharesSearchName(item, response)) return false
+    if (!sharesCorroboratableSearchName(item, response)) return false
     val originalDate = item.startDate
     val responseDate = response.startDate
     if (originalDate != null && responseDate != null &&
@@ -936,7 +936,7 @@ internal fun reconcileNativeCatalogDetailIdentities(
         return@map item.withQuarantinedIdentity()
     }
     if (hasDistinctPrimaryEdition(item, detail)) return@map item.withQuarantinedIdentity()
-    if (!sharesSearchName(item, detail)) return@map item
+    if (!sharesCorroboratableSearchName(item, detail)) return@map item
     val published = detail.externalIds.filter { (provider, id) ->
         provider.isNotBlank() && id.isNotBlank()
     }
