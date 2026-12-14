@@ -1,6 +1,9 @@
 package tachiyomi.domain.tsuzuki.integration
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withTimeoutOrNull
 import tachiyomi.domain.tsuzuki.integration.model.ResolvedMetadata
 import java.net.URI
@@ -48,33 +51,36 @@ suspend fun resolveVerifiedCreatorAliases(
             id != null && metadata.externalIds[field.providerId] == id &&
             verifiedWorkIds[field.providerId] == id
     }
-    val expanded = linkedSetOf<String>()
-    // At most the two independently proven staff field owners, with a shared
-    // deadline. Catalog outages must not stall the entire chapter refresh.
-    withTimeoutOrNull(8_000L) {
-        for ((providerId, fields) in credits.groupBy { it.second.providerId }) {
+    // At most two independently proven staff field owners. Start both under
+    // the same bounded window; a stalled author lookup must not starve the
+    // independent illustrator lookup or discard its completed evidence.
+    return coroutineScope {
+        credits.groupBy { it.second.providerId }.mapNotNull { (providerId, fields) ->
             val provider = providers.singleOrNull { it.integrationId == providerId } as? CreatorAliasProvider
-                ?: continue
-            val workId = verifiedWorkIds[providerId] ?: continue
-            val result = try {
-                provider.creatorAliases(workId)
-            } catch (error: CancellationException) {
-                throw error
-            } catch (_: Exception) {
-                continue
+                ?: return@mapNotNull null
+            val workId = verifiedWorkIds[providerId] ?: return@mapNotNull null
+            async {
+                withTimeoutOrNull(8_000L) {
+                    val result = try {
+                        provider.creatorAliases(workId)
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (_: Exception) {
+                        return@withTimeoutOrNull emptySet<String>()
+                    }
+                    val failure = result.exceptionOrNull()
+                    if (failure is CancellationException) throw failure
+                    val evidence = result.getOrNull() ?: return@withTimeoutOrNull emptySet<String>()
+                    if (evidence.size > 32) return@withTimeoutOrNull emptySet<String>()
+                    val exactCredits = fields.flatMap { (role, field) ->
+                        field.value.map { role to it }
+                    }
+                    verifiedCatalogCreatorAliasGroups(workId, exactCredits, evidence)
+                        .flatMap { it.names }.toSet()
+                }.orEmpty()
             }
-            val failure = result.exceptionOrNull()
-            if (failure is CancellationException) throw failure
-            val evidence = result.getOrNull() ?: continue
-            if (evidence.size > 32) continue
-            val exactCredits = fields.flatMap { (role, field) ->
-                field.value.map { role to it }
-            }
-            val people = verifiedCatalogCreatorAliasGroups(workId, exactCredits, evidence)
-            people.forEach { expanded += it.names }
-        }
+        }.awaitAll().flatten().toSet()
     }
-    return expanded
 }
 
 /**
