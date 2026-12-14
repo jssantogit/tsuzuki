@@ -1,0 +1,122 @@
+name: MangaALL code17 exact provider and Host integration
+
+# The pin is committed only after the release manifest has been frozen and
+# Provider CI has produced the exact unsigned artifact. A development build
+# cannot satisfy the release integration test.
+on:
+  push:
+    branches: ['feat/mangaall-code17-webtoon-20261214']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  exact-package:
+    # Combine [code17-host-ci] and [code17-package] on the exact reviewed Host HEAD.
+    # Subsequent fixes can rerun the same pin without changing the archive digest.
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[code17-package]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Read independently reviewed exact package pin
+        id: pin
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          from pathlib import Path
+          pin = json.loads(Path(".github/mangaall-code17-integration.json").read_text())
+          assert set(pin) == {"providerCommit", "artifactSha256", "providerCiRun"}
+          assert re.fullmatch(r"[0-9a-f]{40}", pin["providerCommit"])
+          assert re.fullmatch(r"[0-9a-f]{64}", pin["artifactSha256"])
+          assert type(pin["providerCiRun"]) is int and pin["providerCiRun"] > 0
+          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+              print("commit=" + pin["providerCommit"], file=output)
+              print("sha256=" + pin["artifactSha256"], file=output)
+              print("run=" + str(pin["providerCiRun"]), file=output)
+          PY
+      - name: Verify exact successful Provider CI
+        env:
+          PROVIDER_COMMIT: ${{ steps.pin.outputs.commit }}
+          PROVIDER_RUN: ${{ steps.pin.outputs.run }}
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --retry 3 --max-time 60 \
+            "https://api.github.com/repos/jssantogit/providers-tsuzuki/actions/runs/$PROVIDER_RUN" \
+            > "$RUNNER_TEMP/provider-run.json"
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          run = json.loads((Path(os.environ["RUNNER_TEMP"]) / "provider-run.json").read_text())
+          assert run["head_sha"] == os.environ["PROVIDER_COMMIT"]
+          assert run["status"] == "completed" and run["conclusion"] == "success"
+          assert run["path"] == ".github/workflows/ci.yml"
+          PY
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: jssantogit/providers-tsuzuki
+          ref: ${{ steps.pin.outputs.commit }}
+          path: code17-provider
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Build and verify the exact release archive
+        env:
+          PROVIDER_COMMIT: ${{ steps.pin.outputs.commit }}
+          EXPECTED_SHA: ${{ steps.pin.outputs.sha256 }}
+        run: |
+          set -euo pipefail
+          test "$(git -C code17-provider rev-parse HEAD)" = "$PROVIDER_COMMIT"
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          manifest = json.loads(Path("code17-provider/providers/mangaall/manifest.json").read_text())
+          assert manifest["version"] == {"name": "0.7.4", "code": 17}
+          assert manifest["publication"] == "release"
+          PY
+          python3 code17-provider/tooling/build_provider.py code17-provider/providers/mangaall "$RUNNER_TEMP/code17.tsz"
+          echo "$EXPECTED_SHA  $RUNNER_TEMP/code17.tsz" | sha256sum -c
+          echo "MANGAALL_CODE17_PACKAGE=$RUNNER_TEMP/code17.tsz" >> "$GITHUB_ENV"
+          echo "MANGAALL_CODE17_SHA256=$EXPECTED_SHA" >> "$GITHUB_ENV"
+      - name: Set up JDK
+        uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6
+        with:
+          java-version-file: .github/.java-version
+          distribution: temurin
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb
+        with:
+          cache-read-only: true
+      - name: Run exact package compatibility test and reject skipped tests
+        run: |
+          set -euo pipefail
+          ./gradlew :app:testDebugUnitTest --tests '*MangaAllCode17PackageIntegrationTest' --stacktrace
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          reports = list(Path("app/build/test-results/testDebugUnitTest").glob("*MangaAllCode17PackageIntegrationTest*.xml"))
+          assert reports, "Expected exact package test report"
+          results = [ET.parse(p).getroot() for p in reports]
+          assert sum(int(r.attrib["tests"]) for r in results) == 1
+          assert all(int(r.attrib.get(k, 0)) == 0 for r in results for k in ("failures", "errors", "skipped"))
+          assert any("CODE17_REAL_PACKAGE_INSTALL=PASS" in "".join(r.itertext()) and
+                     os.environ["MANGAALL_CODE17_SHA256"] in "".join(r.itertext()) for r in results)
+          print("CODE17_REAL_PACKAGE_INTEGRATION=PASS|TEST_SKIPPED=FALSE|OFFLINE|FIXTURE_ROOT")
+          PY
+      - name: Retain package integration test report
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: code17-host-package-integration-${{ github.sha }}
+          path: app/build/test-results/testDebugUnitTest/*MangaAllCode17PackageIntegrationTest*.xml
+          if-no-files-found: ignore
+          retention-days: 7
