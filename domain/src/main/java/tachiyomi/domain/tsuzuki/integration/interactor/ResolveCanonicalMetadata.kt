@@ -667,10 +667,20 @@ class ResolveCanonicalMetadata private constructor(
                     IllegalStateException("Metadata identity or configuration changed during acquisition"),
                 )
             }
-            val publicationOrigins = candidates.mapNotNull { candidate ->
+            val currentIds = identities.associate { IntegrationId(it.provider) to it.externalId }
+            // An outage or a detail that omits country is not evidence that a
+            // previously observed contradiction has disappeared.
+            val publicationOrigins = previous?.publicationOrigins.orEmpty().filterKeys { provider ->
+                previous?.externalIds?.get(provider) == currentIds[provider] && provider in currentIds
+            } + candidates.mapNotNull { candidate ->
                 candidate.item.knownCatalogOriginCode()?.let { candidate.providerId to it }
             }.toMap()
             val conflictingOrigins = publicationOrigins.values.toSet().size > 1
+            if (conflictingOrigins) {
+                ratingEnrichmentCache?.blockConflictingTransfers(
+                    currentIds.mapKeys { it.key.value }, configurationFingerprint,
+                )
+            }
             if (!conflictingOrigins) {
                 persistTitleNames(canonicalTitleId, candidates)
                 persistReportedChapterCounts(canonicalTitleId, candidates)
@@ -697,14 +707,13 @@ class ResolveCanonicalMetadata private constructor(
                 identities = observedIdentities,
                 trace = trace,
                 configurationFingerprint = configurationFingerprint,
+                publicationOrigins = publicationOrigins.values.toSet(),
                 onTransportFailure = { transportFailures.add(it) },
             )
-
-            val currentIds = identities.associate { IntegrationId(it.provider) to it.externalId }
             // Do not replace a known-good snapshot with an outage-degraded
             // composition. A completed empty/mismatched response is not an outage.
             // Leave its old freshness timestamp intact so the next refresh retries.
-            if (previous != null && previous.externalIds == currentIds &&
+            if (!conflictingOrigins && previous != null && previous.externalIds == currentIds &&
                 rejectedIdentities.isEmpty() &&
                 previous.contributingProviders().any { it in transportFailures }
             ) {
@@ -727,7 +736,7 @@ class ResolveCanonicalMetadata private constructor(
                 )
             }
             val tsuzukiRating = if (
-                registry.isGlobalCapabilityActive(
+                !conflictingOrigins && registry.isGlobalCapabilityActive(
                     TSUZUKI_INTEGRATION_ID,
                     IntegrationCapability.RATINGS,
                 )
@@ -1161,6 +1170,7 @@ class ResolveCanonicalMetadata private constructor(
         identities: List<ExternalIdentity>,
         trace: DiagnosticTrace,
         configurationFingerprint: String,
+        publicationOrigins: Set<String>,
         onTransportFailure: (IntegrationId) -> Unit = {},
     ): List<ProvenancedMetadata<ResolvedRating>> = coroutineScope {
         val exactRatings = selectRatings(candidates)
@@ -1181,11 +1191,13 @@ class ResolveCanonicalMetadata private constructor(
         val knownIds = identities.groupBy(ExternalIdentity::provider)
             .mapValues { (_, entries) -> entries.map(ExternalIdentity::externalId).distinct().singleOrNull() }
         val conflictingPublishedIds = publishedRatingMappings(candidates).filterValues { it.size > 1 }.keys
-        val originConflict = candidates.mapNotNull { it.item.knownCatalogOriginCode() }.distinct().size > 1
+        val originConflict = publicationOrigins.size > 1
         val seed = if (originConflict) {
             null
         } else {
-            buildRatingSeed(candidates, identities.filter { knownIds[it.provider] != null })
+            buildRatingSeed(candidates, identities.filter { knownIds[it.provider] != null })?.let { seed ->
+                seed.copy(country = publicationOrigins.singleOrNull() ?: seed.country)
+            }
         }
 
         val supplemental = registry.ratingsProviders()
