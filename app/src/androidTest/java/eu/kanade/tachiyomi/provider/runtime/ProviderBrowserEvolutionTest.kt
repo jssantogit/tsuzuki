@@ -93,6 +93,119 @@ class ProviderBrowserEvolutionTest {
         }
     }
 
+
+    @Test
+    fun sameOriginHistoryNavigationDoesNotStrandDelayedSelector() = runBlocking {
+        withBrowser(
+            """
+            <html><body><script>
+              setTimeout(() => {
+                history.pushState({}, '', '/virtual-route');
+                const node = document.createElement('div');
+                node.id = 'probe';
+                node.textContent = 'spa-ready';
+                document.body.appendChild(node);
+              }, 600);
+            </script></body></html>
+            """.trimIndent(),
+        ) { browser, server ->
+            assertEquals("spa-ready", browser.readText(server.url("/page").toString(), "#probe"))
+        }
+    }
+
+    @Test
+    fun nonChallengeHttpErrorsNeverReturnTheirErrorDocument() = runBlocking {
+        for (status in listOf(400, 403, 429, 503)) {
+            withBrowser(
+                "<html><body><div id='probe'>upstream error body</div></body></html>",
+                status = status,
+            ) { browser, server ->
+                val failure = runCatching {
+                    browser.readText(server.url("/rejected").toString(), "#probe")
+                }.exceptionOrNull()
+                assertEquals("Provider browser HTTP response rejected", failure?.message)
+                assertEquals(status, providerBrowserHttpStatus(requireNotNull(failure)))
+            }
+        }
+    }
+
+    @Test
+    fun crossOriginSubresourceIsBlockedBeforeItReachesTheSecondServer() = runBlocking {
+        val server = MockWebServer()
+        val blockedServer = MockWebServer()
+        server.start()
+        blockedServer.start()
+        blockedServer.enqueue(MockResponse.Builder().body("not an image").build())
+        val blockedUrl = blockedServer.url("/pixel").toString()
+        server.enqueue(
+            MockResponse.Builder()
+                .addHeader("Content-Type", "text/html; charset=utf-8")
+                .body(
+                    """
+                    <html><body>
+                      <img src="$blockedUrl" onerror="
+                        const node = document.createElement('div');
+                        node.id = 'probe';
+                        node.textContent = 'blocked';
+                        document.body.appendChild(node);
+                      ">
+                    </body></html>
+                    """.trimIndent(),
+                )
+                .build(),
+        )
+        val origin = server.url("/").let { it.scheme + "://" + it.host + ":" + it.port }
+        val browser = AndroidProviderBrowserHostService(
+            context = InstrumentationRegistry.getInstrumentation().targetContext,
+            policy = ProviderNetworkPolicy(allowedOrigins = setOf(origin), allowLocalNetwork = true),
+            providerProfileName = "tsuzuki-evolution-" + UUID.randomUUID(),
+        )
+        try {
+            assertEquals("blocked", browser.readText(server.url("/page").toString(), "#probe"))
+            assertEquals(0, blockedServer.requestCount)
+        } finally {
+            browser.close()
+            server.close()
+            blockedServer.close()
+        }
+    }
+
+    @Test
+    fun crossOriginMainFrameRedirectIsRejectedBeforeFollowingIt() = runBlocking {
+        val server = MockWebServer()
+        val deniedServer = MockWebServer()
+        server.start()
+        deniedServer.start()
+        server.enqueue(
+            MockResponse.Builder()
+                .code(302)
+                .addHeader("Location", deniedServer.url("/redirect-target").toString())
+                .build(),
+        )
+        deniedServer.enqueue(
+            MockResponse.Builder()
+                .body("<html><body><div id='probe'>must not load</div></body></html>")
+                .build(),
+        )
+        val origin = server.url("/").let { it.scheme + "://" + it.host + ":" + it.port }
+        val browser = AndroidProviderBrowserHostService(
+            context = InstrumentationRegistry.getInstrumentation().targetContext,
+            policy = ProviderNetworkPolicy(allowedOrigins = setOf(origin), allowLocalNetwork = true),
+            providerProfileName = "tsuzuki-evolution-" + UUID.randomUUID(),
+        )
+        try {
+            val failure = runCatching {
+                browser.readText(server.url("/redirect").toString(), "#probe")
+            }.exceptionOrNull()
+            assertTrue(failure is tachiyomi.core.provider.runtime.ProviderNetworkPolicyException)
+            assertEquals(0, deniedServer.requestCount)
+        } finally {
+            browser.close()
+            server.close()
+            deniedServer.close()
+        }
+    }
+
     @Test
     fun missingSelectorHonorsOriginalDeadline() = runBlocking {
         withBrowser(
