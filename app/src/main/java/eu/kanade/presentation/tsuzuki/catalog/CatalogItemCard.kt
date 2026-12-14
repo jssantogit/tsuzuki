@@ -19,6 +19,7 @@ import eu.kanade.presentation.manga.components.MangaCover
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinCardSurface
 import eu.kanade.presentation.tsuzuki.components.DefaultSkinShape
 import eu.kanade.presentation.tsuzuki.components.defaultSkinColors
+import eu.kanade.presentation.tsuzuki.integration.IntegrationAttribution
 import eu.kanade.presentation.tsuzuki.integration.TsuzukiRatingSummary
 import eu.kanade.presentation.tsuzuki.integration.ratingScaleLabel
 import eu.kanade.presentation.tsuzuki.integration.ratingSummaryEntries
@@ -80,6 +81,11 @@ fun CatalogItemCard(
                     )
                 }
 
+                IntegrationAttribution(
+                    providerId = item.provider,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+
                 TsuzukiRatingSummary(
                     tsuzukiRating = item.tsuzukiRating,
                     providerRatings = item.ratingSummaryEntries(),
@@ -127,6 +133,11 @@ fun CatalogCompactCard(
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(top = 4.dp),
+        )
+        IntegrationAttribution(
+            providerId = item.provider,
+            modifier = Modifier.padding(top = 2.dp),
+            size = 12.dp,
         )
         TsuzukiRatingSummary(
             tsuzukiRating = item.tsuzukiRating,
