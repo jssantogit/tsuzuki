@@ -582,11 +582,14 @@ internal fun conflictsSearchPublicationDate(left: CatalogItem, right: CatalogIte
 }
 
 /**
- * Kitsu and Hikka can publish a calendar date one day apart from MAL.
+ * Kitsu, Hikka and AniList can publish calendar dates one day apart from MAL.
  * This is not a date rewrite or a generic proximity match. The exception is
  * source-specific and requires an explicit shared published identity, exact title
  * evidence, matching format, same publication year and no conflicting
- * creator/extent data. Kitsu additionally requires a matching positive chapter count.
+ * creator/extent data. Kitsu still requires a matching positive chapter count.
+ * AniList versus MAL/Shikimori requires its explicit MAL mapping and a shared
+ * same-role creator. The Smoke6 Witch and Beast / Business Proposal rows expose
+ * this exact discrepancy; missing extent is not a contradiction.
  */
 internal fun conflictsVerifiedPublicationDate(left: CatalogItem, right: CatalogItem): Boolean {
     if (!conflictsSearchPublicationDate(left, right)) return false
@@ -596,6 +599,8 @@ internal fun conflictsVerifiedPublicationDate(left: CatalogItem, right: CatalogI
         right.provider == "hikka" -> right
         left.provider == "kitsu" -> left
         right.provider == "kitsu" -> right
+        left.provider == "anilist" -> left
+        right.provider == "anilist" -> right
         else -> return true
     }
     val peer = if (source === left) right else left
@@ -613,7 +618,16 @@ internal fun conflictsVerifiedPublicationDate(left: CatalogItem, right: CatalogI
         return true
     }
     val includesHikka = source.provider == "hikka" || peer.provider == "hikka"
-    val namespaces = if (includesHikka) setOf("mal") else setOf("mal", "anilist", "mangaupdates")
+    val anilistMalPair = source.provider == "anilist"
+    if (anilistMalPair) {
+        val publishedMalId = source.externalIds["mal"]?.takeIf(String::isNotBlank) ?: return true
+        if (peer.provider !in setOf("mal", "shikimori") ||
+            peerIds["mal"] != publishedMalId || !sharesSameRoleCreator(source, peer)
+        ) {
+            return true
+        }
+    }
+    val namespaces = if (includesHikka || anilistMalPair) setOf("mal") else setOf("mal", "anilist", "mangaupdates")
     if (namespaces.none { namespace ->
             sourceIds[namespace]?.takeIf(String::isNotBlank)?.let { it == peerIds[namespace] } == true
         }

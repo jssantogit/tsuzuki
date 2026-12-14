@@ -238,6 +238,90 @@ class CatalogSearchIdentityReplayTest {
     }
 
     @Test
+    fun `adjacent AniList dates need exact MAL crosswalk and same-role creator evidence`() {
+        // Smoke6 native detail facts, not a synthetic date correction.
+        val mal = CatalogItem(
+            "mal",
+            "106204",
+            "Majo to Yajuu",
+            titles = mapOf("en" to "The Witch and the Beast"),
+            format = CatalogItemFormat.MANGA,
+            authors = listOf("Kousuke Satake"),
+            artists = listOf("Kousuke Satake"),
+            startDate = "2016-11-05",
+            chapterCount = 58,
+            volumeCount = 10,
+        )
+        val ani = mal.copy(
+            provider = "anilist",
+            providerId = "100109",
+            externalIds = mapOf("mal" to "106204"),
+            startDate = "2016-11-06",
+            chapterCount = null,
+            volumeCount = null,
+        )
+        val shikimori = mal.copy(provider = "shikimori", externalIds = mapOf("mal" to "106204"))
+        conflictsSearchPublicationDate(mal, ani) shouldBe true
+        conflictsVerifiedPublicationDate(mal, ani) shouldBe false
+        conflictsVerifiedPublicationDate(ani, shikimori) shouldBe false
+        val merged = mergeSearchCatalogItemsByVerifiedIdentity(listOf(mal, shikimori, ani)).single()
+        merged.hasIdentityConflict shouldBe false
+        merged.startDate shouldBe mal.startDate
+        merged.externalIds shouldBe mapOf("mal" to "106204", "shikimori" to "106204", "anilist" to "100109")
+
+        val refused = listOf(
+            ani.copy(externalIds = emptyMap()),
+            ani.copy(externalIds = mapOf("mal" to "other")),
+            ani.copy(startDate = "2016-11-07"),
+            ani.copy(startDate = "2016-12-06"),
+            ani.copy(startDate = "2016-11-00"),
+            ani.copy(authors = emptyList(), artists = emptyList()),
+            ani.copy(authors = listOf("Other"), artists = mal.artists),
+            ani.copy(chapterCount = 100),
+            ani.copy(volumeCount = 5),
+            ani.copy(title = "Majo to Yajuu Sequel", titles = emptyMap()),
+            ani.copy(format = CatalogItemFormat.ONE_SHOT),
+        )
+        refused.forEach { candidate ->
+            conflictsVerifiedPublicationDate(mal, candidate) shouldBe true
+        }
+        val thirdParty = mal.copy(provider = "bangumi", providerId = "other", externalIds = mapOf("mal" to "106204"))
+        conflictsVerifiedPublicationDate(ani, thirdParty) shouldBe true
+
+        val business = mal.copy(
+            providerId = "134678",
+            title = "A Business Proposal",
+            titles = emptyMap(),
+            format = CatalogItemFormat.MANHWA,
+            startDate = "2018-09-19",
+            chapterCount = 124,
+            volumeCount = 10,
+            authors = listOf("Haehwa"),
+            artists = listOf("NARAK"),
+        )
+        val businessAni = business.copy(
+            provider = "anilist",
+            providerId = "110095",
+            startDate = "2018-09-18",
+            externalIds = mapOf("mal" to "134678"),
+            authors = listOf("Haehwa", "Deulkkae"),
+        )
+        val businessKitsu = business.copy(
+            provider = "kitsu",
+            providerId = "54768",
+            startDate = "2018-09-18",
+            externalIds = mapOf("mal" to "134678", "anilist" to "110095"),
+            authors = emptyList(),
+            artists = emptyList(),
+        )
+        mergeSearchCatalogItemsByVerifiedIdentity(listOf(business, businessAni, businessKitsu)).single().let {
+            it.hasIdentityConflict shouldBe false
+            it.externalIds shouldBe mapOf("mal" to "134678", "anilist" to "110095", "kitsu" to "54768")
+            it.startDate shouldBe business.startDate
+        }
+    }
+
+    @Test
     fun `The Kings Avatar adaptations and same provider Blue Period records remain distinct`() {
         val kingMal = CatalogItem(
             "mal",
