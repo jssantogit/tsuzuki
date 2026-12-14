@@ -2267,8 +2267,10 @@ class CollectProviderReadingEvidence private constructor(
                         }
                     }
                 }
-                val initialPrefix = saved?.nativePrefix?.takeIf {
-                    requiresNativeGrant && it.matches(source.ref, saved.nextCursor)
+                val initialPrefix = saved?.let { checkpoint ->
+                    checkpoint.nativePrefix?.takeIf {
+                        requiresNativeGrant && it.matches(source.ref, checkpoint.nextCursor)
+                    }
                 }
                 val observedAt = initialPrefix?.observedAt ?: clock()
                 val sourceBinding = ProviderReadingBinding(
