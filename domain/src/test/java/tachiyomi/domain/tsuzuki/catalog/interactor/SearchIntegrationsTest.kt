@@ -1280,7 +1280,7 @@ class SearchIntegrationsTest {
     }
 
     @Test
-    fun `configuration change cancels stale progressive and cached base search without admitting late rows`() = runTest {
+    fun `configuration change cancels stale base search and rejects late rows`() = runTest {
         for (progressive in listOf(true, false)) {
             val started = CompletableDeferred<Unit>()
             val release = CompletableDeferred<Unit>()
