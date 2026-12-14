@@ -1042,27 +1042,72 @@ private fun CatalogItem.withVerifiedNativeBibliography(detail: CatalogItem): Cat
 )
 
 /**
+ * An unavailable record is not negative identity evidence. Only a positive
+ * bibliographic distinction and disjoint published claims permit its exclusion
+ * from a freshly verified component. Retained quarantine evidence also counts
+ * as a claim here, even though it cannot establish an identity.
+ */
+internal fun canSeparateUnrefreshedCatalogRecord(left: CatalogItem, right: CatalogItem): Boolean {
+    fun claims(item: CatalogItem): Set<Pair<String, String>> = buildSet {
+        add(item.provider to item.providerId)
+        addAll(item.externalIds.toList())
+        item.identityEvidence.forEach {
+            add(it.sourceProvider to it.sourceWorkId)
+            add(it.targetProvider to it.targetWorkId)
+        }
+    }
+    if (claims(left).intersect(claims(right)).isNotEmpty()) return false
+    val distinctFormat = left.format != CatalogItemFormat.UNKNOWN &&
+        right.format != CatalogItemFormat.UNKNOWN && left.format != right.format
+    return distinctFormat || hasDistinctPrimaryEdition(left, right) || contradictsCreatorRoles(left, right)
+}
+
+/** Verify native detail acquisition without claiming that its whole group has recovered. */
+internal fun verifiesNativeCatalogDetail(item: CatalogItem, detail: CatalogItem): Boolean =
+    if (item.hasIdentityConflict) {
+        refreshQuarantinedNativeRecord(item, mapOf((item.provider to item.providerId) to detail)) != null
+    } else {
+        mergeVerifiedNativeRatingMetadata(item, detail) != null
+    }
+
+/**
  * Recover disjoint, explicitly mapped native components inside a heterogeneous
- * title group. Every candidate must be freshly validated, and no outside record
- * may claim an identity belonging to the recovered component. Unresolved rows
- * remain separate; this is not a choice of which work the user intended.
+ * title group. Every member must be freshly validated. Missing outside details
+ * are allowed only when the record is independently distinguishable from every
+ * recovered member; returned but contradictory details still prevent recovery.
+ * Unresolved rows remain separate; this is not a choice of the intended work.
  */
 private fun recoverVerifiedCatalogSubgroups(
     items: List<CatalogItem>,
     details: Map<Pair<String, String>, CatalogItem>,
 ): List<Pair<List<Int>, CatalogItem>> {
     if (items.distinctBy { it.provider to it.providerId }.size != items.size) return emptyList()
-    val refreshed = items.map { refreshQuarantinedNativeRecord(it, details) ?: return emptyList() }
-    return mergeSearchCatalogItemsByVerifiedIdentity(refreshed).mapNotNull { merged ->
+    val refreshed = items.mapIndexedNotNull { index, item ->
+        if ((item.provider to item.providerId) !in details) return@mapIndexedNotNull null
+        index to (refreshQuarantinedNativeRecord(item, details) ?: return emptyList())
+    }.toMap()
+    if (refreshed.size < 2) return emptyList()
+    return mergeSearchCatalogItemsByVerifiedIdentity(refreshed.values.toList()).mapNotNull { merged ->
         if (merged.hasIdentityConflict) return@mapNotNull null
         val ids = merged.identityKeys()
-        val members = refreshed.indices.filter { index ->
-            (refreshed[index].provider to refreshed[index].providerId) in ids
+        val members = refreshed.keys.filter { index ->
+            val item = refreshed.getValue(index)
+            (item.provider to item.providerId) in ids
         }
         if (members.size < 2 || members.none { items[it].hasIdentityConflict }) return@mapNotNull null
-        if (members.any { !ids.containsAll(refreshed[it].identityKeys()) }) return@mapNotNull null
-        if (refreshed.indices.any { index ->
-                index !in members && refreshed[index].identityKeys().any { it in ids }
+        if (members.any { !ids.containsAll(refreshed.getValue(it).identityKeys()) }) return@mapNotNull null
+        if (items.indices.any { index ->
+                if (index in members) {
+                    false
+                } else {
+                    val outside = refreshed[index]
+                    if (outside != null) {
+                        outside.identityKeys().any { it in ids }
+                    } else {
+                        !canSeparateUnrefreshedCatalogRecord(merged, items[index]) ||
+                            members.any { !canSeparateUnrefreshedCatalogRecord(refreshed.getValue(it), items[index]) }
+                    }
+                }
             }
         ) {
             return@mapNotNull null
