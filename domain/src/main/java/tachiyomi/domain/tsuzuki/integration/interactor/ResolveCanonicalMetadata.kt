@@ -21,6 +21,7 @@ import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemStatus
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogScore
 import tachiyomi.domain.tsuzuki.catalog.model.conflictsSearchPublicationDate
+import tachiyomi.domain.tsuzuki.catalog.model.contradictsCreatorRoles
 import tachiyomi.domain.tsuzuki.catalog.model.hasCyrillicTitleScript
 import tachiyomi.domain.tsuzuki.catalog.model.preferredDisplayTitle
 import tachiyomi.domain.tsuzuki.catalog.model.sharesCorroboratableSearchName
@@ -339,7 +340,8 @@ class ResolveCanonicalMetadata private constructor(
                                 recordMetadataRejection(trace, identity.provider, reason)
                             }
                             if (candidate != null &&
-                                candidate.item.authors.isEmpty() && candidate.item.artists.isEmpty()
+                                candidate.item.authors.none(String::isNotBlank) &&
+                                candidate.item.artists.none(String::isNotBlank)
                             ) {
                                 recordMetadataRejection(trace, identity.provider, "reading_staff_missing")
                             }
@@ -390,7 +392,8 @@ class ResolveCanonicalMetadata private constructor(
                     peer.item.format == muCandidate.item.format
                 compatibleFormat &&
                     sharesCorroboratableSearchName(peer.item, muCandidate.item) &&
-                    !conflictsSearchPublicationDate(peer.item, muCandidate.item)
+                    !conflictsSearchPublicationDate(peer.item, muCandidate.item) &&
+                    !contradictsCreatorRoles(peer.item, muCandidate.item)
             }
             if (corroborated) {
                 candidates
@@ -414,10 +417,10 @@ class ResolveCanonicalMetadata private constructor(
             return Result.failure(IllegalStateException("Reading identity changed"))
         }
         val authors = select(accepted, IntegrationCapability.METADATA_STAFF, STAFF_PRECEDENCE) {
-            it.authors.takeIf { authors -> authors.isNotEmpty() }
+            it.authors.filter(String::isNotBlank).takeIf(List<String>::isNotEmpty)
         }
         val artists = select(accepted, IntegrationCapability.METADATA_STAFF, STAFF_PRECEDENCE) {
-            it.artists.takeIf { artists -> artists.isNotEmpty() }
+            it.artists.filter(String::isNotBlank).takeIf(List<String>::isNotEmpty)
         }
         if (diagnosticRecorder.detailedCaptureActive) {
             listOfNotNull(authors?.providerId, artists?.providerId).distinct().forEach { provider ->
@@ -813,12 +816,12 @@ class ResolveCanonicalMetadata private constructor(
                     candidates = candidates,
                     capability = IntegrationCapability.METADATA_STAFF,
                     precedence = STAFF_PRECEDENCE,
-                ) { it.authors.takeIf { authors -> authors.isNotEmpty() } },
+                ) { it.authors.filter(String::isNotBlank).takeIf(List<String>::isNotEmpty) },
                 artists = select(
                     candidates = candidates,
                     capability = IntegrationCapability.METADATA_STAFF,
                     precedence = STAFF_PRECEDENCE,
-                ) { it.artists.takeIf { artists -> artists.isNotEmpty() } },
+                ) { it.artists.filter(String::isNotBlank).takeIf(List<String>::isNotEmpty) },
                 genres = select(
                     candidates = candidates,
                     capability = IntegrationCapability.METADATA_BASIC,
