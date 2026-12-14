@@ -29,6 +29,12 @@ class CatalogSearchResultPresentationTest {
         )
         hasDistinctPrimaryEdition(original, extras) shouldBe true
         hasDistinctPrimaryEdition(original, extras.copy(chapterCount = 240)) shouldBe false
+        val sideStory = original.copy(
+            titles = mapOf("alias" to "The Fable Side Story"),
+            chapterCount = 24,
+            volumeCount = 2,
+        )
+        hasDistinctPrimaryEdition(original, sideStory) shouldBe true
         val rows = mergeSearchCatalogItemsByVerifiedIdentity(listOf(original, extras))
         rows.size shouldBe 2
         rows.first().hasIdentityConflict shouldBe false

@@ -195,16 +195,16 @@ internal fun hasDistinctPrimaryEdition(
     // explicit edition alias and independent extent disagreement before separating
     // these otherwise identical primary titles.
     if (leftPrimary == rightPrimary) {
-        fun hasExtrasAlias(names: Set<String>): Boolean = names.any { name ->
+        fun hasDistinctEditionAlias(names: Set<String>): Boolean = names.any { name ->
             val tokens = name.split(' ')
             tokens.size > leftPrimary.size && tokens.take(leftPrimary.size) == leftPrimary &&
-                tokens.drop(leftPrimary.size).any { it in EXTRA_EDITION_MARKERS }
+                tokens.drop(leftPrimary.size).any { it in DISTINCTIVE_SEARCH_SUFFIX_MARKERS }
         }
         val differentExtent = listOf(
             left.chapterCount to right.chapterCount,
             left.volumeCount to right.volumeCount,
         ).any { (a, b) -> a != null && b != null && a > 0 && b > 0 && a != b }
-        if (differentExtent && hasExtrasAlias(leftNames) != hasExtrasAlias(rightNames)) return true
+        if (differentExtent && hasDistinctEditionAlias(leftNames) != hasDistinctEditionAlias(rightNames)) return true
     }
     return leftPrimary != rightPrimary && leftNames.intersect(rightNames).any { shared ->
         val base = shared.split(' ')
