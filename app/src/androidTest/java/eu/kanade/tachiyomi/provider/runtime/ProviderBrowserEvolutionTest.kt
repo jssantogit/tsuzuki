@@ -1,8 +1,8 @@
 package eu.kanade.tachiyomi.provider.runtime
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.webkit.WebViewFeature
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.webkit.WebViewFeature
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
@@ -14,8 +14,8 @@ import mockwebserver3.MockWebServer
 import okhttp3.Headers.Companion.headersOf
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Test
 import org.junit.Assume.assumeTrue
+import org.junit.Test
 import org.junit.runner.RunWith
 import tachiyomi.core.provider.runtime.ProviderNetworkPolicy
 import java.util.UUID
@@ -95,7 +95,6 @@ class ProviderBrowserEvolutionTest {
         }
     }
 
-
     @Test
     fun sameOriginHistoryNavigationDoesNotStrandDelayedSelector() = runBlocking {
         withBrowser(
@@ -171,7 +170,6 @@ class ProviderBrowserEvolutionTest {
             blockedServer.close()
         }
     }
-
 
     @Test
     fun serviceWorkerRequestsUseTheSameProfileOriginPolicy() = runBlocking {
