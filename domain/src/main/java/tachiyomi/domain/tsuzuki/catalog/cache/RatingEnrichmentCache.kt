@@ -18,6 +18,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogScore
+import tachiyomi.domain.tsuzuki.catalog.model.knownCatalogOriginCode
 import tachiyomi.domain.tsuzuki.catalog.model.safeExternalIdsOrNull
 import tachiyomi.domain.tsuzuki.integration.RatingsProvider
 import tachiyomi.domain.tsuzuki.integration.model.CatalogRatingMatch
@@ -79,6 +80,7 @@ class RatingEnrichmentCache private constructor(
         val endDate: String?,
         val format: String,
         val country: String?,
+        val attestedOrigin: String?,
         val hasIdentityConflict: Boolean,
     )
 
@@ -388,6 +390,7 @@ class RatingEnrichmentCache private constructor(
             endDate = item.endDate,
             format = item.format.name,
             country = item.country,
+            attestedOrigin = item.knownCatalogOriginCode(),
             hasIdentityConflict = item.hasIdentityConflict,
         ),
     )
