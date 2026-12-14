@@ -212,6 +212,51 @@ class CatalogSearchIdentityReplayTest {
     }
 
     @Test
+    fun `The Kings Avatar adaptations and same provider Blue Period records remain distinct`() {
+        val kingMal = CatalogItem(
+            "mal",
+            "118730",
+            "The King's Avatar",
+            format = CatalogItemFormat.MANHUA,
+            startDate = "2015-09-10",
+            externalIds = mapOf("mal" to "118730"),
+        )
+        val kingHikka = kingMal.copy(
+            provider = "hikka",
+            providerId = "the-kings-avatar-fixture",
+            startDate = "2015-09-09",
+            externalIds = mapOf("mal" to "118730"),
+        )
+        val kingKitsu = kingMal.copy(
+            provider = "kitsu",
+            providerId = "57441",
+            startDate = "2020-08-08",
+            externalIds = mapOf("anilist" to "117000"),
+        )
+        val reconciledKing = mergeSearchCatalogItemsByVerifiedIdentity(listOf(kingMal, kingHikka, kingKitsu))
+        reconciledKing.size shouldBe 2
+        reconciledKing.any { it.provider == "kitsu" && it.providerId == "57441" } shouldBe true
+        collapseCorroboratedSearchDuplicates(reconciledKing).size shouldBe 2
+
+        val blueMain = CatalogItem(
+            "mal",
+            "107931",
+            "Blue Period",
+            format = CatalogItemFormat.MANGA,
+            startDate = "2017-06-24",
+            authors = listOf("Tsubasa Yamaguchi"),
+        )
+        val blueCollision = blueMain.copy(
+            providerId = "2310",
+            startDate = "2000-01-01",
+            authors = listOf("Shiuko Kano"),
+        )
+        mergeSearchCatalogItemsByVerifiedIdentity(listOf(blueMain, blueCollision)).size shouldBe 2
+        collapseCorroboratedSearchDuplicates(listOf(blueMain, blueCollision)) shouldBe
+            listOf(blueMain, blueCollision)
+    }
+
+    @Test
     fun `native details corroborate the principal edition without absorbing a same title extras record`() {
         val main = CatalogItem(
             "mal",
