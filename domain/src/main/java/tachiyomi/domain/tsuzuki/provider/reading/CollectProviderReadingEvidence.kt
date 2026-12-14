@@ -1881,7 +1881,7 @@ class CollectProviderReadingEvidence private constructor(
         return try {
             val preferred = bindingRepository.get(canonicalTitleId, descriptor.id, target.facetId)
                 ?.takeIf { it == selected && it.availability == ProviderBindingAvailability.AVAILABLE }
-                ?: return primary
+                ?: return ProviderReadingEvidenceCollection(complete = false)
             // A failed primary transport is NOT proof of an empty inventory.
             // Only the explicit native grant can open this independent lane.
             // On code11 a terminal preferred snapshot, populated or empty, is
