@@ -2267,7 +2267,10 @@ class CollectProviderReadingEvidence private constructor(
                         }
                     }
                 }
-                val observedAt = clock()
+                val initialPrefix = saved?.nativePrefix?.takeIf {
+                    requiresNativeGrant && it.matches(source.ref, saved.nextCursor)
+                }
+                val observedAt = initialPrefix?.observedAt ?: clock()
                 val sourceBinding = ProviderReadingBinding(
                     // Only an ephemeral transport to the existing paginated fetcher.
                     // It is NEVER inserted into ProviderReadingBindingRepository.
@@ -2288,6 +2291,9 @@ class CollectProviderReadingEvidence private constructor(
                 var lastPage = 0
                 var lastAcceptedCursor: ProviderCursor? = saved?.nextCursor
                 var acceptedPages = 0
+                var proofCursor = saved?.nextCursor
+                var nativePrefix = initialPrefix
+                var proofActive = requiresNativeGrant && (saved == null || initialPrefix != null)
                 traceSourceSchedule(
                     canonicalTitleId,
                     source.ref,
@@ -2335,6 +2341,7 @@ class CollectProviderReadingEvidence private constructor(
                                 nextCursor = lastAcceptedCursor,
                                 completedPages = pageCount,
                                 recordedAt = clock(),
+                                nativePrefix = nativePrefix.takeIf { proofActive },
                             )
                             progress += advance
                             // Safe for the outer deadline: the validated source pages have
@@ -2351,10 +2358,25 @@ class CollectProviderReadingEvidence private constructor(
                             // A complete technical page sequence is not an editorial
                             // snapshot. Never detach chapters from an unverified edition.
                             publishSnapshot = null,
-                            clock = clock,
+                            clock = { observedAt },
                             onPageAccepted = { nextCursor ->
                                 lastAcceptedCursor = nextCursor
                                 acceptedPages++
+                                if (proofActive) {
+                                    val (page, pageObservedAt) = trustedPages.last()
+                                    val keys = page.takeIf { rows ->
+                                        rows.all {
+                                            MangaAllReadingIdentity.accepts(source.ref, it.providerChapterId, it.language)
+                                        }
+                                    }?.map(ProviderChapterObservation::providerChapterId)
+                                    nativePrefix = keys?.let {
+                                        NativeMangaDotInventoryPrefix.extend(
+                                            source.ref, proofCursor, nativePrefix, nextCursor, it, pageObservedAt,
+                                        )
+                                    }
+                                    proofActive = nextCursor != null && nativePrefix != null
+                                    proofCursor = nextCursor
+                                }
                                 traceSourceProgress(
                                     canonicalTitleId,
                                     source.ref,
@@ -2428,6 +2450,7 @@ class CollectProviderReadingEvidence private constructor(
                             allowPartialPageLimit = true,
                             nativeSnapshotVersionCode = versionCode,
                             completedPagesBeforeResume = saved?.completedPages ?: 0,
+                            priorNativeChapterKeys = initialPrefix?.chapterKeys.orEmpty().toSet(),
                         )
                     }
                 } catch (error: kotlinx.coroutines.TimeoutCancellationException) {
