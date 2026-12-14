@@ -1317,6 +1317,13 @@ class TsuzukiSearchScreenModelTest {
         state.query shouldBe "Work"
         state.items.map(CatalogItem::providerId) shouldBe listOf("10")
         preferences.getRecentSearches() shouldBe listOf("Work")
+
+        model.retryCurrentSurface()
+        advanceUntilIdle()
+        val retried = model.state.value.shouldBeInstanceOf<SearchState.Results>()
+        retried.query shouldBe "Work"
+        retried.items.map(CatalogItem::providerId) shouldBe listOf("10")
+        preferences.getRecentSearches() shouldBe listOf("Work")
     }
 
     @Test
