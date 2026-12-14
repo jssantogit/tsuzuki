@@ -113,6 +113,42 @@ class SearchIntegrationsTest {
     }
 
     @Test
+    fun `revoked native details never reach duplicate evidence callbacks`() = runTest {
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val mal = CatalogItem(
+            "mal", "42", "Work", format = CatalogItemFormat.MANGA,
+            authors = listOf("Creator"), startDate = "2020", chapterCount = 10,
+        )
+        val anilist = mal.copy(provider = "anilist", providerId = "99")
+        var enabled = true
+        val provider = object : MetadataProvider {
+            override val integrationId = IntegrationId("anilist")
+            override suspend fun getDetails(externalId: String): Result<CatalogItem> {
+                started.complete(Unit)
+                release.await()
+                return Result.success(anilist.copy(externalIds = mapOf("mal" to "42")))
+            }
+        }
+        val mutableRegistry = object : IntegrationRegistry by registry(metadataProviders = listOf(provider)) {
+            override fun configurationFingerprint(): String = if (enabled) "initial" else "revoked"
+            override fun metadataProviders(): List<MetadataProvider> = if (enabled) listOf(provider) else emptyList()
+        }
+        val search = SearchIntegrations(mutableRegistry)
+        val partials = mutableListOf<SearchDuplicateEvidence>()
+        val operation = async {
+            search.fetchSearchDuplicateEvidence(listOf(mal, anilist), onDetailsReady = { partials += it })
+        }
+        started.await()
+        enabled = false
+        release.complete(Unit)
+
+        shouldThrow<CancellationException> { operation.await() }
+        partials shouldBe emptyList()
+        search.fetchSearchDuplicateEvidence(listOf(mal, anilist)) shouldBe SearchDuplicateEvidence()
+    }
+
+    @Test
     fun `native bibliography enrichment retains materializable aliases and extent without crosswalks`() {
         val search = SearchIntegrations(registry())
         val item = CatalogItem(
