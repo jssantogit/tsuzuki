@@ -63,6 +63,13 @@ The code17 package pin, publication gate and production source permissions remai
 - Apply equivalent configuration checks to bounded native-detail and creator-alias acquisition, including the intermediate details callback. Preserve the eight-detail/four-alias budgets and existing verification rules.
 - Regressions cover thrown exceptions with healthy peers and a fresh retry, revocation in both progressive and shared-cache search paths, and revocation before a native detail callback. Already published results require caller lifecycle handling; running calls are not proactively interrupted merely by a settings change until an admission check is reached. All new tests remain unexecuted.
 
+## Search and Discover UI lifecycle
+
+- Track the active typed query independently of rendered state; integration changes and retry restart that query, not Discover, without adding another recent-search entry. Explicit Discover navigation still clears the active query.
+- Await actual deferred shelf results in completion order rather than waiting for a fixed number of channel messages. A cancelled shelf now terminates its parent operation rather than leaving it awaiting a message that cannot arrive. Await enrichment and duplicate-evidence tasks to preserve cancellation semantics.
+- Reject stale Search/Discover snapshots and errors at UI publication using the operation generation and integration fingerprint. Discover also checks configuration at network-permit admission and before accepting returned provider rows. Preserve existing shared network concurrency and progressive publication.
+- Added regressions for retry and integration changes during active search, cancelled shelf completion, and queued Discover requests after configuration revocation. Tests and compilation remain pending the cumulative gate.
+
 ## Deferred until physical validation
 
 - Evaluate measured lifecycle and cache costs using authorized local fixtures. Existing isolated profiles are retained.
