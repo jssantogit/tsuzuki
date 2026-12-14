@@ -192,6 +192,33 @@ class CatalogSearchResultPresentationTest {
     }
 
     @Test
+    fun `exact identity fills zero extent only from unambiguous positive evidence`() {
+        val first = CatalogItem(
+            "mal",
+            "m1",
+            "Example",
+            format = CatalogItemFormat.MANGA,
+            chapterCount = 0,
+            volumeCount = 0,
+        )
+        val peer = first.copy(
+            provider = "kitsu",
+            providerId = "k1",
+            externalIds = mapOf("mal" to "m1"),
+            chapterCount = 30,
+            volumeCount = 4,
+        )
+        val merged = mergeSearchCatalogItemsByVerifiedIdentity(listOf(first, peer)).single()
+        merged.chapterCount shouldBe 30
+        merged.volumeCount shouldBe 4
+
+        val conflictingExtent = peer.copy(provider = "hikka", providerId = "h1", chapterCount = 60)
+        val ambiguous = mergeSearchCatalogItemsByVerifiedIdentity(listOf(first, peer, conflictingExtent)).single()
+        ambiguous.chapterCount shouldBe 0
+        ambiguous.volumeCount shouldBe 4
+    }
+
+    @Test
     fun `verified search rejects a dated spinoff crosswalk without losing the clean pair`() {
         val original = CatalogItem(
             provider = "kitsu",
