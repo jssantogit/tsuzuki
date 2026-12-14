@@ -54,6 +54,24 @@ internal fun isProviderPageUrlExpiring(url: String, nowSeconds: Long): Boolean {
     return expiry <= nowSeconds + 60
 }
 
+// A successful HTTP status does not prove the body is a page image. Reject
+// explicit API/error documents without changing handling of binary CDN types.
+internal fun isProviderReaderNonImageResponse(contentType: String?, prefix: ByteArray): Boolean {
+    val mime = contentType.orEmpty().substringBefore(';').trim().lowercase()
+    if (mime == "text/html" || mime == "application/xhtml+xml" ||
+        mime == "application/json" || mime.endsWith("+json")
+    ) {
+        return true
+    }
+    val text = prefix.decodeToString().trimStart('\uFEFF', ' ', '\t', '\r', '\n').lowercase()
+    return text.startsWith("<!doctype html") ||
+        text.startsWith("<html") ||
+        text.startsWith("<head") ||
+        text.startsWith("<body") ||
+        text.startsWith("{") ||
+        text.startsWith("[")
+}
+
 internal class ProviderHttpPageException(
     message: String,
     cause: Throwable? = null,
@@ -429,6 +447,14 @@ internal class ProviderHttpPageLoader(
                                     throw ProviderHttpPageException(
                                         "Provider Reader page exceeds the image byte limit",
                                         diagnosticFailure = DiagnosticProviderHttpFailure.RESPONSE_LIMIT,
+                                    )
+                                }
+
+                                val contentType = value.header("Content-Type")
+                                if (isProviderReaderNonImageResponse(contentType, value.peekBody(512L).bytes())) {
+                                    throw ProviderHttpPageException(
+                                        "Provider Reader received a non-image response",
+                                        responseContentType = contentType,
                                     )
                                 }
 
