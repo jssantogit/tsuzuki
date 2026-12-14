@@ -773,13 +773,15 @@ class SearchIntegrations(
         val activeProviderIds = providers.map { it.integrationId.value }.toSet()
         val configurationFingerprint = registry.configurationFingerprint()
         val publishMutex = Mutex()
+        fun configurationCurrent(): Boolean =
+            registry.configurationFingerprint() == configurationFingerprint
 
         val preparedItems = items.map { item ->
             val safeItem = if (item.hasIdentityConflict) item.withQuarantinedIdentity() else item
             safeItem.withRatingScores(safeItem.activeScores(activeProviderIds))
         }
         preparedItems.forEachIndexed { index, prepared ->
-            if (prepared != items[index]) {
+            if (prepared != items[index] && configurationCurrent()) {
                 onItem(index, prepared)
             }
         }
@@ -797,11 +799,16 @@ class SearchIntegrations(
                         var lastPublished = preparedItems[index]
                         suspend fun publish(updated: CatalogItem) {
                             if (updated != lastPublished) {
-                                publishMutex.withLock { onItem(index, updated) }
-                                lastPublished = updated
+                                publishMutex.withLock {
+                                    if (configurationCurrent()) {
+                                        onItem(index, updated)
+                                        lastPublished = updated
+                                    }
+                                }
                             }
                         }
                         val enriched = itemEnrichmentGate.withPermit {
+                            if (!configurationCurrent()) return@withPermit preparedItems[index]
                             enrichRatingItem(
                                 item = preparedItems[index],
                                 candidatesByProvider = candidatesByProvider,
@@ -829,6 +836,20 @@ class SearchIntegrations(
                 outcome = error.toCatalogDiagnosticOutcome(),
             )
             throw error
+        }
+        if (!configurationCurrent()) {
+            // A result obtained under revoked integration settings cannot add
+            // scores or crosswalks. Restore the original native rows and filter
+            // their ratings using the current settings, including earlier partials.
+            val restored = refreshProjectedRatings(items)
+            restored.forEachIndexed { index, item -> onItem(index, item) }
+            trace.child().event(
+                subsystem = DiagnosticSubsystem.CATALOG,
+                name = DiagnosticEventName.WORKFLOW_COMPLETED,
+                stage = DiagnosticStage.COMPLETE,
+                outcome = DiagnosticOutcome.REJECTED,
+            )
+            return@coroutineScope restored
         }
         trace.child().event(
             subsystem = DiagnosticSubsystem.CATALOG,
@@ -876,6 +897,9 @@ class SearchIntegrations(
                     val startedAtNanos = System.nanoTime()
                     val result = try {
                         semaphore.withPermit {
+                            if (registry.configurationFingerprint() != configurationFingerprint) {
+                                return@withPermit Result.success(emptyMap())
+                            }
                             ratingEnrichmentCache.resolveExternalIds(
                                 item = item,
                                 provider = provider,
@@ -939,6 +963,7 @@ class SearchIntegrations(
             .awaitAll()
             .flatten()
 
+        if (registry.configurationFingerprint() != configurationFingerprint) return@coroutineScope item
         val identifiedItem = item.reconcileRatingIdentities(resolvedIdentities)
         if (identifiedItem.hasIdentityConflict) {
             recordCatalogRatingSummary(trace, item, identifiedItem)
@@ -970,6 +995,9 @@ class SearchIntegrations(
                         val startedAtNanos = System.nanoTime()
                         val result = try {
                             semaphore.withPermit {
+                                if (registry.configurationFingerprint() != configurationFingerprint) {
+                                    return@withPermit Result.success(null)
+                                }
                                 ratingEnrichmentCache.ratingFor(
                                     item = identifiedItem,
                                     provider = provider,
