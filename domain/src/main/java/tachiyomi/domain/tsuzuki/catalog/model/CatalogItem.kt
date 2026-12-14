@@ -223,6 +223,7 @@ fun mergeCatalogItemsByVerifiedIdentity(items: List<CatalogItem>): List<CatalogI
 internal fun mergeCatalogItemsByVerifiedIdentity(
     items: List<CatalogItem>,
     rejectPublicationConflicts: Boolean,
+    creatorConflict: (CatalogItem, CatalogItem) -> Boolean = ::contradictsCreatorRoles,
 ): List<CatalogItem> {
     val groups = linkedMapOf<Int, MutableList<CatalogItem>>()
     val owners = mutableMapOf<Pair<String, String>, Int>()
@@ -257,7 +258,7 @@ internal fun mergeCatalogItemsByVerifiedIdentity(
         val conflicting = group.flatMap { it.identityKeys() }
             .groupBy({ it.first }, { it.second })
             .any { (_, ids) -> ids.distinct().size > 1 }
-        val publicationConflict = rejectPublicationConflicts && groupHasPublicationConflict(group)
+        val publicationConflict = rejectPublicationConflicts && groupHasPublicationConflict(group, creatorConflict)
         val quarantined = group.any {
             it.hasIdentityConflict || it.identityConflict || it.hasDisconnectedIdentityEvidence()
         }
@@ -277,13 +278,16 @@ internal fun mergeCatalogItemsByVerifiedIdentity(
     }
 }
 
-private fun groupHasPublicationConflict(group: List<CatalogItem>): Boolean {
+private fun groupHasPublicationConflict(
+    group: List<CatalogItem>,
+    creatorConflict: (CatalogItem, CatalogItem) -> Boolean,
+): Boolean {
     val formats = group.map(CatalogItem::format).filter { it != CatalogItemFormat.UNKNOWN }.distinct()
     val conflictingPairs = group.indices.any { left ->
         (left + 1 until group.size).any { right ->
             conflictsVerifiedPublicationDate(group[left], group[right]) ||
                 hasDistinctPrimaryEdition(group[left], group[right]) ||
-                contradictsCreatorRoles(group[left], group[right])
+                creatorConflict(group[left], group[right])
         }
     }
     return formats.size > 1 || conflictingPairs

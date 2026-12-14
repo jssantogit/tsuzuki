@@ -506,6 +506,32 @@ internal fun contradictsCreatorRoles(left: CatalogItem, right: CatalogItem): Boo
         (leftArtists.isNotEmpty() && rightArtists.isNotEmpty() && leftArtists.intersect(rightArtists).isEmpty())
 }
 
+/**
+ * Work-local, role-local aliases corroborate an already published crosswalk.
+ * Never donate aliases from another work or persist them as displayed credits.
+ */
+private fun creatorConflictWithVerifiedAliases(
+    left: CatalogItem,
+    right: CatalogItem,
+    aliases: Map<Pair<String, String>, List<SearchCreatorAliasGroup>>,
+): Boolean {
+    if (aliases.isEmpty()) return contradictsCreatorRoles(left, right)
+    fun names(item: CatalogItem, role: CreatorCreditRole): Set<String> {
+        val original = item.searchCreatorKeys(role)
+        if (original.isEmpty()) return original
+        val own = aliases[item.provider to item.providerId].orEmpty()
+            .filter { it.role == role && it.names.size in 1..33 }
+            .map { group -> group.names.flatMap(::creatorComparisonKeys).toSet() }
+            .filter { it.intersect(original).isNotEmpty() }
+        return original + own.flatten()
+    }
+    return CreatorCreditRole.entries.any { role ->
+        val a = names(left, role)
+        val b = names(right, role)
+        a.isNotEmpty() && b.isNotEmpty() && a.intersect(b).isEmpty()
+    }
+}
+
 private fun sharesPublishedSearchIdentity(left: CatalogItem, right: CatalogItem): Boolean {
     if (left.externalIds[left.provider]?.let { it != left.providerId } == true ||
         right.externalIds[right.provider]?.let { it != right.providerId } == true
@@ -524,7 +550,11 @@ private fun hasConflictingSearchExtent(left: CatalogItem, right: CatalogItem): B
         (leftVolumes != null && rightVolumes != null && leftVolumes != rightVolumes)
 }
 
-private fun contradictsSearchDuplicate(left: CatalogItem, right: CatalogItem): Boolean {
+private fun contradictsSearchDuplicate(
+    left: CatalogItem,
+    right: CatalogItem,
+    creatorConflict: (CatalogItem, CatalogItem) -> Boolean = ::contradictsCreatorRoles,
+): Boolean {
     if (left.hasIdentityConflict || right.hasIdentityConflict) return true
     if (left.provider == right.provider || left.format != right.format) return true
     if (conflictsCatalogOrigin(left, right)) return true
@@ -537,7 +567,7 @@ private fun contradictsSearchDuplicate(left: CatalogItem, right: CatalogItem): B
     // Without a shared published identity, incompatible extents are evidence
     // against a title/creator-only duplicate claim (e.g. parallel adaptations).
     if (!sharesPublishedSearchIdentity(left, right) && hasConflictingSearchExtent(left, right)) return true
-    if (contradictsCreatorRoles(left, right)) return true
+    if (creatorConflict(left, right)) return true
     return false
 }
 
@@ -975,13 +1005,14 @@ internal fun reconcileNativeCatalogDetailIdentities(
 fun recoverVerifiedCatalogIdentity(
     items: List<CatalogItem>,
     details: Map<Pair<String, String>, CatalogItem>,
+    creatorAliases: Map<Pair<String, String>, List<SearchCreatorAliasGroup>> = emptyMap(),
 ): CatalogItem? {
     if (items.size < 2 || items.none(CatalogItem::hasIdentityConflict)) return null
     if (items.distinctBy { it.provider to it.providerId }.size != items.size) return null
     val refreshed = items.map { item ->
         refreshQuarantinedNativeRecord(item, details) ?: return null
     }
-    val merged = mergeSearchCatalogItemsByVerifiedIdentity(refreshed)
+    val merged = mergeSearchCatalogItemsByVerifiedIdentity(refreshed, creatorAliases)
         .singleOrNull()?.takeUnless(CatalogItem::hasIdentityConflict) ?: return null
     val identities = merged.externalIds + (merged.provider to merged.providerId)
     if (refreshed.any { item ->
@@ -1101,12 +1132,16 @@ internal fun catalogIdentityRecoveryGroups(items: List<CatalogItem>): List<List<
  * from a freshly verified component. Retained quarantine evidence also counts
  * as a claim here, even though it cannot establish an identity.
  */
-internal fun canSeparateUnrefreshedCatalogRecord(left: CatalogItem, right: CatalogItem): Boolean {
+internal fun canSeparateUnrefreshedCatalogRecord(
+    left: CatalogItem,
+    right: CatalogItem,
+    creatorAliases: Map<Pair<String, String>, List<SearchCreatorAliasGroup>> = emptyMap(),
+): Boolean {
     if (rawCatalogIdentityClaims(left).intersect(rawCatalogIdentityClaims(right)).isNotEmpty()) return false
     val distinctFormat = left.format != CatalogItemFormat.UNKNOWN &&
         right.format != CatalogItemFormat.UNKNOWN && left.format != right.format
     return distinctFormat || conflictsCatalogOrigin(left, right) ||
-        hasDistinctPrimaryEdition(left, right) || contradictsCreatorRoles(left, right)
+        hasDistinctPrimaryEdition(left, right) || creatorConflictWithVerifiedAliases(left, right, creatorAliases)
 }
 
 /** Verify native detail acquisition without claiming that its whole group has recovered. */
@@ -1127,6 +1162,7 @@ internal fun verifiesNativeCatalogDetail(item: CatalogItem, detail: CatalogItem)
 private fun recoverVerifiedCatalogSubgroups(
     items: List<CatalogItem>,
     details: Map<Pair<String, String>, CatalogItem>,
+    creatorAliases: Map<Pair<String, String>, List<SearchCreatorAliasGroup>> = emptyMap(),
 ): List<Pair<List<Int>, CatalogItem>> {
     if (items.distinctBy { it.provider to it.providerId }.size != items.size) return emptyList()
     val refreshed = items.mapIndexedNotNull { index, item ->
@@ -1134,7 +1170,7 @@ private fun recoverVerifiedCatalogSubgroups(
         index to (refreshQuarantinedNativeRecord(item, details) ?: return emptyList())
     }.toMap()
     if (refreshed.size < 2) return emptyList()
-    return mergeSearchCatalogItemsByVerifiedIdentity(refreshed.values.toList()).mapNotNull { merged ->
+    return mergeSearchCatalogItemsByVerifiedIdentity(refreshed.values.toList(), creatorAliases).mapNotNull { merged ->
         if (merged.hasIdentityConflict) return@mapNotNull null
         val ids = merged.identityKeys()
         val members = refreshed.keys.filter { index ->
@@ -1151,8 +1187,14 @@ private fun recoverVerifiedCatalogSubgroups(
                     if (outside != null) {
                         outside.identityKeys().any { it in ids }
                     } else {
-                        !canSeparateUnrefreshedCatalogRecord(merged, items[index]) ||
-                            members.any { !canSeparateUnrefreshedCatalogRecord(refreshed.getValue(it), items[index]) }
+                        !canSeparateUnrefreshedCatalogRecord(merged, items[index], creatorAliases) ||
+                            members.any {
+                                !canSeparateUnrefreshedCatalogRecord(
+                                    refreshed.getValue(it),
+                                    items[index],
+                                    creatorAliases,
+                                )
+                            }
                     }
                 }
             }
@@ -1171,6 +1213,7 @@ private fun recoverVerifiedCatalogSubgroups(
 internal fun reconcileSearchIdentityGroupsAfterDetails(
     items: List<CatalogItem>,
     details: Map<Pair<String, String>, CatalogItem>,
+    creatorAliases: Map<Pair<String, String>, List<SearchCreatorAliasGroup>> = emptyMap(),
 ): List<CatalogItem> {
     val reconciled = reconcileNativeCatalogDetailIdentities(items, details)
     if (details.isEmpty() || items.none(CatalogItem::hasIdentityConflict)) return reconciled
@@ -1178,12 +1221,12 @@ internal fun reconcileSearchIdentityGroupsAfterDetails(
     val consumed = mutableSetOf<Int>()
     catalogIdentityRecoveryGroups(items).forEach { indices ->
         val candidates = indices.map(items::get)
-        val recovered = recoverVerifiedCatalogIdentity(candidates, details)
+        val recovered = recoverVerifiedCatalogIdentity(candidates, details, creatorAliases)
         if (recovered != null) {
             replacements[indices.first()] = recovered
             consumed.addAll(indices.drop(1))
         } else {
-            recoverVerifiedCatalogSubgroups(candidates, details).forEach { (members, identity) ->
+            recoverVerifiedCatalogSubgroups(candidates, details, creatorAliases).forEach { (members, identity) ->
                 val originalIndices = members.map(indices::get)
                 replacements[originalIndices.first()] = identity
                 consumed.addAll(originalIndices.drop(1))
@@ -1201,7 +1244,13 @@ internal fun reconcileSearchIdentityGroupsAfterDetails(
  * target and format, creator roles, edition or publication date contradict it.
  * Other independently compatible rows can still consolidate. Keep rejected rows selectable.
  */
-internal fun mergeSearchCatalogItemsByVerifiedIdentity(items: List<CatalogItem>): List<CatalogItem> {
+internal fun mergeSearchCatalogItemsByVerifiedIdentity(
+    items: List<CatalogItem>,
+    creatorAliases: Map<Pair<String, String>, List<SearchCreatorAliasGroup>> = emptyMap(),
+): List<CatalogItem> {
+    val creatorConflict: (CatalogItem, CatalogItem) -> Boolean = { left, right ->
+        creatorConflictWithVerifiedAliases(left, right, creatorAliases)
+    }
     val identityClaimRows = mutableMapOf<Pair<String, String>, MutableList<CatalogItem>>()
     items.forEach { item ->
         identityClaimRows.getOrPut(item.provider to item.providerId) { mutableListOf() } += item
@@ -1216,7 +1265,7 @@ internal fun mergeSearchCatalogItemsByVerifiedIdentity(items: List<CatalogItem>)
             target.format != CatalogItemFormat.UNKNOWN && item.format != target.format
         return formatConflict || conflictsCatalogOrigin(item, target) ||
             conflictsVerifiedPublicationDate(item, target) ||
-            hasDistinctPrimaryEdition(item, target) || contradictsCreatorRoles(item, target)
+            hasDistinctPrimaryEdition(item, target) || creatorConflict(item, target)
     }
     val rejectedClaims = items.map { item ->
         item.externalIds.filter { (provider, id) ->
@@ -1266,13 +1315,18 @@ internal fun mergeSearchCatalogItemsByVerifiedIdentity(items: List<CatalogItem>)
             val peer = stripped[peerIndex]
             val directlyLinked = item.externalIds[peer.provider] == peer.providerId ||
                 peer.externalIds[item.provider] == item.providerId
-            directlyLinked && !contradictsSearchDuplicate(item, peer) && sharesCorroboratableSearchName(item, peer)
+            directlyLinked && !contradictsSearchDuplicate(item, peer, creatorConflict) &&
+                sharesCorroboratableSearchName(item, peer)
         }
         if (anchored) item else item.withQuarantinedIdentity()
     }
     // Rows that share a published crosswalk are checked against each other above,
     // even when no native record for that namespace appears in the search results.
-    return mergeCatalogItemsByVerifiedIdentity(checked, rejectPublicationConflicts = true)
+    return mergeCatalogItemsByVerifiedIdentity(
+        checked,
+        rejectPublicationConflicts = true,
+        creatorConflict = creatorConflict,
+    )
 }
 
 /**

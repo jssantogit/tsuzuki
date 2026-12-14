@@ -270,19 +270,41 @@ class MangaAllSmokeProbe(
                                     nativeDetails,
                                     existing = searchResult.duplicateEvidence.creatorAliases,
                                 ) + searchResult.duplicateEvidence.creatorAliases
-                                val projection = searchIntegrations.projectSearchResultsWithGroups(
+                                val recovered = recoverVerifiedCatalogIdentity(eligible, nativeDetails, creatorAliases)
+                                val consolidatedWithAliases = searchIntegrations.consolidateEnrichedResults(
                                     detailCandidates,
-                                    SearchDuplicateEvidence(
-                                        details = nativeDetails,
-                                        creatorAliases = creatorAliases,
-                                    ),
+                                    nativeDetails,
+                                    creatorAliases,
                                 )
-                                val native = selectCorroboratedSmokeCandidate(eligible, projection)
-                                if (native != null) {
-                                    // Retain verified native aliases and extent for materialization.
-                                    // Never import the visual peers' IDs or metadata.
-                                    selected = searchIntegrations.enrichSearchNativeBibliography(native, nativeDetails)
+                                val mergedWithAliases = recovered
+                                    ?: selectFullyVerifiedSmokeDetailIdentity(eligible, consolidatedWithAliases)
+                                if (mergedWithAliases != null) {
+                                    selected = searchIntegrations.refreshProjectedRatings(
+                                        listOf(mergedWithAliases),
+                                    ).single()
+                                    verifiedDetailMerge = true
                                     corroborated = true
+                                } else {
+                                    selected = selectSmokePrincipalEdition(query, eligible, consolidatedWithAliases)
+                                    explicitPrincipalEdition = selected != null
+                                }
+                                if (selected == null) {
+                                    val projection = searchIntegrations.projectSearchResultsWithGroups(
+                                        detailCandidates,
+                                        SearchDuplicateEvidence(
+                                            details = nativeDetails,
+                                            creatorAliases = creatorAliases,
+                                        ),
+                                    )
+                                    val native = selectCorroboratedSmokeCandidate(eligible, projection)
+                                    if (native != null) {
+                                        // No visual-peer IDs or metadata may enter materialization.
+                                        selected = searchIntegrations.enrichSearchNativeBibliography(
+                                            native,
+                                            nativeDetails,
+                                        )
+                                        corroborated = true
+                                    }
                                 }
                             }
                         }

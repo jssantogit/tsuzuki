@@ -736,7 +736,7 @@ internal suspend fun executeCatalogSearchPresentation(
         var ratingsStarted = false
         suspend fun publish() {
             val rows = if (ratingsStarted || details.details.isNotEmpty()) {
-                searchIntegrations.consolidateEnrichedResults(candidates, details.details)
+                searchIntegrations.consolidateEnrichedResults(candidates, details.details, details.creatorAliases)
             } else {
                 candidates.toList()
             }

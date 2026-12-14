@@ -2,6 +2,7 @@ package tachiyomi.domain.tsuzuki.catalog.model
 
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
+import tachiyomi.domain.tsuzuki.integration.CreatorCreditRole
 
 /**
  * Synthetic replay through the actual catalog and search presentation functions.
@@ -514,6 +515,58 @@ class CatalogSearchIdentityReplayTest {
             recoverVerifiedCatalogIdentity(quarantined, details + (key to rejected)) shouldBe null
         }
         recoverVerifiedCatalogIdentity(quarantined.take(1), details) shouldBe null
+    }
+
+    @Test
+    fun `published creator aliases recover exact crosswalk without granting inferred identities`() {
+        val mal = original.copy(
+            provider = "mal",
+            providerId = "141833",
+            title = "The Summer Hikaru Died",
+            authors = listOf("Mokumokuren"),
+            artists = listOf("Mokumokuren"),
+            country = "JP",
+            externalIds = emptyMap(),
+        )
+        val ani = mal.copy(
+            provider = "anilist",
+            providerId = "138603",
+            authors = listOf("Mokmok Len"),
+            artists = listOf("Mokmok Len"),
+            externalIds = mapOf("mal" to mal.providerId),
+        )
+        val rows = listOf(mal, ani)
+        val quarantined = mergeSearchCatalogItemsByVerifiedIdentity(rows)
+        quarantined.size shouldBe 2
+        quarantined.any(CatalogItem::hasIdentityConflict) shouldBe true
+        val details = rows.associateBy { it.provider to it.providerId }
+        val key = ani.provider to ani.providerId
+        val aliases = mapOf(
+            key to CreatorCreditRole.entries.map { role ->
+                SearchCreatorAliasGroup(role, setOf("Mokmok Len", "Mokumokuren"))
+            },
+        )
+        recoverVerifiedCatalogIdentity(quarantined, details) shouldBe null
+        val recovered = recoverVerifiedCatalogIdentity(quarantined, details, aliases)
+        recovered?.externalIds shouldBe mapOf("mal" to "141833", "anilist" to "138603")
+        recovered?.authors shouldBe mal.authors
+        recovered?.artists shouldBe mal.artists
+        recovered?.hasIdentityConflict shouldBe false
+
+        val roleOnly = aliases.mapValues { (_, groups) -> groups.filter { it.role == CreatorCreditRole.AUTHOR } }
+        recoverVerifiedCatalogIdentity(quarantined, details, roleOnly) shouldBe null
+        val otherWork = mapOf(("anilist" to "unrelated") to aliases.getValue(key))
+        recoverVerifiedCatalogIdentity(quarantined, details, otherWork) shouldBe null
+        recoverVerifiedCatalogIdentity(quarantined, details - key, aliases) shouldBe null
+        for (rejected in listOf(
+            ani.copy(externalIds = emptyMap()),
+            ani.copy(externalIds = mapOf("mal" to "999")),
+            ani.copy(country = "KR"),
+            ani.copy(format = CatalogItemFormat.NOVEL),
+            ani.copy(startDate = "2022-01-01"),
+        )) {
+            recoverVerifiedCatalogIdentity(quarantined, details + (key to rejected), aliases) shouldBe null
+        }
     }
 
     @Test

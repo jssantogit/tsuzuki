@@ -150,8 +150,12 @@ class SearchIntegrations(
     fun consolidateEnrichedResults(
         items: List<CatalogItem>,
         nativeDetails: Map<Pair<String, String>, CatalogItem>,
+        creatorAliases: Map<Pair<String, String>, List<SearchCreatorAliasGroup>> = emptyMap(),
     ): List<CatalogItem> = refreshProjectedRatings(
-        mergeSearchCatalogItemsByVerifiedIdentity(reconcileSearchIdentityGroupsAfterDetails(items, nativeDetails)),
+        mergeSearchCatalogItemsByVerifiedIdentity(
+            reconcileSearchIdentityGroupsAfterDetails(items, nativeDetails, creatorAliases),
+            creatorAliases,
+        ),
     )
 
     /**
@@ -448,7 +452,7 @@ class SearchIntegrations(
             if (key in existing) return@mapNotNull null
             val provider = providers[item.provider] as? CreatorAliasProvider ?: return@mapNotNull null
             val detail = details[item.provider to item.providerId] ?: item
-            if (detail.hasIdentityConflict || mergeVerifiedNativeRatingMetadata(item, detail) == null) {
+            if (detail.hasIdentityConflict || !verifiesNativeCatalogDetail(item, detail)) {
                 return@mapNotNull null
             }
             if (detail.authors.isEmpty() && detail.artists.isEmpty()) return@mapNotNull null
