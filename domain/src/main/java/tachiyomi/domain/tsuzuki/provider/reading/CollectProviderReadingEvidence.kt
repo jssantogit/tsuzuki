@@ -466,10 +466,10 @@ class CollectProviderReadingEvidence private constructor(
                             // A completed preferred snapshot is not contingent on another
                             // internal source being available. Give supplementation its
                             // own bounded lane after the primary deadline has finished.
-                            val selected = preferredBinding ?: blockedPreferredBinding
                             val blockedFallback = preferredBinding == null && blockedPreferredBinding != null &&
                                 target.registration.descriptor.id.value == "app.tsuzuki.mangaall" &&
                                 target.registration.descriptor.version.code in setOf(11L, 12L, 13L, 14L, 15L, 16L)
+                            val selected = preferredBinding ?: blockedPreferredBinding.takeIf { blockedFallback }
                             if (stillEnabled && targetCreators != null && selected != null &&
                                 (blockedFallback || !blocksCollection(selected))
                             ) {
@@ -1872,9 +1872,12 @@ class CollectProviderReadingEvidence private constructor(
                 )
             }
             if (providerRegistry.registration(descriptor.id) != target.registration ||
+                !providerCollectionIdentityCurrent(canonicalTitleId) ||
                 bindingRepository.get(canonicalTitleId, descriptor.id, target.facetId) != preferred
             ) {
-                return primary.copy(complete = false)
+                // The primary result has not been published yet. Do not retain
+                // a stale snapshot or cursor across a registration/binding change.
+                return ProviderReadingEvidenceCollection(complete = false)
             }
             if (supplementary == null) {
                 trace(canonicalTitleId, target, DiagnosticStage.READ, DiagnosticOutcome.TIMEOUT)
@@ -1889,10 +1892,18 @@ class CollectProviderReadingEvidence private constructor(
             }.toSet()
             val acceptedEvidence = accepted.filter { it.first in allowed }.map { it.second }
             val acceptedProgress = ready.filter { it.ref in allowed }
-            primary.copy(
-                complete = primary.complete && supplementary?.complete == true && refs.all { it in allowed },
-                partialEvidence = primary.partialEvidence + acceptedEvidence,
-                cursorProgress = primary.cursorProgress + acceptedProgress,
+            val primaryStillAuthorized = !blocksCollection(preferred) &&
+                (!MangaAllNativeChapterCoverage.supports(descriptor.version.code, preferred.ref) ||
+                    nativeCoverageStillAuthorized(target, preferred.ref))
+            val retainedPrimary = if (primaryStillAuthorized) {
+                primary
+            } else {
+                ProviderReadingEvidenceCollection(complete = false)
+            }
+            retainedPrimary.copy(
+                complete = retainedPrimary.complete && supplementary?.complete == true && refs.all { it in allowed },
+                partialEvidence = retainedPrimary.partialEvidence + acceptedEvidence,
+                cursorProgress = retainedPrimary.cursorProgress + acceptedProgress,
             )
         } catch (error: CancellationException) {
             throw error
