@@ -5405,6 +5405,90 @@ class CollectProviderReadingEvidenceTest {
     }
 
     @Test
+    fun `code17 unbound collection gets an independent bounded lane without repeating lookup`() = runTest {
+        val mangaAll = ProviderId("app.tsuzuki.mangaall")
+        val metadataId = IntegrationId("mal")
+        val metadata = mockk<CanonicalMetadataSnapshotRepository>()
+        coEvery { metadata.get(canonicalTitle.id) } returns CanonicalMetadataSnapshot(
+            canonicalTitleId = canonicalTitle.id,
+            configurationFingerprint = "current",
+            metadata = ResolvedMetadata(
+                authors = ProvenancedMetadata(listOf("Hiromu Arakawa"), metadataId, externalId = "verified"),
+                externalIds = mapOf(metadataId to "verified"),
+            ),
+            refreshedAt = 42L,
+        )
+        val bindings = MemoryBindingRepository()
+        val associations = MemoryWorkSourceAssociationRepository()
+        val candidates = (1..6).map { index ->
+            ProviderWorkCandidate(
+                externalWorkId = "mangafire:work-$index",
+                title = "Dandadan",
+                language = "en",
+                authors = listOf("Hiromu Arakawa"),
+                detailOutcome = ProviderWorkDetailOutcome.VERIFIED_NO_ALIASES,
+                coverageOutcome = ProviderCoverageOutcome.OBSERVED,
+                coverageObservedCount = 1,
+                coverageMinMilli = 1_000,
+                coverageMaxMilli = 1_000,
+            )
+        }
+        var lookupCalls = 0
+        val reads = mutableListOf<String>()
+        val collector = CollectProviderReadingEvidence(
+            canonicalTitleRepository = titleRepository(canonicalTitle),
+            providerRegistry = registry(provider = mangaAll, versionCode = 17L),
+            gateway = gateway(
+                lookupHandler = { request ->
+                    lookupCalls++
+                    if (request.cursor != null) {
+                        kotlinx.coroutines.delay(10_000)
+                        error("Lookup deadline must expire")
+                    }
+                    ProviderCallResult.Success(ProviderPage(candidates, ProviderCursor("next")))
+                },
+                chaptersHandler = { request ->
+                    val workId = request.binding.externalWorkId
+                    reads += workId
+                    kotlinx.coroutines.delay(4_500)
+                    ProviderCallResult.Success(
+                        ProviderPage(
+                            listOf(
+                                ProviderChapterObservation(
+                                    "mangafire:chapter-${workId.substringAfterLast('-')}",
+                                    "Chapter 1",
+                                    1.0,
+                                    language = "en",
+                                ),
+                            ),
+                            null,
+                        ),
+                    )
+                },
+                expectedProviderId = mangaAll,
+            ),
+            bindingRepository = bindings,
+            evidenceAdapter = ProviderChapterEvidenceAdapter(),
+            clock = { 42L },
+            canonicalMetadataSnapshotRepository = metadata,
+            workSourceAssociationRepository = associations,
+        )
+        val started = testScheduler.currentTime
+        val result = withTimeoutOrNull(35_000L) { collector.execute(canonicalTitle.id) }
+        (result != null) shouldBe true
+        result!!.complete shouldBe false
+        result.bindingCount shouldBe 0
+        result.snapshots shouldBe emptyList()
+        bindings.getByTitle(canonicalTitle.id) shouldBe emptyList()
+        lookupCalls shouldBe 2
+        reads.toSet() shouldBe candidates.map { it.externalWorkId }.toSet()
+        reads.size shouldBe candidates.size
+        result.partialEvidence.size shouldBe candidates.size
+        result.partialEvidence.all { it.authority == ChapterEvidenceAuthority.PROVIDER_PROVISIONAL } shouldBe true
+        (testScheduler.currentTime - started > 20_000L) shouldBe true
+    }
+
+    @Test
     fun `MangaAll incomplete lookup retains provisional chapters without binding`() = runBlocking<Unit> {
         val mangaAll = ProviderId("app.tsuzuki.mangaall")
         val metadataId = IntegrationId("mal")
