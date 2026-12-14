@@ -993,15 +993,29 @@ private fun refreshQuarantinedNativeRecord(
 ): CatalogItem? {
     val detail = details[item.provider to item.providerId] ?: return null
     val baseline = if (item.hasIdentityConflict) {
-        item.withQuarantinedIdentity().copy(hasIdentityConflict = false)
+        item.withQuarantinedIdentity().copy(
+            hasIdentityConflict = false,
+            identityConflict = false,
+            identityEvidence = emptyList(),
+            metadataEvidence = item.metadataEvidence.filter {
+                it.provider == item.provider && it.providerWorkId == item.providerId
+            },
+        )
     } else {
         item
     }
+    if (detail.safeExternalIdsOrNull() == null) return null
     if (!acceptsNativeSearchEvidence(baseline, detail, emptyList())) return null
     val published = detail.externalIds.filter { (provider, id) ->
         provider.isNotBlank() && id.isNotBlank()
     }
-    return baseline.withVerifiedNativeBibliography(detail).copy(externalIds = baseline.externalIds + published)
+    return baseline.withVerifiedNativeBibliography(detail).copy(
+        externalIds = baseline.externalIds + published,
+        identityEvidence = detail.identityEvidence,
+        titleEvidence = (baseline.titleEvidence + detail.titleEvidence).distinct(),
+        metadataEvidence = detail.metadataEvidence.ifEmpty { baseline.metadataEvidence },
+        tagEvidence = detail.tagEvidence,
+    )
 }
 
 /** Keep the most precise compatible native date without overwriting a known date. */
@@ -1136,6 +1150,12 @@ internal fun mergeSearchCatalogItemsByVerifiedIdentity(items: List<CatalogItem>)
                 .filterNot { it.provider in rejected }
             item.copy(
                 externalIds = item.externalIds - rejected,
+                identityEvidence = item.identityEvidence.filterNot {
+                    it.sourceProvider in rejected || it.targetProvider in rejected
+                },
+                titleEvidence = item.titleEvidence.filterNot { it.provider in rejected },
+                metadataEvidence = item.metadataEvidence.filterNot { it.provider in rejected },
+                tagEvidence = item.tagEvidence.filterNot { it.provider in rejected },
                 scores = safeScores,
                 score = safeScores.firstOrNull(),
                 tsuzukiRating = null,
