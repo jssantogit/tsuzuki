@@ -77,7 +77,6 @@ class ProviderReaderImagePayloadTest {
         ProviderReaderImagePayload.hasValidContainer(file) shouldBe false
     }
 
-
     @Test
     fun `JPEG container requires frame scan and terminal marker`() {
         val baseline = Base64.getDecoder().decode(
@@ -97,6 +96,29 @@ class ProviderReaderImagePayloadTest {
             file.writeBytes(jpeg + byteArrayOf(0))
             ProviderReaderImagePayload.hasValidContainer(file) shouldBe false
         }
+    }
+
+    @Test
+    fun `JPEG entropy markers may span the read buffer boundary`() {
+        // Structural fixture only: one frame and one scan, not a pixel decode.
+        val header = byteArrayOf(
+            0xff.toByte(), 0xd8.toByte(),
+            0xff.toByte(), 0xc0.toByte(), 0, 11, 8, 0, 1, 0, 1, 1, 1, 0x11, 0,
+            0xff.toByte(), 0xda.toByte(), 0, 8, 1, 1, 0, 0, 63, 0,
+        )
+        val file = File(tempDir, "buffered.jpg")
+        val entropy = ByteArray(8191) { 1 }
+        val stuffed = byteArrayOf(0xff.toByte(), 0, 1)
+        val end = byteArrayOf(0xff.toByte(), 0xd9.toByte())
+
+        file.writeBytes(header + entropy + end)
+        ProviderReaderImagePayload.hasValidContainer(file) shouldBe true
+
+        file.writeBytes(header + entropy + stuffed + end)
+        ProviderReaderImagePayload.hasValidContainer(file) shouldBe true
+
+        file.writeBytes(header + entropy + byteArrayOf(0xff.toByte()))
+        ProviderReaderImagePayload.hasValidContainer(file) shouldBe false
     }
 
     @Test
