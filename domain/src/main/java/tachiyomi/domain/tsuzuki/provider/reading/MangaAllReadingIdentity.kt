@@ -118,6 +118,10 @@ object MangaAllReadingIdentity {
     /** A language facet is requested, not evidence that translated pages exist. */
     fun supportsRequestedLanguage(ref: ProviderBindingRef, version: Long? = null): Boolean {
         val source = sourceId(ref) ?: return false
+        if (source == "webtoon") {
+            val localId = ref.externalWorkId.substringAfter(':')
+            if (!webtoonWorkId.matches(localId) || !localId.startsWith("${ref.facetId}:")) return false
+        }
         return supportsSourceLanguage(source, ref.facetId, version)
     }
 
