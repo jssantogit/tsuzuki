@@ -3998,8 +3998,13 @@ class CollectProviderReadingEvidenceTest {
             val progress = firstArg<ProviderProvisionalCursorProgress>()
             saved = progress.nextCursor?.let {
                 ProviderProvisionalCursorCheckpoint(
-                    progress.canonicalTitleId, progress.ref, progress.providerVersionCode,
-                    progress.configurationFingerprint, it, progress.completedPages, progress.nativePrefix,
+                    progress.canonicalTitleId,
+                    progress.ref,
+                    progress.providerVersionCode,
+                    progress.configurationFingerprint,
+                    it,
+                    progress.completedPages,
+                    progress.nativePrefix,
                 )
             }
         }
@@ -4027,13 +4032,17 @@ class CollectProviderReadingEvidenceTest {
                             "outage" -> ProviderCallResult.Failure(ProviderError(ProviderErrorCode.TIMEOUT, true))
                             "duplicate" -> ProviderCallResult.Success(
                                 ProviderPage(
-                                    listOf(ProviderChapterObservation("mangadot:uploads:1", "Chapter 1", language = "en")),
+                                    listOf(
+                                        ProviderChapterObservation("mangadot:uploads:1", "Chapter 1", language = "en"),
+                                    ),
                                     second,
                                 ),
                             )
                             else -> ProviderCallResult.Success(
                                 ProviderPage(
-                                    listOf(ProviderChapterObservation("mangadot:uploads:2", "Chapter 2", language = "en")),
+                                    listOf(
+                                        ProviderChapterObservation("mangadot:uploads:2", "Chapter 2", language = "en"),
+                                    ),
                                     second,
                                 ),
                             )

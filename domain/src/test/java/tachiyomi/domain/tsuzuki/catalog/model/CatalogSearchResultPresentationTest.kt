@@ -124,7 +124,8 @@ class CatalogSearchResultPresentationTest {
 
     @Test
     fun `transitive crosswalk cannot bridge conflicting creator roles through sparse metadata`() {
-        val first = CatalogItem("mal", "m1", "Same Work", format = CatalogItemFormat.MANGA, authors = listOf("Author A"))
+        val first =
+            CatalogItem("mal", "m1", "Same Work", format = CatalogItemFormat.MANGA, authors = listOf("Author A"))
         val bridge = first.copy(
             provider = "kitsu",
             providerId = "k1",
@@ -221,15 +222,23 @@ class CatalogSearchResultPresentationTest {
     @Test
     fun `native detail aliases and credits replace blank placeholders without copying mappings in presentation`() {
         val original = CatalogItem(
-            "mal", "m1", "Example Work", format = CatalogItemFormat.MANGA,
-            startDate = "2020", authors = listOf("Creator"),
+            "mal",
+            "m1",
+            "Example Work",
+            format = CatalogItemFormat.MANGA,
+            startDate = "2020",
+            authors = listOf("Creator"),
         )
         val sparse = original.copy(
-            provider = "kitsu", providerId = "k1", authors = listOf(" "),
-            artists = listOf(""), titles = mapOf("en" to ""),
+            provider = "kitsu",
+            providerId = "k1",
+            authors = listOf(" "),
+            artists = listOf(""),
+            titles = mapOf("en" to ""),
         )
         val detail = sparse.copy(
-            authors = listOf("Creator"), artists = listOf("Artist"),
+            authors = listOf("Creator"),
+            artists = listOf("Artist"),
             titles = mapOf("en" to "Example Work", "ja" to "Native title"),
             externalIds = mapOf("mal" to "m1"),
         )
@@ -249,7 +258,10 @@ class CatalogSearchResultPresentationTest {
     fun `exact identities fill blank credits while preserving verified native names`() {
         val first = CatalogItem("mal", "m1", "Example Work", authors = listOf(" "), artists = listOf(""))
         val peer = first.copy(
-            provider = "kitsu", providerId = "k1", authors = listOf("Author"), artists = listOf("Artist"),
+            provider = "kitsu",
+            providerId = "k1",
+            authors = listOf("Author"),
+            artists = listOf("Artist"),
             externalIds = mapOf("mal" to "m1"),
         )
         val merged = mergeSearchCatalogItemsByVerifiedIdentity(listOf(first, peer)).single()
@@ -800,7 +812,11 @@ class CatalogSearchResultPresentationTest {
             emptyMap(),
             collapse = true,
             creatorAliases =
-            aliases + ((bangumi.provider to bangumi.providerId) to listOf(SearchCreatorAliasGroup(CreatorCreditRole.AUTHOR, setOf("Unrelated", "Oda Eiichirou")))),
+            aliases +
+                (
+                    (bangumi.provider to bangumi.providerId) to
+                        listOf(SearchCreatorAliasGroup(CreatorCreditRole.AUTHOR, setOf("Unrelated", "Oda Eiichirou")))
+                    ),
         ) shouldBe rows
     }
 

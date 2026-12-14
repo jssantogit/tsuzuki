@@ -133,7 +133,8 @@ class ResolveCanonicalMetadataTest {
         val mapping = mapOf("mangaupdates" to "145982")
         resolve(mapping).authors?.value shouldBe listOf("MU writer")
         resolve(mapping, muTitle = "Other title", kitsuAuthors = kitsuCredit).authors?.value shouldBe kitsuCredit
-        resolve(mapping, muTitle = "Verified title Extras", kitsuAuthors = kitsuCredit).authors?.value shouldBe kitsuCredit
+        resolve(mapping, muTitle = "Verified title Extras", kitsuAuthors = kitsuCredit).authors?.value shouldBe
+            kitsuCredit
         resolve(mapping, muDate = "2020", kitsuAuthors = kitsuCredit).authors?.value shouldBe kitsuCredit
         resolve(mapping, kitsuAuthors = kitsuCredit).authors?.value shouldBe kitsuCredit
         resolve(mapping, kitsuAuthors = listOf("MU writer")).authors?.providerId?.value shouldBe "mangaupdates"

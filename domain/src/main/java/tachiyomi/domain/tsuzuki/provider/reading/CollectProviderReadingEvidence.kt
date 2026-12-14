@@ -1887,14 +1887,18 @@ class CollectProviderReadingEvidence private constructor(
             val refs = (accepted.map { it.first } + ready.map { it.ref }).distinct()
             val allowed = refs.filter { ref ->
                 provisionalAssociationAuthorized(canonicalTitleId, ref) &&
-                    (!MangaAllNativeChapterCoverage.supports(descriptor.version.code, ref) ||
-                        nativeCoverageStillAuthorized(target, ref))
+                    (
+                        !MangaAllNativeChapterCoverage.supports(descriptor.version.code, ref) ||
+                            nativeCoverageStillAuthorized(target, ref)
+                        )
             }.toSet()
             val acceptedEvidence = accepted.filter { it.first in allowed }.map { it.second }
             val acceptedProgress = ready.filter { it.ref in allowed }
             val primaryStillAuthorized = !blocksCollection(preferred) &&
-                (!MangaAllNativeChapterCoverage.supports(descriptor.version.code, preferred.ref) ||
-                    nativeCoverageStillAuthorized(target, preferred.ref))
+                (
+                    !MangaAllNativeChapterCoverage.supports(descriptor.version.code, preferred.ref) ||
+                        nativeCoverageStillAuthorized(target, preferred.ref)
+                    )
             val retainedPrimary = if (primaryStillAuthorized) {
                 primary
             } else {
@@ -1924,7 +1928,8 @@ class CollectProviderReadingEvidence private constructor(
         onProvisionalCursorReady: (ProviderProvisionalCursorProgress) -> Unit,
     ): ProviderReadingEvidenceCollection {
         var allLookupsComplete = titles.size <= MAX_EMPTY_BINDING_FALLBACK_QUERIES
-        val fullSupplementation = target.registration.descriptor.version.code in setOf(11L, 12L, 13L, 14L, 15L, 16L, 17L)
+        val fullSupplementation =
+            target.registration.descriptor.version.code in setOf(11L, 12L, 13L, 14L, 15L, 16L, 17L)
         val attemptedRefs = mutableSetOf<ProviderBindingRef>()
         val accumulatedEvidence = mutableListOf<ChapterEvidence>()
         val accumulatedProgress = mutableListOf<ProviderProvisionalCursorProgress>()
@@ -2431,12 +2436,21 @@ class CollectProviderReadingEvidence private constructor(
                                     val (page, pageObservedAt) = trustedPages.last()
                                     val keys = page.takeIf { rows ->
                                         rows.all {
-                                            MangaAllReadingIdentity.accepts(source.ref, it.providerChapterId, it.language)
+                                            MangaAllReadingIdentity.accepts(
+                                                source.ref,
+                                                it.providerChapterId,
+                                                it.language,
+                                            )
                                         }
                                     }?.map(ProviderChapterObservation::providerChapterId)
                                     nativePrefix = keys?.let {
                                         NativeMangaDotInventoryPrefix.extend(
-                                            source.ref, proofCursor, nativePrefix, nextCursor, it, pageObservedAt,
+                                            source.ref,
+                                            proofCursor,
+                                            nativePrefix,
+                                            nextCursor,
+                                            it,
+                                            pageObservedAt,
                                         )
                                     }
                                     proofActive = nextCursor != null && nativePrefix != null
@@ -3663,6 +3677,7 @@ class CollectProviderReadingEvidence private constructor(
             ProviderErrorCode.SOURCE_READ_ERROR,
             ProviderErrorCode.HOST_ERROR,
         )
+
         // Typed identity/access failures must not be mistaken for transient
         // SOURCE_READ_ERROR or NETWORK_ERROR solely because of the outer code.
         private fun isRecoverableTransportFailure(error: ProviderError): Boolean =

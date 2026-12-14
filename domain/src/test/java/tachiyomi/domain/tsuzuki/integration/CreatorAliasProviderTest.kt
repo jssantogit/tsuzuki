@@ -122,16 +122,18 @@ class CreatorAliasProviderTest {
             override suspend fun getDetails(externalId: String): Result<CatalogItem> = error("Unused")
             override suspend fun creatorAliases(externalId: String): Result<List<CatalogCreatorAliasEvidence>> {
                 externalId shouldBe "m1"
-                return Result.success(listOf(
-                    CatalogCreatorAliasEvidence(
-                        workExternalId = "m1",
-                        creatorExternalId = "a1",
-                        role = CreatorCreditRole.ARTIST,
-                        creditedName = "Artist Name",
-                        primaryName = "Artist Name",
-                        aliases = listOf("Artist Alias"),
+                return Result.success(
+                    listOf(
+                        CatalogCreatorAliasEvidence(
+                            workExternalId = "m1",
+                            creatorExternalId = "a1",
+                            role = CreatorCreditRole.ARTIST,
+                            creditedName = "Artist Name",
+                            primaryName = "Artist Name",
+                            aliases = listOf("Artist Alias"),
+                        ),
                     ),
-                ))
+                )
             }
         }
         val start = testScheduler.currentTime

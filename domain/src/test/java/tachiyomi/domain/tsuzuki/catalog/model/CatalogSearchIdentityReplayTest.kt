@@ -167,8 +167,12 @@ class CatalogSearchIdentityReplayTest {
     @Test
     fun `adjacent date exception requires shared MAL and preserves Kitsu extent requirement with Hikka`() {
         val hikka = CatalogItem(
-            "hikka", "h1", "Example Work", format = CatalogItemFormat.MANHWA,
-            startDate = "2020-01-01", externalIds = mapOf("mal" to "m1"),
+            "hikka",
+            "h1",
+            "Example Work",
+            format = CatalogItemFormat.MANHWA,
+            startDate = "2020-01-01",
+            externalIds = mapOf("mal" to "m1"),
         )
         val kitsu = hikka.copy(provider = "kitsu", providerId = "k1", startDate = "2020-01-02")
         listOf(hikka to kitsu, kitsu to hikka).forEach { (a, b) ->
@@ -228,7 +232,8 @@ class CatalogSearchIdentityReplayTest {
         val anilistKitsu = kitsuWithMatchingExtent.copy(externalIds = mapOf("anilist" to "104283"))
         val anilistMal = malWithExtent.copy(externalIds = mapOf("anilist" to "104283"))
         conflictsVerifiedPublicationDate(anilistMal, anilistKitsu) shouldBe false
-        conflictsVerifiedPublicationDate(malWithExtent, kitsuWithMatchingExtent.copy(externalIds = emptyMap())) shouldBe true
+        conflictsVerifiedPublicationDate(malWithExtent, kitsuWithMatchingExtent.copy(externalIds = emptyMap())) shouldBe
+            true
     }
 
     @Test
@@ -346,7 +351,8 @@ class CatalogSearchIdentityReplayTest {
         }
 
         // Without a separately corroborated peer there is no recovery.
-        mergeSearchCatalogItemsByVerifiedIdentity(listOf(mal, kitsu)).all(CatalogItem::hasIdentityConflict) shouldBe true
+        mergeSearchCatalogItemsByVerifiedIdentity(listOf(mal, kitsu)).all(CatalogItem::hasIdentityConflict) shouldBe
+            true
     }
 
     @Test

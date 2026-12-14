@@ -262,8 +262,14 @@ class MangaAllSmokeReportTest {
             volumeCount = 1,
             titles = mapOf("alias" to "The Fable Omakes"),
         )
-        val peer = main.copy(provider = "mangaupdates", providerId = "67109595079", startDate = "2014",
-            chapterCount = null, volumeCount = null, authors = listOf("MINAMI Katsuhisa"))
+        val peer = main.copy(
+            provider = "mangaupdates",
+            providerId = "67109595079",
+            startDate = "2014",
+            chapterCount = null,
+            volumeCount = null,
+            authors = listOf("MINAMI Katsuhisa"),
+        )
         val rows = listOf(main, extras, peer)
         selectSmokePrincipalEdition("The Fable", rows, rows) shouldBe main
         selectSmokePrincipalEdition("The Fable", rows.reversed(), rows.reversed()) shouldBe main
@@ -279,8 +285,14 @@ class MangaAllSmokeReportTest {
             val candidates = listOf(main, rival)
             selectSmokePrincipalEdition("The Fable", candidates, candidates) shouldBe null
         }
-        val unresolved = main.copy(provider = "kitsu", providerId = "unknown", authors = emptyList(),
-            startDate = null, chapterCount = null, volumeCount = null)
+        val unresolved = main.copy(
+            provider = "kitsu",
+            providerId = "unknown",
+            authors = emptyList(),
+            startDate = null,
+            chapterCount = null,
+            volumeCount = null,
+        )
         val ambiguous = rows + unresolved
         selectSmokePrincipalEdition("The Fable", ambiguous, ambiguous) shouldBe null
     }

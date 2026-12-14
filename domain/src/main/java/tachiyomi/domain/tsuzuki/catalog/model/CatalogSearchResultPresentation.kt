@@ -243,7 +243,9 @@ fun selectExplicitPrincipalEdition(query: String, candidates: List<CatalogItem>)
     if (candidates.size < 2 || candidates.any(CatalogItem::hasIdentityConflict)) return null
     if (candidates.any { it.format == CatalogItemFormat.UNKNOWN }) return null
     if (candidates.indices.any { index ->
-            candidates.drop(index + 1).any { it.identityKeys().intersect(candidates[index].identityKeys()).isNotEmpty() }
+            candidates.drop(index + 1).any {
+                it.identityKeys().intersect(candidates[index].identityKeys()).isNotEmpty()
+            }
         }
     ) {
         return null

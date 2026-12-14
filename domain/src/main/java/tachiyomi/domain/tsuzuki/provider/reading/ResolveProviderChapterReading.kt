@@ -332,8 +332,9 @@ class ResolveProviderChapterReading(
             // source chapter whose number/volume matches below.
             .filter { it.workVerification == ProviderWorkVerification.AUTHOR_CORROBORATED }
             .filter { it.editionQualification == ProviderSourceEditionQualification.UNRESOLVED }
-            .filter { source -> !source.requiresBibliographicRevalidation &&
-                allBindings.none { it.ref == source.ref && it.needsBibliographicRevalidation(source) }
+            .filter { source ->
+                !source.requiresBibliographicRevalidation &&
+                    allBindings.none { it.ref == source.ref && it.needsBibliographicRevalidation(source) }
             }
             .filter { source ->
                 registrations[source.ref.providerId]?.isEligibleForReading(source.ref) == true
@@ -652,8 +653,9 @@ class ResolveProviderChapterReading(
             associations
                 .filter { it.workVerification == ProviderWorkVerification.AUTHOR_CORROBORATED }
                 .filter { it.editionQualification == ProviderSourceEditionQualification.UNRESOLVED }
-                .filter { source -> !source.requiresBibliographicRevalidation &&
-                    allBindings.none { it.ref == source.ref && it.needsBibliographicRevalidation(source) }
+                .filter { source ->
+                    !source.requiresBibliographicRevalidation &&
+                        allBindings.none { it.ref == source.ref && it.needsBibliographicRevalidation(source) }
                 }
                 .filter { registrations[it.ref.providerId]?.isEligibleForReading(it.ref) == true }
                 .forEach { add(it.ref.evidenceProducerId()) }
@@ -946,9 +948,11 @@ class ResolveProviderChapterReading(
     }
 
     private fun ProviderRegistration.isEligibleForReading(ref: ProviderBindingRef): Boolean =
-        (ref.providerId.value != "app.tsuzuki.mangaall" ||
-            MangaAllReadingIdentity.supportsRequestedLanguage(ref, descriptor.version.code)) &&
-        lifecycleStatus == ProviderLifecycleStatus.ENABLED &&
+        (
+            ref.providerId.value != "app.tsuzuki.mangaall" ||
+                MangaAllReadingIdentity.supportsRequestedLanguage(ref, descriptor.version.code)
+            ) &&
+            lifecycleStatus == ProviderLifecycleStatus.ENABLED &&
             descriptor.runtime == ProviderRuntimeKind.SCRIPT &&
             REQUIRED_READING_CAPABILITIES.all { it in enabledCapabilities } &&
             if (facets.isEmpty()) {

@@ -1,11 +1,11 @@
 package eu.kanade.tachiyomi.data.track.kitsu
 
 import io.kotest.matchers.shouldBe
-import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.yield
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.yield
 import kotlinx.serialization.json.Json
 import org.junit.jupiter.api.Test
 
@@ -127,6 +127,7 @@ class KitsuRestCreatorCreditsTest {
         val wrongPerson = fixture.replace("\"people\",\"id\":\"b\"}}", "\"people\",\"id\":\"missing\"}}")
         Json.decodeFromString<KitsuRestCreatorDocument>(wrongPerson).toPublicCredits("35") shouldBe null
     }
+
     @Test
     fun `slow GraphQL creator lookup still allows bounded REST fallback`() = runTest {
         val credits = requireNotNull(Json.decodeFromString<KitsuRestCreatorDocument>(fixture).toPublicCredits("35"))
@@ -228,5 +229,4 @@ class KitsuRestCreatorCreditsTest {
         lookup.join()
         restCalls shouldBe 0
     }
-
 }

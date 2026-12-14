@@ -120,8 +120,10 @@ internal fun selectMangaAllSmokeCandidates(
         val directProviders = directTitleMatches.map(CatalogItem::provider).toSet()
         formatCandidates.filter { item ->
             item in directTitleMatches ||
-                (item.provider !in directProviders &&
-                    directTitleMatches.any { anchor -> isPotentialCatalogAliasPeer(anchor, item) })
+                (
+                    item.provider !in directProviders &&
+                        directTitleMatches.any { anchor -> isPotentialCatalogAliasPeer(anchor, item) }
+                    )
         }
     }
     return SmokeCandidateSelection(exact, primary, fallback, directTitleMatches, aliasMatches, eligible)

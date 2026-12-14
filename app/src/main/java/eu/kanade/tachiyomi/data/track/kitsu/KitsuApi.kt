@@ -135,10 +135,12 @@ internal fun selectKitsuPublicCreatorCredits(
     val restStory = rest.namesFor(storyRoles)
     val graphArtist = graphql.namesFor(artistRoles)
     val restArtist = rest.namesFor(artistRoles)
-    val conflict = (graphStory.isNotEmpty() && restStory.isNotEmpty() &&
-        !areEquivalentCatalogCreatorSets(graphStory, restStory)
-        ) || (graphArtist.isNotEmpty() && restArtist.isNotEmpty() &&
-        !areEquivalentCatalogCreatorSets(graphArtist, restArtist)
+    val conflict = (
+        graphStory.isNotEmpty() && restStory.isNotEmpty() &&
+            !areEquivalentCatalogCreatorSets(graphStory, restStory)
+        ) || (
+        graphArtist.isNotEmpty() && restArtist.isNotEmpty() &&
+            !areEquivalentCatalogCreatorSets(graphArtist, restArtist)
         )
     if (conflict) return null
 

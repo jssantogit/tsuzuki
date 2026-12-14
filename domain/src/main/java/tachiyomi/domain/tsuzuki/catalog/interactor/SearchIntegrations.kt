@@ -200,7 +200,10 @@ class SearchIntegrations(
                     item.externalIds[item.provider]?.let { it != item.providerId } != true &&
                     (
                         item.provider in mappingAnchorNamespaces ||
-                            item.externalIds.any { (namespace, id) -> namespace in mappingAnchorNamespaces && id.isNotBlank() }
+                            item.externalIds.any { (namespace, id) ->
+                                namespace in mappingAnchorNamespaces &&
+                                    id.isNotBlank()
+                            }
                         )
             }
             fun canAcquireMapping(candidate: CatalogItem, peer: CatalogItem, allowUnpublishedPeer: Boolean): Boolean {

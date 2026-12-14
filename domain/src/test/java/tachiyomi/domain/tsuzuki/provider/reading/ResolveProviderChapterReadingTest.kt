@@ -624,7 +624,8 @@ class ResolveProviderChapterReadingTest {
         audit.eligibleSourceCount shouldBe 0
         audit.mappedKnownSourceCount shouldBe 1
         audit.mappedActiveSourceCount shouldBe 1
-        audit.mappedSourceIneligibilityReason shouldBe ProviderReadingMappedSourceIneligibilityReason.SOURCE_NOT_AUTHORIZED
+        audit.mappedSourceIneligibilityReason shouldBe
+            ProviderReadingMappedSourceIneligibilityReason.SOURCE_NOT_AUTHORIZED
 
         val flagged = resolver(
             emptyList(),
@@ -659,7 +660,9 @@ class ResolveProviderChapterReadingTest {
             it.copy(evidence = it.evidence.copy(providerMetadata = ProviderEvidenceMetadata(language = "en")))
         }
         val registration = readingRegistration(provider = mangaAll)
-        val current = registration.copy(descriptor = registration.descriptor.copy(version = ProviderVersion("0.7.3", 16)))
+        val current = registration.copy(
+            descriptor = registration.descriptor.copy(version = ProviderVersion("0.7.3", 16)),
+        )
         val reader = resolver(
             bindings = listOf(paused),
             evidence = listOf(observed),
@@ -671,7 +674,8 @@ class ResolveProviderChapterReadingTest {
         audit.eligibleSourceCount shouldBe 0
         audit.mappedKnownSourceCount shouldBe 1
         audit.mappedActiveSourceCount shouldBe 0
-        audit.mappedSourceIneligibilityReason shouldBe ProviderReadingMappedSourceIneligibilityReason.SOURCE_NOT_AUTHORIZED
+        audit.mappedSourceIneligibilityReason shouldBe
+            ProviderReadingMappedSourceIneligibilityReason.SOURCE_NOT_AUTHORIZED
         reader.optionsWithFunnel(chapter.id).funnel.facets.getValue(ReaderCandidateFacet.from(paused.ref))
             .eligibleWorks shouldBe 0
     }
