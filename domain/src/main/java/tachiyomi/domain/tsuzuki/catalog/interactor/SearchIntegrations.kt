@@ -190,10 +190,11 @@ class SearchIntegrations(
             val providers = registry.metadataProviders().associateBy { it.integrationId.value }
             val groups = searchDuplicateCandidateGroups(items)
             // Only these providers publish explicit cross-catalog IDs on native details.
-            // Hikka/Shikimori publish MAL; Kitsu also publishes AniList and MangaUpdates.
+            // Hikka/Shikimori/AniList publish MAL; Kitsu also publishes AniList and MangaUpdates.
             val mappingNamespacesByProvider = mapOf(
                 "shikimori" to setOf("mal"),
                 "hikka" to setOf("mal"),
+                "anilist" to setOf("mal"),
                 "kitsu" to setOf("mal", "anilist", "mangaupdates"),
             )
             val mappingAnchorNamespaces = mappingNamespacesByProvider.values.flatten().toSet()
