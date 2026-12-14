@@ -15,34 +15,37 @@ internal object ProviderReaderImagePayload {
      * a decoded bitmap. Other recognized formats still rely on the presentation
      * decoder after signature checking.
      */
-    fun hasValidContainer(file: File): Boolean = RandomAccessFile(file, "r").use { input ->
+    fun hasValidContainer(file: File, checkActive: () -> Unit = {}): Boolean = RandomAccessFile(file, "r").use { input ->
+        checkActive()
         val header = ByteArray(minOf(64L, input.length()).toInt())
         input.readFully(header)
         if (!hasRecognizedHeader(header)) return@use false
         when {
             header.size >= 8 && header[0] == 0x89.toByte() && header[1] == 0x50.toByte() ->
-                hasValidPngChunks(input)
+                hasValidPngChunks(input, checkActive)
             header.size >= 16 && header.copyOfRange(0, 4).decodeToString() == "RIFF" ->
-                hasValidWebpChunks(input)
+                hasValidWebpChunks(input, checkActive)
             header.size >= 8 && header[0] == 0xff.toByte() && header[1] == 0xd8.toByte() ->
-                hasValidJpegSegments(input)
+                hasValidJpegSegments(input, checkActive)
             header.size >= 13 &&
                 (header.copyOfRange(0, 6).decodeToString() == "GIF87a" ||
                     header.copyOfRange(0, 6).decodeToString() == "GIF89a")
-            -> hasValidGifBlocks(input)
+            -> hasValidGifBlocks(input, checkActive)
             else -> true
         }
     }
 
-    private fun hasValidPngChunks(input: RandomAccessFile): Boolean {
+    private fun hasValidPngChunks(input: RandomAccessFile, checkActive: () -> Unit): Boolean {
         input.seek(8)
         val buffer = ByteArray(8192)
         var seenHeader = false
         var seenData = false
+        var seenDataChunk = false
         var seenPalette = false
         var endedData = false
         var colorType = -1
         repeat(MAX_CONTAINER_CHUNKS) {
+            checkActive()
             if (input.length() - input.filePointer < 12) return false
             val size = input.readInt().toLong() and 0xffffffffL
             val kind = input.readInt()
@@ -66,7 +69,7 @@ internal object ProviderReaderImagePayload {
                 input.seek(start)
             }
             if (kind == PNG_PLTE) {
-                if (seenPalette || seenData || colorType == 0 || colorType == 4 ||
+                if (seenPalette || seenDataChunk || colorType == 0 || colorType == 4 ||
                     size !in 3L..768L || size % 3 != 0L
                 ) {
                     return false
@@ -74,13 +77,15 @@ internal object ProviderReaderImagePayload {
                 seenPalette = true
             }
             if (kind == PNG_IDAT && (endedData || (colorType == 3 && !seenPalette))) return false
-            if (seenData && kind != PNG_IDAT) endedData = true
+            if (seenDataChunk && kind != PNG_IDAT) endedData = true
+            if (kind == PNG_IDAT) seenDataChunk = true
             val crc = CRC32()
             for (shift in 24 downTo 0 step 8) {
                 crc.update((kind ushr shift) and 0xff)
             }
             var remaining = size
             while (remaining > 0) {
+                checkActive()
                 val count = minOf(remaining, buffer.size.toLong()).toInt()
                 input.readFully(buffer, 0, count)
                 crc.update(buffer, 0, count)
@@ -104,7 +109,7 @@ internal object ProviderReaderImagePayload {
         else -> false
     }
 
-    private fun hasValidWebpChunks(input: RandomAccessFile): Boolean {
+    private fun hasValidWebpChunks(input: RandomAccessFile, checkActive: () -> Unit): Boolean {
         input.seek(4)
         val size = readLittleEndianUInt(input)
         val end = 8L + size
@@ -112,6 +117,7 @@ internal object ProviderReaderImagePayload {
         input.seek(12)
         var seenImage = false
         repeat(MAX_CONTAINER_CHUNKS) {
+            checkActive()
             if (input.filePointer == end) return seenImage
             if (end - input.filePointer < 8) return false
             val kind = input.readInt()
@@ -125,7 +131,7 @@ internal object ProviderReaderImagePayload {
                     seenImage = true
                 }
                 WEBP_ANMF -> {
-                    if (!hasValidWebpFrame(input, chunkSize)) return false
+                    if (!hasValidWebpFrame(input, chunkSize, checkActive)) return false
                     seenImage = true
                 }
                 WEBP_VP8X -> if (chunkSize != 10L) return false
@@ -163,12 +169,13 @@ internal object ProviderReaderImagePayload {
         }
     }
 
-    private fun hasValidWebpFrame(input: RandomAccessFile, size: Long): Boolean {
+    private fun hasValidWebpFrame(input: RandomAccessFile, size: Long, checkActive: () -> Unit): Boolean {
         if (size < 24L) return false
         val end = input.filePointer + size
         input.seek(input.filePointer + 16L)
         var seenImage = false
         repeat(MAX_CONTAINER_CHUNKS) {
+            checkActive()
             if (input.filePointer == end) return seenImage
             if (end - input.filePointer < 8L) return false
             val kind = input.readInt()
@@ -185,7 +192,7 @@ internal object ProviderReaderImagePayload {
         return false
     }
 
-    private fun hasValidJpegSegments(input: RandomAccessFile): Boolean {
+    private fun hasValidJpegSegments(input: RandomAccessFile, checkActive: () -> Unit): Boolean {
         val length = input.length()
         if (length < 4) return false
         input.seek(0)
@@ -195,6 +202,7 @@ internal object ProviderReaderImagePayload {
         var hasScan = false
         var segmentCount = 0
         while (input.filePointer < length && segmentCount++ < MAX_CONTAINER_CHUNKS) {
+            checkActive()
             if (input.readUnsignedByte() != 0xff || input.filePointer >= length) return false
             var marker = input.readUnsignedByte()
             while (marker == 0xff) {
@@ -234,7 +242,7 @@ internal object ProviderReaderImagePayload {
                         val components = input.readUnsignedByte()
                         if (components == 0 || payloadLength < 4 + components * 2) return false
                         input.seek(payloadStart + payloadLength)
-                        if (!skipJpegEntropyData(input, scanBuffer)) return false
+                        if (!skipJpegEntropyData(input, scanBuffer, checkActive)) return false
                         hasScan = true
                     } else {
                         input.seek(payloadStart + payloadLength)
@@ -248,10 +256,11 @@ internal object ProviderReaderImagePayload {
     // Read entropy bytes in blocks instead of issuing a file read for each byte.
     // Keep the first marker prefix across buffer boundaries and rewind to it
     // so the outer segment parser can process the next marker normally.
-    private fun skipJpegEntropyData(input: RandomAccessFile, buffer: ByteArray): Boolean {
+    private fun skipJpegEntropyData(input: RandomAccessFile, buffer: ByteArray, checkActive: () -> Unit): Boolean {
         var sawEntropyData = false
         var markerStart = -1L
         while (input.filePointer < input.length()) {
+            checkActive()
             val blockStart = input.filePointer
             val count = input.read(buffer)
             if (count <= 0) return false
@@ -277,7 +286,7 @@ internal object ProviderReaderImagePayload {
         return false
     }
 
-    private fun hasValidGifBlocks(input: RandomAccessFile): Boolean {
+    private fun hasValidGifBlocks(input: RandomAccessFile, checkActive: () -> Unit): Boolean {
         if (input.length() < 14) return false
         input.seek(6)
         val screenWidth = readLittleEndianUnsignedShort(input)
@@ -294,6 +303,7 @@ internal object ProviderReaderImagePayload {
         var hasImage = false
         var blockCount = 0
         while (input.filePointer < input.length() && blockCount++ < MAX_CONTAINER_CHUNKS) {
+            checkActive()
             when (input.readUnsignedByte()) {
                 GIF_TRAILER -> return hasImage && input.filePointer == input.length()
                 GIF_EXTENSION -> {
@@ -306,7 +316,7 @@ internal object ProviderReaderImagePayload {
                             return false
                         }
                     }
-                    if (!skipGifSubBlocks(input, requireData = false)) return false
+                    if (!skipGifSubBlocks(input, requireData = false, checkActive = checkActive)) return false
                 }
                 GIF_IMAGE_DESCRIPTOR -> {
                     if (input.length() - input.filePointer < GIF_IMAGE_DESCRIPTOR_SIZE) return false
@@ -322,7 +332,7 @@ internal object ProviderReaderImagePayload {
                     }
                     if (input.filePointer >= input.length()) return false
                     val minimumCodeSize = input.readUnsignedByte()
-                    if (minimumCodeSize !in 1..8 || !skipGifSubBlocks(input, requireData = true)) return false
+                    if (minimumCodeSize !in 1..8 || !skipGifSubBlocks(input, requireData = true, checkActive = checkActive)) return false
                     hasImage = true
                 }
                 else -> return false
@@ -331,10 +341,11 @@ internal object ProviderReaderImagePayload {
         return false
     }
 
-    private fun skipGifSubBlocks(input: RandomAccessFile, requireData: Boolean): Boolean {
+    private fun skipGifSubBlocks(input: RandomAccessFile, requireData: Boolean, checkActive: () -> Unit): Boolean {
         var hasData = false
         var blockCount = 0
         while (input.filePointer < input.length() && blockCount++ < MAX_CONTAINER_CHUNKS) {
+            checkActive()
             val size = input.readUnsignedByte()
             if (size == 0) return !requireData || hasData
             if (!skipBytes(input, size.toLong())) return false
