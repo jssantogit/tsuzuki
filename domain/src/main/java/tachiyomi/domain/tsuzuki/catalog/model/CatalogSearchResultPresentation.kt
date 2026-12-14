@@ -769,6 +769,14 @@ internal fun mergeVerifiedNativeRatingMetadata(
     )
 }
 
+/** Native facts only; never copy a crosswalk from a detail response on this path. */
+internal fun mergeVerifiedNativeBibliographyMetadata(item: CatalogItem, detail: CatalogItem): CatalogItem? =
+    if (acceptsNativeSearchEvidence(item, detail, emptyList())) {
+        item.withVerifiedNativeBibliography(detail)
+    } else {
+        null
+    }
+
 private fun acceptsNativeSearchEvidence(
     item: CatalogItem,
     response: CatalogItem,
