@@ -16,6 +16,7 @@ import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogMetadataEvidence
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogQuery
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogSort
+import tachiyomi.domain.tsuzuki.integration.CreatorCreditRole
 
 class AnilistCatalogProviderTest {
 
@@ -100,6 +101,40 @@ class AnilistCatalogProviderTest {
         details.artists shouldBe listOf("DUBU")
         client.lastQuery.lines().any { it.trim() == "isAdult" } shouldBe true
         (provider.getDetails("not-an-id").exceptionOrNull() is CatalogError.ItemNotFound) shouldBe true
+    }
+
+    @Test
+    fun `creator aliases retain exact work person and role without changing display credits`() = runTest {
+        val row = """
+            {
+                "id":138603,"type":"MANGA","isAdult":false,
+                "staff":{"edges":[
+                    {"role":"Story & Art","node":{"id":10,"name":{
+                        "full":"Mokmok Len","native":"モクモクれん",
+                        "alternative":["Mokumokuren",null,"Mokmok Len"," "]
+                    }}},
+                    {"role":"Translation","node":{"id":11,"name":{"full":"Translator","alternative":["Other"]}}},
+                    {"role":"Art","node":{"id":0,"name":{"full":"Invalid","alternative":["Other"]}}}
+                ]}
+            }
+        """.trimIndent()
+        val client = FakeAnilistGraphqlClient(mediaResponse(row))
+        val provider = AnilistCatalogProvider(client, json)
+
+        val evidence = provider.creatorAliases("138603").getOrThrow()
+        evidence.size shouldBe 2
+        evidence.map { it.role }.toSet() shouldBe setOf(CreatorCreditRole.AUTHOR, CreatorCreditRole.ARTIST)
+        evidence.forEach {
+            it.workExternalId shouldBe "138603"
+            it.creatorExternalId shouldBe "10"
+            it.creditedName shouldBe "Mokmok Len"
+            it.primaryName shouldBe "Mokmok Len"
+            it.aliases shouldBe listOf("モクモクれん", "Mokumokuren")
+        }
+        client.lastVariables["id"]?.jsonPrimitive?.content shouldBe "138603"
+        client.lastQuery.contains("node { id name { full native alternative } }") shouldBe true
+        client.callCount shouldBe 1
+        (provider.creatorAliases("138604").exceptionOrNull() is CatalogError.ItemNotFound) shouldBe true
     }
 
     @Test

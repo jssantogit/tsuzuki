@@ -93,6 +93,8 @@ data class AnilistStaffDto(
 @Serializable
 data class AnilistStaffNameDto(
     val full: String? = null,
+    val native: String? = null,
+    val alternative: List<String?>? = null,
 )
 
 @Serializable

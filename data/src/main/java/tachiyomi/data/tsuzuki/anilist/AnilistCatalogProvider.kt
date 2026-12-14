@@ -33,6 +33,9 @@ import tachiyomi.domain.tsuzuki.catalog.model.CatalogQuery
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogSort
 import tachiyomi.domain.tsuzuki.catalog.model.knownCatalogOriginCode
 import tachiyomi.domain.tsuzuki.catalog.model.safeExternalIdsOrNull
+import tachiyomi.domain.tsuzuki.integration.CatalogCreatorAliasEvidence
+import tachiyomi.domain.tsuzuki.integration.CreatorAliasProvider
+import tachiyomi.domain.tsuzuki.integration.CreatorCreditRole
 import tachiyomi.domain.tsuzuki.integration.DiscoveryProvider
 import tachiyomi.domain.tsuzuki.integration.IntegrationId
 import tachiyomi.domain.tsuzuki.integration.MetadataProvider
@@ -53,7 +56,7 @@ import tachiyomi.domain.tsuzuki.integration.model.RelatedCatalogWork
 class AnilistCatalogProvider(
     private val client: AnilistGraphqlClient,
     private val json: Json,
-) : SearchProvider, DiscoveryProvider, MetadataProvider, RatingsProvider, RelatedWorksProvider {
+) : SearchProvider, DiscoveryProvider, CreatorAliasProvider, RatingsProvider, RelatedWorksProvider {
 
     override val integrationId = IntegrationId(PROVIDER_ID)
 
@@ -100,6 +103,36 @@ class AnilistCatalogProvider(
     override suspend fun getDetails(externalId: String): Result<CatalogItem> =
         loadMedia(externalId, DETAIL_QUERY) { media ->
             AnilistCatalogProjector.project(media.toObservation()).item
+        }
+
+    // Read only names attached to the exact staff IDs on the requested work.
+    // Keep aliases out of the displayed author fields and out of work crosswalks.
+    override suspend fun creatorAliases(externalId: String): Result<List<CatalogCreatorAliasEvidence>> =
+        loadMedia(externalId, CREATOR_ALIASES_QUERY) { media ->
+            val evidence = media.staff?.edges.orEmpty().flatMap { edge ->
+                val staff = edge.node ?: return@flatMap emptyList()
+                val names = staff.name ?: return@flatMap emptyList()
+                val primary = names.full?.trim()?.takeIf { it.isNotEmpty() && it.length <= 128 }
+                    ?: return@flatMap emptyList()
+                if (staff.id <= 0) return@flatMap emptyList()
+                val alternatives = (listOfNotNull(names.native) + names.alternative.orEmpty().filterNotNull())
+                    .map(String::trim).filter(String::isNotBlank).distinct().filter { it != primary }
+                if (alternatives.size > 32 || alternatives.any { it.length > 128 }) {
+                    return@flatMap emptyList()
+                }
+                creatorCreditRoles(edge.role).map { role ->
+                    CatalogCreatorAliasEvidence(
+                        workExternalId = media.id.toString(),
+                        creatorExternalId = staff.id.toString(),
+                        role = role,
+                        creditedName = primary,
+                        primaryName = primary,
+                        aliases = alternatives,
+                    )
+                }
+            }.distinct()
+            // The shared verification path accepts at most 32 claims.
+            evidence.takeIf { it.size <= 32 }.orEmpty()
         }
 
     override suspend fun relatedWorks(externalId: String): Result<List<RelatedCatalogWork>> =
@@ -307,7 +340,7 @@ class AnilistCatalogProvider(
         val mediaTitle = title
         val staffMembers = staff?.edges.orEmpty().mapNotNull { edge ->
             val name = edge.node?.name?.full?.trim()?.takeIf(String::isNotBlank) ?: return@mapNotNull null
-            edge.role.orEmpty().lowercase() to name
+            creatorCreditRoles(edge.role) to name
         }
         return AnilistMediaObservation(
             id = id,
@@ -341,14 +374,22 @@ class AnilistCatalogProvider(
             coverUrl = coverImage?.extraLarge ?: coverImage?.large ?: coverImage?.medium,
             bannerUrl = bannerImage,
             authors = staffMembers.filter { (role, _) ->
-                "story" in role || "author" in role || "original creator" in role
+                CreatorCreditRole.AUTHOR in role
             }.map { it.second }.distinct(),
             artists = staffMembers.filter { (role, _) ->
-                "art" in role || "illustration" in role
+                CreatorCreditRole.ARTIST in role
             }.map { it.second }.distinct(),
             startDate = startDate.toCatalogDate(),
             endDate = endDate.toCatalogDate(),
         )
+    }
+
+    private fun creatorCreditRoles(rawRole: String?): Set<CreatorCreditRole> = buildSet {
+        val role = rawRole.orEmpty().lowercase()
+        if ("story" in role || "author" in role || "original creator" in role) {
+            add(CreatorCreditRole.AUTHOR)
+        }
+        if ("art" in role || "illustration" in role) add(CreatorCreditRole.ARTIST)
     }
 
     private fun AnilistRelatedMediaDto.toCatalogItem(): CatalogItem =
@@ -554,6 +595,132 @@ class AnilistCatalogProvider(
                         edges {
                             role
                             node { id name { full } }
+                        }
+                    }
+                }
+            }
+        """
+
+        private val CREATOR_ALIASES_QUERY = """
+            query MangaCreatorAliases(${'
+            query MangaRelatedWorks(${'$'}id: Int!) {
+                Media(id: ${'$'}id, type: MANGA, isAdult: false) {
+                    id
+                    type
+                    isAdult
+                    relations {
+                        edges {
+                            relationType(version: 3)
+                            node {
+                                id
+                                idMal
+                                type
+                                format
+                                countryOfOrigin
+                                status
+                                isAdult
+                                title { romaji english native }
+                                coverImage { extraLarge large medium }
+                                averageScore
+                            }
+                        }
+                    }
+                }
+            }
+        """
+
+        private val RECOMMENDATIONS_QUERY = """
+            query MangaRecommendations(${'$'}id: Int!) {
+                Media(id: ${'$'}id, type: MANGA, isAdult: false) {
+                    id
+                    type
+                    isAdult
+                    recommendations(sort: RATING_DESC, page: 1, perPage: 25) {
+                        nodes {
+                            rating
+                            mediaRecommendation {
+                                id
+                                idMal
+                                type
+                                format
+                                countryOfOrigin
+                                status
+                                isAdult
+                                title { romaji english native }
+                                coverImage { extraLarge large medium }
+                                averageScore
+                            }
+                        }
+                    }
+                }
+            }
+        """
+    }
+}
+}id: Int!) {
+                Media(id: ${'
+            query MangaRelatedWorks(${'$'}id: Int!) {
+                Media(id: ${'$'}id, type: MANGA, isAdult: false) {
+                    id
+                    type
+                    isAdult
+                    relations {
+                        edges {
+                            relationType(version: 3)
+                            node {
+                                id
+                                idMal
+                                type
+                                format
+                                countryOfOrigin
+                                status
+                                isAdult
+                                title { romaji english native }
+                                coverImage { extraLarge large medium }
+                                averageScore
+                            }
+                        }
+                    }
+                }
+            }
+        """
+
+        private val RECOMMENDATIONS_QUERY = """
+            query MangaRecommendations(${'$'}id: Int!) {
+                Media(id: ${'$'}id, type: MANGA, isAdult: false) {
+                    id
+                    type
+                    isAdult
+                    recommendations(sort: RATING_DESC, page: 1, perPage: 25) {
+                        nodes {
+                            rating
+                            mediaRecommendation {
+                                id
+                                idMal
+                                type
+                                format
+                                countryOfOrigin
+                                status
+                                isAdult
+                                title { romaji english native }
+                                coverImage { extraLarge large medium }
+                                averageScore
+                            }
+                        }
+                    }
+                }
+            }
+        """
+    }
+}
+}id, type: MANGA, isAdult: false) {
+                    id
+                    type
+                    isAdult
+                    staff(page: 1, perPage: 25) {
+                        edges {
+                            role
+                            node { id name { full native alternative } }
                         }
                     }
                 }
