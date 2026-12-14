@@ -24,7 +24,7 @@ class CatalogIdentityConflictTest {
         orders.forEach { input ->
             val result = mergeCatalogItemsByVerifiedIdentity(input)
             result.size shouldBe 3
-            result.all { it.identityConflict && it.externalIds.isEmpty() } shouldBe true
+            result.all { it.identityConflict && it.externalIds == mapOf(it.provider to it.providerId) } shouldBe true
             result.map { it.title }.toSet() shouldBe input.map { it.title }.toSet()
         }
     }
@@ -44,7 +44,7 @@ class CatalogIdentityConflictTest {
             listOf(row("mal", "1", mapOf("mal" to "2"))),
         ).single()
         result.providerId shouldBe "1"
-        result.externalIds shouldBe emptyMap()
+        result.externalIds shouldBe mapOf(result.provider to result.providerId)
         result.identityConflict shouldBe true
     }
 
@@ -54,10 +54,10 @@ class CatalogIdentityConflictTest {
         val b = row("kitsu", "2", mapOf("mal" to "1"))
         val c = row("anilist", "3", mapOf("kitsu" to "2", "mal" to "9"))
         val rows = harmonizeCatalogTitlesAcrossSections(listOf(listOf(a, b), listOf(c)))
-        rows.flatten().all { it.identityConflict && it.titles.isEmpty() && it.externalIds.isEmpty() } shouldBe true
+        rows.flatten().all { it.identityConflict && it.titles.isEmpty() && it.externalIds == mapOf(it.provider to it.providerId) } shouldBe true
         val merged = mergeCatalogItemsByVerifiedIdentity(rows.flatten() + b)
-        merged.size shouldBe 4
-        merged.all { it.identityConflict } shouldBe true
+        merged.size shouldBe 3
+        merged.all { it.identityConflict && it.safeExternalIdsOrNull() == null } shouldBe true
     }
 
     @Test
@@ -120,7 +120,7 @@ class CatalogIdentityConflictTest {
         )
 
         result.size shouldBe 3
-        result.all { it.identityConflict && it.externalIds.isEmpty() && it.safeExternalIdsOrNull() == null } shouldBe
+        result.all { it.identityConflict && it.externalIds == mapOf(it.provider to it.providerId) && it.safeExternalIdsOrNull() == null } shouldBe
             true
         result.map { it.provider }.toSet() shouldBe setOf("anilist", "mal", "kitsu")
         disconnected.safeExternalIdsOrNull() shouldBe null
@@ -142,7 +142,7 @@ class CatalogIdentityConflictTest {
 
         val quarantined = mergeCatalogItemsByVerifiedIdentity(listOf(item)).single()
         quarantined.identityConflict shouldBe true
-        quarantined.externalIds shouldBe emptyMap()
+        quarantined.externalIds shouldBe mapOf(quarantined.provider to quarantined.providerId)
         quarantined.safeTagEvidence() shouldBe emptyList()
     }
 
@@ -234,7 +234,7 @@ class CatalogIdentityConflictTest {
         quarantinedMal.country shouldBe null
         quarantinedMal.titles shouldBe mapOf("en" to "Native English")
         quarantinedMal.titleEvidence.all { it.provider == "mal" && it.providerWorkId == "1" } shouldBe true
-        quarantinedMal.externalIds shouldBe emptyMap()
+        quarantinedMal.externalIds shouldBe mapOf(quarantinedMal.provider to quarantinedMal.providerId)
         quarantinedMal.safeExternalIdsOrNull() shouldBe null
         quarantinedMal.identityEvidence.toSet() shouldBe setOf(
             CatalogIdentityEvidence("kitsu", "2", "mal", "1"),
