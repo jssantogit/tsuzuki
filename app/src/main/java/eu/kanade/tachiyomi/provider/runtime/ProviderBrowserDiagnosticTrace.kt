@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.provider.runtime
 
+import kotlinx.coroutines.CancellationException
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttributeValue
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticEventName
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticOutcome
@@ -24,6 +25,9 @@ enum class ProviderBrowserFailure {
     RENDERER_GONE,
     WEBVIEW_UNSUPPORTED,
     SELECTOR_MISSING,
+    SELECTOR_INVALID,
+    RESPONSE_LIMIT,
+    RESULT_INVALID,
     CANCELLED,
     UNKNOWN,
 }
@@ -38,19 +42,29 @@ data class ProviderBrowserDiagnostic(
 )
 
 /** Matches only known, internally authored error messages. Never store the message itself. */
-internal fun classifyProviderBrowserFailure(error: Throwable): ProviderBrowserFailure = when (error.message) {
-    "Provider browser upstream challenge" -> ProviderBrowserFailure.UPSTREAM_CHALLENGE
-    "Provider browser HTTP response rejected" -> ProviderBrowserFailure.HTTP_REJECTED
-    "Provider browser operation timed out" -> ProviderBrowserFailure.TIMEOUT
-    "Provider browser navigation failed" -> ProviderBrowserFailure.NAVIGATION
-    "Provider browser TLS validation failed" -> ProviderBrowserFailure.TLS
-    "Provider browser renderer exited" -> ProviderBrowserFailure.RENDERER_GONE
-    "Provider browser requires WebView multi-profile support" -> ProviderBrowserFailure.WEBVIEW_UNSUPPORTED
-    "Provider browser selector did not resolve to text" -> ProviderBrowserFailure.SELECTOR_MISSING
-    "Provider browser operation was cancelled",
-    "Provider browser broker is closed",
-    -> ProviderBrowserFailure.CANCELLED
-    else -> ProviderBrowserFailure.UNKNOWN
+internal fun classifyProviderBrowserFailure(error: Throwable): ProviderBrowserFailure {
+    if (error is CancellationException) return ProviderBrowserFailure.CANCELLED
+    return when (error.message) {
+        "Provider browser upstream challenge" -> ProviderBrowserFailure.UPSTREAM_CHALLENGE
+        "Provider browser HTTP response rejected" -> ProviderBrowserFailure.HTTP_REJECTED
+        "Provider browser operation timed out" -> ProviderBrowserFailure.TIMEOUT
+        "Provider browser navigation failed" -> ProviderBrowserFailure.NAVIGATION
+        "Provider browser TLS validation failed" -> ProviderBrowserFailure.TLS
+        "Provider browser renderer exited" -> ProviderBrowserFailure.RENDERER_GONE
+        "Provider browser requires WebView multi-profile support" -> ProviderBrowserFailure.WEBVIEW_UNSUPPORTED
+        "Provider browser selector did not resolve to text" -> ProviderBrowserFailure.SELECTOR_MISSING
+        "Provider browser selector is invalid" -> ProviderBrowserFailure.SELECTOR_INVALID
+        "Provider browser result exceeds the text limit" -> ProviderBrowserFailure.RESPONSE_LIMIT
+        "Provider browser result could not be decoded",
+        "Provider browser result is not an object",
+        "Provider browser result is not text",
+        "Provider browser result is invalid",
+        -> ProviderBrowserFailure.RESULT_INVALID
+        "Provider browser operation was cancelled",
+        "Provider browser broker is closed",
+        -> ProviderBrowserFailure.CANCELLED
+        else -> ProviderBrowserFailure.UNKNOWN
+    }
 }
 
 /** Does not include URL, host, selector, headers, source text, or exception messages. */
