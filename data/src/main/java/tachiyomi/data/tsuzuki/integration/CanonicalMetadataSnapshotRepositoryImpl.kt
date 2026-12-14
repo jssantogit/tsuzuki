@@ -6,6 +6,7 @@ import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -14,6 +15,7 @@ import kotlinx.coroutines.flow.map
 import tachiyomi.data.Database
 import tachiyomi.data.subscribeToList
 import tachiyomi.domain.tsuzuki.integration.IntegrationId
+import tachiyomi.domain.tsuzuki.integration.model.allowsPersistentSnapshot
 import tachiyomi.domain.tsuzuki.integration.repository.CanonicalMetadataSnapshot
 import tachiyomi.domain.tsuzuki.integration.repository.CanonicalMetadataSnapshotRepository
 import tachiyomi.domain.tsuzuki.model.ExternalIdentity
@@ -37,17 +39,7 @@ class CanonicalMetadataSnapshotRepositoryImpl(
             }
             .awaitAsOneOrNull()
             ?: return null
-        return try {
-            CanonicalMetadataSnapshot(
-                canonicalTitleId = row.canonicalTitleId,
-                configurationFingerprint = row.configurationFingerprint,
-                metadata = CanonicalMetadataSnapshotJsonCodec.decode(row.payloadJson),
-                refreshedAt = row.refreshedAt,
-            )
-        } catch (_: Exception) {
-            invalidateTitle(canonicalTitleId)
-            null
-        }
+        return row.toRetainableSnapshotOrInvalidate()
     }
 
     override suspend fun getMany(canonicalTitleIds: Collection<String>): Map<String, CanonicalMetadataSnapshot> {
@@ -60,11 +52,7 @@ class CanonicalMetadataSnapshotRepositoryImpl(
                 }
                 .awaitAsList()
             rows.forEach { row ->
-                val snapshot = try {
-                    row.toSnapshot()
-                } catch (_: Exception) {
-                    null
-                }
+                val snapshot = row.toRetainableSnapshotOrInvalidate()
                 if (snapshot != null) snapshots[snapshot.canonicalTitleId] = snapshot
             }
         }
@@ -81,11 +69,7 @@ class CanonicalMetadataSnapshotRepositoryImpl(
                 .subscribeToList()
                 .map { rows ->
                     rows.mapNotNull { row ->
-                        try {
-                            row.toSnapshot()
-                        } catch (_: Exception) {
-                            null
-                        }
+                        row.toRetainableSnapshotOrInvalidate()
                     }.associateBy(CanonicalMetadataSnapshot::canonicalTitleId)
                 }
         }
@@ -122,7 +106,9 @@ class CanonicalMetadataSnapshotRepositoryImpl(
                 IntegrationId(provider) to it
             }
         }.toMap()
-        if (snapshot.metadata.externalIds != activeIds) return@transactionWithResult null
+        if (!snapshot.metadata.allowsPersistentSnapshot() || snapshot.metadata.externalIds != activeIds) {
+            return@transactionWithResult null
+        }
 
         val existing = get(snapshot.canonicalTitleId)
         val ambiguous = current.groupBy(ExternalIdentity::provider).values.any { rows ->
@@ -138,6 +124,9 @@ class CanonicalMetadataSnapshotRepositoryImpl(
     }
 
     private suspend fun writeSnapshot(snapshot: CanonicalMetadataSnapshot): CanonicalMetadataSnapshot {
+        require(snapshot.metadata.allowsPersistentSnapshot()) {
+            "Snapshot contains invalid provider provenance"
+        }
         database.tsuzuki_metadata_snapshotQueries.upsertTsuzukiMetadataSnapshot(
             canonicalTitleId = snapshot.canonicalTitleId,
             configurationFingerprint = snapshot.configurationFingerprint,
@@ -157,6 +146,26 @@ class CanonicalMetadataSnapshotRepositoryImpl(
         val payloadJson: String,
         val refreshedAt: Long,
     )
+
+    private suspend fun SnapshotRow.toRetainableSnapshotOrInvalidate(): CanonicalMetadataSnapshot? {
+        val snapshot = try {
+            toSnapshot().takeIf { it.metadata.allowsPersistentSnapshot() }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            null
+        }
+        if (snapshot == null) {
+            // The observed row may already have been replaced by a valid concurrent write.
+            database.tsuzuki_metadata_snapshotQueries.deleteTsuzukiMetadataSnapshotIfUnchanged(
+                canonicalTitleId = canonicalTitleId,
+                configurationFingerprint = configurationFingerprint,
+                payloadJson = payloadJson,
+                refreshedAt = refreshedAt,
+            )
+        }
+        return snapshot
+    }
 
     private fun SnapshotRow.toSnapshot() = CanonicalMetadataSnapshot(
         canonicalTitleId = canonicalTitleId,
