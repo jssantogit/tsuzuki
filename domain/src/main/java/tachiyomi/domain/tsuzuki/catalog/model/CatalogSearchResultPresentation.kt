@@ -167,7 +167,8 @@ private fun corroboratedSearchDuplicateClusters(
 }
 
 private fun distinctSearchEditionEvidence(left: CatalogItem, right: CatalogItem): Boolean =
-    conflictsVerifiedPublicationDate(left, right) || hasDistinctPrimaryEdition(left, right) ||
+    conflictsCatalogOrigin(left, right) || conflictsVerifiedPublicationDate(left, right) ||
+        hasDistinctPrimaryEdition(left, right) ||
         (!sharesPublishedSearchIdentity(left, right) && hasConflictingSearchExtent(left, right))
 
 private fun CatalogItem.searchYear(): Int? =
@@ -281,7 +282,8 @@ fun selectExplicitPrincipalEdition(query: String, candidates: List<CatalogItem>)
                             null
                         }
                     }
-                extra.format == main.format && !contradictsCreatorRoles(main, extra) &&
+                extra.format == main.format && !conflictsCatalogOrigin(main, extra) &&
+                    !contradictsCreatorRoles(main, extra) &&
                     sharesSameRoleCreator(main, extra) && hasDistinctPrimaryEdition(main, extra) &&
                     extents.any { it > 0 } && extents.none { it < 0 }
             }
@@ -525,6 +527,7 @@ private fun hasConflictingSearchExtent(left: CatalogItem, right: CatalogItem): B
 private fun contradictsSearchDuplicate(left: CatalogItem, right: CatalogItem): Boolean {
     if (left.hasIdentityConflict || right.hasIdentityConflict) return true
     if (left.provider == right.provider || left.format != right.format) return true
+    if (conflictsCatalogOrigin(left, right)) return true
     if (hasDistinctPrimaryEdition(left, right)) return true
     if (conflictsVerifiedPublicationDate(left, right)) return true
     val leftIds = left.externalIds + (left.provider to left.providerId)
@@ -791,7 +794,8 @@ private fun acceptsNativeSearchEvidence(
     peers: List<CatalogItem>,
 ): Boolean {
     if (item.provider != response.provider || item.providerId != response.providerId) return false
-    if (item.hasIdentityConflict || response.hasIdentityConflict) return false
+    if (item.hasIdentityConflict || item.identityConflict || response.safeExternalIdsOrNull() == null) return false
+    if (conflictsCatalogOrigin(item, response)) return false
     if (
         item.format != CatalogItemFormat.UNKNOWN &&
         response.format != CatalogItemFormat.UNKNOWN &&
@@ -946,7 +950,9 @@ internal fun reconcileNativeCatalogDetailIdentities(
     val mappingConflict = detail.externalIds.any { (provider, id) ->
         item.externalIds[provider]?.let { it != id } == true
     }
-    if (formatConflict || nativeConflict || mappingConflict || conflictsSearchPublicationDate(item, detail)) {
+    if (formatConflict || nativeConflict || mappingConflict ||
+        conflictsCatalogOrigin(item, detail) || conflictsSearchPublicationDate(item, detail)
+    ) {
         return@map item.withQuarantinedIdentity()
     }
     if (hasDistinctPrimaryEdition(item, detail)) return@map item.withQuarantinedIdentity()
@@ -1037,6 +1043,7 @@ private fun CatalogItem.withVerifiedNativeBibliography(detail: CatalogItem): Cat
     chapterCount = chapterCount?.takeIf { it > 0 } ?: detail.chapterCount?.takeIf { it > 0 },
     volumeCount = volumeCount?.takeIf { it > 0 } ?: detail.volumeCount?.takeIf { it > 0 },
     format = if (format == CatalogItemFormat.UNKNOWN) detail.format else format,
+    country = country?.takeIf(String::isNotBlank) ?: detail.country?.takeIf(String::isNotBlank),
     titles = detail.titles.filter { (key, value) -> key.isNotBlank() && value.isNotBlank() } +
         titles.filter { (key, value) -> key.isNotBlank() && value.isNotBlank() },
 )
@@ -1097,7 +1104,8 @@ internal fun canSeparateUnrefreshedCatalogRecord(left: CatalogItem, right: Catal
     if (rawCatalogIdentityClaims(left).intersect(rawCatalogIdentityClaims(right)).isNotEmpty()) return false
     val distinctFormat = left.format != CatalogItemFormat.UNKNOWN &&
         right.format != CatalogItemFormat.UNKNOWN && left.format != right.format
-    return distinctFormat || hasDistinctPrimaryEdition(left, right) || contradictsCreatorRoles(left, right)
+    return distinctFormat || conflictsCatalogOrigin(left, right) ||
+        hasDistinctPrimaryEdition(left, right) || contradictsCreatorRoles(left, right)
 }
 
 /** Verify native detail acquisition without claiming that its whole group has recovered. */
@@ -1205,7 +1213,7 @@ internal fun mergeSearchCatalogItemsByVerifiedIdentity(items: List<CatalogItem>)
     fun conflictsClaim(item: CatalogItem, target: CatalogItem): Boolean {
         val formatConflict = item.format != CatalogItemFormat.UNKNOWN &&
             target.format != CatalogItemFormat.UNKNOWN && item.format != target.format
-        return formatConflict || conflictsVerifiedPublicationDate(item, target) ||
+        return formatConflict || conflictsCatalogOrigin(item, target) || conflictsVerifiedPublicationDate(item, target) ||
             hasDistinctPrimaryEdition(item, target) || contradictsCreatorRoles(item, target)
     }
     val rejectedClaims = items.map { item ->
@@ -1327,6 +1335,7 @@ fun collapseFastCatalogPresentationWithGroups(items: List<CatalogItem>): Catalog
         val right = items[rightIndex]
         // A common alias cannot hide an explicitly distinct volume, sequel or side story.
         if (hasDistinctPrimaryEdition(left, right, names[leftIndex], names[rightIndex])) return false
+        if (conflictsCatalogOrigin(left, right)) return false
         // Visual grouping never promotes crosswalks or imports quarantined ratings.
         if (
             left.format != CatalogItemFormat.UNKNOWN &&
