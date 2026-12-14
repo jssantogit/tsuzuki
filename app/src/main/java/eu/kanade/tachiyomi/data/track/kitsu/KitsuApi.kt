@@ -110,35 +110,21 @@ private fun KitsuPublicMangaCredits.namesFor(roles: Set<String>): Set<String> =
         .filter { it.isNotBlank() && it.length <= 128 }
         .toSet()
 
-private fun preferredKitsuCreatorResult(
-    graphql: KitsuPublicMangaCredits?,
-    rest: KitsuPublicMangaCredits?,
-): KitsuPublicMangaCredits? = when {
-    graphql == null -> rest
-    rest == null -> graphql
-    graphql.hasStoryCredit() && graphql.hasArtistCredit() -> graphql
-    rest.hasStoryCredit() && rest.hasArtistCredit() -> rest
-    graphql.hasStoryCredit() -> graphql
-    rest.hasStoryCredit() -> rest
-    graphql.hasUsableCreatorCredit() -> graphql
-    else -> rest
-}
-
 /**
  * Combine role coverage only when both public endpoints identify the same exact
  * Kitsu manga and publish the same story/artist names wherever they overlap.
- * Conflicting credits are never blended; a single complete source is preferred.
+ * A mismatch is not resolved by preferring whichever endpoint looks complete.
  */
 internal fun selectKitsuPublicCreatorCredits(
     graphql: KitsuPublicMangaCredits?,
     rest: KitsuPublicMangaCredits?,
 ): KitsuPublicMangaCredits? {
-    if (graphql == null || rest == null) return preferredKitsuCreatorResult(graphql, rest)
+    if (graphql == null || rest == null) return graphql ?: rest
     val sameWork = graphql.id == rest.id &&
         graphql.subtype.equals(rest.subtype, ignoreCase = true) &&
         !graphql.staff.pageInfo.hasNextPage && !rest.staff.pageInfo.hasNextPage &&
         graphql.titles?.preferred?.trim()?.equals(rest.titles?.preferred?.trim(), ignoreCase = true) == true
-    if (!sameWork) return preferredKitsuCreatorResult(graphql, rest)
+    if (!sameWork) return null
 
     val storyRoles = setOf("story", "story & art", "author")
     val artistRoles = setOf("art", "artist", "story & art")
@@ -148,11 +134,14 @@ internal fun selectKitsuPublicCreatorCredits(
     val restArtist = rest.namesFor(artistRoles)
     val conflict = (graphStory.isNotEmpty() && restStory.isNotEmpty() && graphStory != restStory) ||
         (graphArtist.isNotEmpty() && restArtist.isNotEmpty() && graphArtist != restArtist)
-    if (conflict) return preferredKitsuCreatorResult(graphql, rest)
+    if (conflict) return null
 
-    val combined = (graphql.staff.nodes + rest.staff.nodes).distinctBy { node ->
-        node.role.trim().lowercase() to node.person.name.trim().lowercase()
-    }
+    val validRoles = storyRoles + artistRoles
+    val combined = (graphql.staff.nodes + rest.staff.nodes)
+        .filter { it.role.trim().lowercase() in validRoles }
+        .distinctBy { node ->
+            node.role.trim().lowercase() to node.person.name.trim().lowercase()
+        }
     return graphql.copy(
         staff = graphql.staff.copy(
             nodes = combined,

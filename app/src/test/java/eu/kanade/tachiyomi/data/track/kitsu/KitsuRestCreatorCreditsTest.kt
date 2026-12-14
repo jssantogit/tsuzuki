@@ -63,10 +63,9 @@ class KitsuRestCreatorCreditsTest {
                 nodes = listOf(KitsuMangaStaff("Story", KitsuMangaStaffPerson("Different Writer"))),
             ),
         )
-        val conflictResult = requireNotNull(selectKitsuPublicCreatorCredits(conflictingAuthor, both))
-        conflictResult.staff.nodes.map { it.person.name } shouldBe listOf("Different Writer")
+        selectKitsuPublicCreatorCredits(conflictingAuthor, both) shouldBe null
         val differentWork = both.copy(titles = KitsuPublicMangaTitles("Another manga"))
-        selectKitsuPublicCreatorCredits(author, differentWork) shouldBe author
+        selectKitsuPublicCreatorCredits(author, differentWork) shouldBe null
     }
 
     @Test
