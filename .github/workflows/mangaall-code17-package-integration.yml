@@ -5,7 +5,7 @@ name: MangaALL code17 exact provider and Host integration
 # cannot satisfy the release integration test.
 on:
   push:
-    branches: ['feat/mangaall-code17-webtoon-20261214']
+    branches: ['feat/mangaall-code17-webtoon-20261214', 'feat/code17-anilist-consolidation-20261214']
   workflow_dispatch:
 
 permissions:
