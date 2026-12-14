@@ -305,6 +305,51 @@ class MangaAllReadingIdentityTest {
     }
 
     @Test
+    fun `published code18 preserves reviewed source facets and denies future generations`() {
+        val matrix = mapOf(
+            "mangadex" to setOf("en", "pt-br", "pt", "es"),
+            "mangadot" to setOf("en", "pt-br", "pt", "es"),
+            "mangafire" to setOf("en", "pt-br", "pt", "es"),
+            "mangaball" to setOf("en", "pt-br", "pt", "es"),
+            "atsumaru" to setOf("en"),
+            "webcomics" to setOf("en", "pt", "es"),
+            "webtoon" to setOf("en", "es"),
+            "kagane" to emptySet(),
+            "onisaga" to emptySet(),
+            "comick" to emptySet(),
+            "comikey" to emptySet(),
+            "unknown" to emptySet(),
+        )
+        for ((source, allowed) in matrix) {
+            for (language in listOf("en", "pt-br", "pt", "es", "es-la", "fr", null)) {
+                MangaAllReadingIdentity.supportsSourceLanguage(source, language, 17L) shouldBe (language in allowed)
+                MangaAllReadingIdentity.supportsSourceLanguage(source, language, 18L) shouldBe (language in allowed)
+                MangaAllReadingIdentity.supportsSourceLanguage(source, language, 19L) shouldBe false
+            }
+        }
+
+        val workChapter = listOf(
+            "mangadex:11111111-2222-4333-8444-555555555555" to
+                "mangadex:aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+            "mangadot:317" to "mangadot:uploads:7",
+            "mangafire:729pj" to "mangafire:1234",
+            "mangaball:work" to "mangaball:chapter",
+            "atsumaru:work" to "atsumaru:work:chapter",
+            "webcomics:${"a".repeat(24)}" to "webcomics:${"a".repeat(24)}:${"b".repeat(24)}",
+            "webtoon:en:action:fixture:1571" to "webtoon:en:action:fixture:1571:3",
+        )
+        for ((work, chapter) in workChapter) {
+            val ref = ProviderBindingRef(mangaAllId, "en", work)
+            MangaAllReadingIdentity.supportsRequestedLanguage(ref, 18L) shouldBe true
+            MangaAllReadingIdentity.accepts(ref, chapter, "en", 18L) shouldBe true
+            MangaAllReadingIdentity.accepts(ref, chapter, "es", 18L) shouldBe false
+            MangaAllReadingIdentity.accepts(ref, chapter, null, 18L) shouldBe false
+            MangaAllReadingIdentity.accepts(ref, "unknown:chapter", "en", 18L) shouldBe false
+            MangaAllReadingIdentity.supportsRequestedLanguage(ref, 19L) shouldBe false
+        }
+    }
+
+    @Test
     fun `WEBTOON code17 requires exact source work episode and locale`() {
         for (language in listOf("en", "es")) {
             val work = "webtoon:$language:action:fixture:1571"
