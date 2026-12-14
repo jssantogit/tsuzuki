@@ -689,9 +689,9 @@ internal fun applySearchDuplicateEvidenceWithGroups(
             item.copy(
                 authors = item.authors.ifEmpty { response.authors },
                 artists = item.artists.ifEmpty { response.artists },
-                startDate = item.startDate?.takeIf { it.length > 4 } ?: response.startDate ?: item.startDate,
-                chapterCount = item.chapterCount ?: response.chapterCount?.takeIf { it > 0 },
-                volumeCount = item.volumeCount ?: response.volumeCount?.takeIf { it > 0 },
+                startDate = mostPreciseNativeDate(item.startDate, response.startDate),
+                chapterCount = item.chapterCount?.takeIf { it > 0 } ?: response.chapterCount?.takeIf { it > 0 },
+                volumeCount = item.volumeCount?.takeIf { it > 0 } ?: response.volumeCount?.takeIf { it > 0 },
             )
         }
         indices.forEachIndexed { offset, index -> projected[index] = attested[offset] }
@@ -768,8 +768,7 @@ internal fun mergeVerifiedNativeRatingMetadata(
     return item.copy(
         authors = item.authors.ifEmpty { response.authors.filter(String::isNotBlank) },
         artists = item.artists.ifEmpty { response.artists.filter(String::isNotBlank) },
-        startDate = item.startDate?.takeIf { it.length > 4 }
-            ?: response.startDate?.takeIf(String::isNotBlank) ?: item.startDate,
+        startDate = mostPreciseNativeDate(item.startDate, response.startDate),
     )
 }
 
@@ -788,8 +787,8 @@ private fun acceptsNativeSearchEvidence(
         return false
     }
     if (!sharesCorroboratableSearchName(item, response)) return false
-    val originalDate = item.startDate
-    val responseDate = response.startDate
+    val originalDate = item.startDate?.takeIf(String::isNotBlank)
+    val responseDate = response.startDate?.takeIf(String::isNotBlank)
     if (originalDate != null && responseDate != null &&
         !originalDate.startsWith(responseDate) && !responseDate.startsWith(originalDate)
     ) {
@@ -992,11 +991,22 @@ private fun refreshQuarantinedNativeRecord(
     return baseline.withVerifiedNativeBibliography(detail).copy(externalIds = baseline.externalIds + published)
 }
 
+/** Keep the most precise compatible native date without overwriting a known date. */
+private fun mostPreciseNativeDate(original: String?, detail: String?): String? {
+    val known = original?.takeIf(String::isNotBlank)
+    val observed = detail?.takeIf(String::isNotBlank)
+    return when {
+        known == null -> observed ?: original
+        observed != null && observed.startsWith(known) -> observed
+        else -> known
+    }
+}
+
 /** Fill only missing facts from an already validated native response. */
 private fun CatalogItem.withVerifiedNativeBibliography(detail: CatalogItem): CatalogItem = copy(
     authors = authors.ifEmpty { detail.authors.filter(String::isNotBlank) },
     artists = artists.ifEmpty { detail.artists.filter(String::isNotBlank) },
-    startDate = startDate?.takeIf { it.length > 4 } ?: detail.startDate ?: startDate,
+    startDate = mostPreciseNativeDate(startDate, detail.startDate),
     chapterCount = chapterCount?.takeIf { it > 0 } ?: detail.chapterCount?.takeIf { it > 0 },
     volumeCount = volumeCount?.takeIf { it > 0 } ?: detail.volumeCount?.takeIf { it > 0 },
     format = if (format == CatalogItemFormat.UNKNOWN) detail.format else format,
