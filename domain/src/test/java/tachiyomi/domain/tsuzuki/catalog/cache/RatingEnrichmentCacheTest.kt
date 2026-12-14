@@ -13,6 +13,8 @@ import kotlinx.coroutines.withTimeout
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogIdentityEvidence
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogMetadataEvidence
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogScore
 import tachiyomi.domain.tsuzuki.integration.IntegrationId
 import tachiyomi.domain.tsuzuki.integration.RatingsProvider
@@ -237,6 +239,24 @@ class RatingEnrichmentCacheTest {
         cache.ratingFor(first, provider, "cfg").getOrThrow()
         cache.ratingFor(first.copy(country = "JP"), provider, "cfg").getOrThrow()
         provider.ratingCalls shouldBe 2
+    }
+
+    @Test
+    fun `unanchored rating cache isolates retained origins without a displayed country`() = runTest {
+        val provider = CountingRatingsProvider()
+        val cache = cache()
+        val first = item(emptyMap())
+        fun withOrigin(country: String) = first.copy(
+            metadataEvidence = listOf(
+                CatalogMetadataEvidence(first.provider, first.providerId, CatalogItemFormat.UNKNOWN, country),
+            ),
+        )
+
+        cache.ratingFor(withOrigin("KR"), provider, "cfg").getOrThrow()
+        cache.ratingFor(withOrigin("JP"), provider, "cfg").getOrThrow()
+        cache.ratingFor(withOrigin("Japan"), provider, "cfg").getOrThrow()
+        cache.ratingFor(first, provider, "cfg").getOrThrow()
+        provider.ratingCalls shouldBe 3
     }
 
     @Test
