@@ -459,6 +459,43 @@ class ResolveCanonicalMetadataCachingTest {
     }
 
     @Test
+    fun `retained origin contradiction survives partial refresh and blocks reading evidence`() = runTest {
+        val provider = CountingMetadataProvider()
+        val ratings = CountingRatingsProvider()
+        val registry = FakeRegistry(provider, listOf(ratings))
+        val cache = RatingEnrichmentCache(backgroundScope)
+        val titles = FakeCanonicalTitleRepository().apply {
+            linkedIds = mapOf("kitsu" to "k1", "anilist" to "a1")
+        }
+        val metadata = ResolvedMetadata(
+            externalIds = mapOf(IntegrationId("kitsu") to "k1", IntegrationId("anilist") to "a1"),
+            publicationOrigins = mapOf(IntegrationId("kitsu") to "JP", IntegrationId("anilist") to "KR"),
+        )
+        val snapshots = FakeSnapshotRepository(CanonicalMetadataSnapshot(TITLE_ID, "cfg", metadata, 29_000L))
+        val resolver = resolver(
+            provider = provider,
+            snapshots = snapshots,
+            ratingProviders = listOf(ratings),
+            registry = registry,
+            ratingCache = cache,
+            clock = { 30_000L },
+            scope = backgroundScope,
+            titleRepository = titles,
+        )
+        val search = SearchIntegrations(registry, cache)
+        val item = CatalogItem("kitsu", "k1", "Search title", externalIds = mapOf("anilist" to "a1"), country = "JP")
+        val enriched = search.enrichRatings(listOf(item)).single()
+        enriched.scores.single().provider shouldBe "mal"
+
+        val refreshed = resolver.execute(TITLE_ID, forceRefresh = true).getOrThrow()
+        refreshed.publicationOrigins shouldBe metadata.publicationOrigins
+        refreshed.ratings shouldBe emptyList()
+        resolver.resolveReadingIdentity(TITLE_ID).isFailure shouldBe true
+        search.projectDetailRatings(listOf(enriched)).single().scores shouldBe emptyList()
+        titles.linkedIds shouldBe mapOf("kitsu" to "k1", "anilist" to "a1")
+    }
+
+    @Test
     fun `completed detail ratings replace visible catalog ratings without changing identities`() = runTest {
         val provider = CountingMetadataProvider()
         val ratings = CountingRatingsProvider()
