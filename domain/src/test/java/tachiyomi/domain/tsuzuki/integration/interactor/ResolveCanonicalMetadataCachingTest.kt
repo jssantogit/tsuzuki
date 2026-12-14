@@ -542,6 +542,35 @@ class ResolveCanonicalMetadataCachingTest {
         snapshots.batchReadCount shouldBe 0
     }
 
+    @Test
+    fun `AniList metadata persists only with matching verified canonical identities`() = runTest {
+        val provider = CountingMetadataProvider(providerId = "anilist")
+        val counts = FakeReportedChapterCountRepository()
+        val snapshots = FakeSnapshotRepository()
+        val titles = FakeCanonicalTitleRepository().apply {
+            linkedIds = mapOf("kitsu" to "k1", "anilist" to "a1")
+        }
+        val resolver = resolver(
+            provider = provider,
+            snapshots = snapshots,
+            counts = counts,
+            clock = { 20_000L },
+            scope = backgroundScope,
+            titleRepository = titles,
+        )
+
+        resolver.execute(TITLE_ID, forceRefresh = true).getOrThrow().title?.value shouldBe "Live"
+        snapshots.get(TITLE_ID)?.metadata?.title?.providerId shouldBe IntegrationId("anilist")
+        snapshots.get(TITLE_ID)?.metadata?.externalIds shouldBe
+            mapOf(IntegrationId("kitsu") to "k1", IntegrationId("anilist") to "a1")
+        counts.values.single().provider shouldBe "anilist"
+        counts.values.single().chapterCount shouldBe 42
+
+        titles.linkedIds = mapOf("kitsu" to "k1", "anilist" to "a2")
+        resolver.cached(TITLE_ID) shouldBe null
+        resolver.cached(listOf(TITLE_ID)) shouldBe emptyMap()
+    }
+
     private fun resolver(
         provider: CountingMetadataProvider,
         snapshots: FakeSnapshotRepository,
@@ -573,8 +602,9 @@ class ResolveCanonicalMetadataCachingTest {
 
     private class CountingMetadataProvider(
         private val gate: CompletableDeferred<Unit>? = null,
+        providerId: String = "kitsu",
     ) : MetadataProvider {
-        override val integrationId = IntegrationId("kitsu")
+        override val integrationId = IntegrationId(providerId)
         var calls = 0
         var unavailable = false
 
@@ -584,7 +614,7 @@ class ResolveCanonicalMetadataCachingTest {
             if (unavailable) return Result.failure(IllegalStateException("Temporary outage"))
             return Result.success(
                 CatalogItem(
-                    provider = "kitsu",
+                    provider = integrationId.value,
                     providerId = externalId,
                     title = "Live",
                     chapterCount = 42,
