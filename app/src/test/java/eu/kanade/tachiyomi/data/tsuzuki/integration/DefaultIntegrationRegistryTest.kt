@@ -587,11 +587,7 @@ class DefaultIntegrationRegistryTest {
             registration.descriptor.origin shouldBe ProviderOrigin.Builtin
             registration.descriptor.runtime shouldBe ProviderRuntimeKind.BUILTIN
             registration.descriptor.version shouldBe ProviderVersion("test-app", 42)
-            registration.lifecycleStatus shouldBe if (registration.descriptor.id.value == "anilist") {
-                ProviderLifecycleStatus.DISABLED
-            } else {
-                ProviderLifecycleStatus.ENABLED
-            }
+            registration.lifecycleStatus shouldBe ProviderLifecycleStatus.ENABLED
         }
 
         registrations.single { it.descriptor.id.value == "anilist" }
@@ -606,8 +602,8 @@ class DefaultIntegrationRegistryTest {
             ProviderCapabilities.RelationsReadV1,
             ProviderCapabilities.MetadataCrosswalkV1,
         )
-        registrations.single { it.descriptor.id.value == "anilist" }
-            .enabledCapabilities shouldBe emptySet()
+        val aniList = registrations.single { it.descriptor.id.value == "anilist" }
+        aniList.enabledCapabilities shouldBe aniList.descriptor.capabilities
 
         registrations.single { it.descriptor.id.value == "kitsu" }
             .descriptor.capabilities shouldBe setOf(

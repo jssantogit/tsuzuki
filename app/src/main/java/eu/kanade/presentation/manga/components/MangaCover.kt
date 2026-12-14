@@ -17,9 +17,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import coil3.BitmapImage
 import coil3.compose.AsyncImage
+import coil3.request.CachePolicy
+import coil3.request.ImageRequest
 import eu.kanade.presentation.theme.ambient.AmbientArtworkCache
 import eu.kanade.presentation.theme.ambient.LocalAmbientArtworkState
 import eu.kanade.presentation.theme.ambient.progressiveArtworkBlur
@@ -51,6 +54,7 @@ enum class MangaCover(val ratio: Float) {
         onLoadEvent: ((MangaCoverLoadEvent) -> Unit)? = null,
         contentScale: ContentScale = ContentScale.Crop,
         ambientArtworkKey: String? = null,
+        disableImageCache: Boolean = false,
     ) {
         MangaCoverFrame(
             data = data,
@@ -62,6 +66,7 @@ enum class MangaCover(val ratio: Float) {
             onLoadEvent = onLoadEvent,
             contentScale = contentScale,
             ambientArtworkKey = ambientArtworkKey,
+            disableImageCache = disableImageCache,
         )
     }
 }
@@ -79,6 +84,7 @@ internal fun MangaCoverFrame(
     contentScale: ContentScale = ContentScale.Crop,
     ambientArtworkKey: String? = null,
     progressiveBlur: Boolean = false,
+    disableImageCache: Boolean = false,
 ) {
     val candidates = remember(data, fallbackData) {
         coverCandidates(data, fallbackData)
@@ -86,6 +92,19 @@ internal fun MangaCoverFrame(
     var candidateIndex by remember(candidates) { mutableIntStateOf(0) }
     val errorPainter = rememberResourceBitmapPainter(id = R.drawable.cover_error)
     val currentCandidate = candidates.getOrNull(candidateIndex)
+    val context = LocalContext.current
+    val imageModel = remember(currentCandidate, disableImageCache, context) {
+        if (disableImageCache && currentCandidate != null) {
+            ImageRequest.Builder(context)
+                .data(currentCandidate)
+                .memoryCachePolicy(CachePolicy.DISABLED)
+                .diskCachePolicy(CachePolicy.DISABLED)
+                .networkCachePolicy(CachePolicy.DISABLED)
+                .build()
+        } else {
+            currentCandidate
+        }
+    }
     val ambient = LocalAmbientArtworkState.current
     var loadedArtwork by remember(currentCandidate, ambient != null, ambientArtworkKey) {
         mutableStateOf<Pair<Any?, WeakReference<Bitmap>>?>(null)
@@ -113,7 +132,7 @@ internal fun MangaCoverFrame(
     }
 
     AsyncImage(
-        model = currentCandidate,
+        model = imageModel,
         placeholder = ColorPainter(CoverPlaceholderColor),
         error = errorPainter,
         fallback = errorPainter,

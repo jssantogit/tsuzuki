@@ -26,6 +26,9 @@ interface CanonicalTitleRepository {
     ): Flow<Map<String, List<ExternalIdentity>>> =
         flow { emit(getExternalIdentitiesByTitles(canonicalTitleIds)) }
 
+    /** Production repositories serialize identity preflight and writes in one transaction. */
+    suspend fun resolveCatalogIdentityAtomically(resolve: suspend () -> CanonicalTitle): CanonicalTitle = resolve()
+
     suspend fun getOrCreateByExternalIdentity(
         title: CanonicalTitle,
         identity: ExternalIdentity,
