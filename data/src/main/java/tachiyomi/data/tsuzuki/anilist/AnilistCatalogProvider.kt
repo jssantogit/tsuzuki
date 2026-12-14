@@ -31,6 +31,7 @@ import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemStatus
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogPage
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogQuery
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogSort
+import tachiyomi.domain.tsuzuki.catalog.model.knownCatalogOriginCode
 import tachiyomi.domain.tsuzuki.catalog.model.safeExternalIdsOrNull
 import tachiyomi.domain.tsuzuki.integration.DiscoveryProvider
 import tachiyomi.domain.tsuzuki.integration.IntegrationId
@@ -157,8 +158,8 @@ class AnilistCatalogProvider(
             ) {
                 return@mapMedia null
             }
-            val expectedCountry = item.country.toKnownOriginCode()
-            val returnedCountry = media.countryOfOrigin.toKnownOriginCode()
+            val expectedCountry = item.country.knownCatalogOriginCode()
+            val returnedCountry = media.countryOfOrigin.knownCatalogOriginCode()
             if (expectedCountry != null && returnedCountry != null && expectedCountry != returnedCountry) {
                 return@mapMedia null
             }
@@ -228,15 +229,6 @@ class AnilistCatalogProvider(
         null, JsonNull -> null
         is JsonObject -> media
         else -> throw SerializationException("AniList Media was not an object")
-    }
-
-    // Compare recognized origins only; an unfamiliar label is not proof of a conflict.
-    private fun String?.toKnownOriginCode(): String? = when (this?.trim()?.lowercase()) {
-        "jp", "jpn", "japan" -> "JP"
-        "kr", "kor", "korea", "south korea" -> "KR"
-        "cn", "chn", "china" -> "CN"
-        "tw", "twn", "taiwan" -> "TW"
-        else -> null
     }
 
     private suspend fun page(
