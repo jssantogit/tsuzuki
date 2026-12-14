@@ -39,9 +39,24 @@ dependencyResolutionManagement {
             url = uri("https://maven-central.storage-download.googleapis.com/maven2/")
         }
         mavenCentral()
-        maven(url = "https://www.jitpack.io")
-        maven(url = "https://dl.frostwire.com/maven") {
-            content {
+        // These artifacts are published outside Central; do not probe Central for them.
+        exclusiveContent {
+            forRepository {
+                maven(url = "https://www.jitpack.io")
+            }
+            filter {
+                includeModule("com.github.mihon", "unifile")
+                includeModule("com.github.mihonapp", "subsampling-scale-image-view")
+                includeModule("com.github.chrisbanes", "PhotoView")
+                includeModule("com.github.tachiyomiorg", "DirectionalViewPager")
+                includeModule("com.github.gpanther", "java-nat-sort")
+            }
+        }
+        exclusiveContent {
+            forRepository {
+                maven(url = "https://dl.frostwire.com/maven")
+            }
+            filter {
                 includeGroup("com.frostwire")
             }
         }
