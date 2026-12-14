@@ -942,7 +942,7 @@ class CollectProviderReadingEvidence private constructor(
                     // A transport failure after verified pages is not an empty
                     // inventory. Keep those pages additive, never authoritative.
                     // Structural limits and malformed results still fail closed.
-                    val recoverable = isRecoverableInventoryFailure(result.error) &&
+                    val recoverable = isRecoverableTransportFailure(result.error) &&
                         !blocksCollection(binding)
                     if (saved != null && acceptedPages == 0 &&
                         result.error.code == ProviderErrorCode.SOURCE_READ_ERROR &&
@@ -1156,7 +1156,7 @@ class CollectProviderReadingEvidence private constructor(
                             malformedStage = result.error.malformedStage,
                         )
                         if (target.registration.descriptor.id.value == "app.tsuzuki.mangaall" &&
-                            result.error.code in RECOVERABLE_LOOKUP_ERRORS
+                            isRecoverableTransportFailure(result.error)
                         ) {
                             incompleteLookup = true
                             unresolved = true
@@ -2483,7 +2483,7 @@ class CollectProviderReadingEvidence private constructor(
                     throw error
                 }
                 if (result is ProviderCallResult.Failure &&
-                    !isRecoverableInventoryFailure(result.error)
+                    !isRecoverableTransportFailure(result.error)
                 ) {
                     // Apply the same fail-closed rule as preferred inventory collection.
                     // Permission, identity, policy and structural failures invalidate this
@@ -2645,7 +2645,7 @@ class CollectProviderReadingEvidence private constructor(
                     if (
                         providerId.value == "app.tsuzuki.mangaall" &&
                         items.isNotEmpty() &&
-                        result.error.code in RECOVERABLE_LOOKUP_ERRORS
+                        isRecoverableTransportFailure(result.error)
                     ) {
                         return ProviderCallResult.Success(
                             LookupSnapshot(items.toList(), complete = false, partialErrorCode = result.error.code),
@@ -2684,10 +2684,10 @@ class CollectProviderReadingEvidence private constructor(
             val next = page.nextCursor ?: break
             // Evidence-only early exit is deliberately INCOMPLETE; it cannot
             // auto-select an edition or claim an authoritative chapter total.
+            if (!seenCursors.add(next.value)) return malformed()
             if (stopWhen?.invoke(items) == true) {
                 return ProviderCallResult.Success(LookupSnapshot(items.toList(), complete = false))
             }
-            if (!seenCursors.add(next.value)) return malformed()
             cursor = next
         }
         return ProviderCallResult.Success(LookupSnapshot(items.toList(), complete = true))
@@ -3620,7 +3620,7 @@ class CollectProviderReadingEvidence private constructor(
         )
         // Typed identity/access failures must not be mistaken for transient
         // SOURCE_READ_ERROR or NETWORK_ERROR solely because of the outer code.
-        private fun isRecoverableInventoryFailure(error: ProviderError): Boolean =
+        private fun isRecoverableTransportFailure(error: ProviderError): Boolean =
             error.code in RECOVERABLE_LOOKUP_ERRORS &&
                 error.sourceFailureCode != ProviderLookupFailureCode.CHALLENGE_BLOCKED &&
                 error.sourceFailureCode != ProviderLookupFailureCode.INVALID_RESPONSE &&
