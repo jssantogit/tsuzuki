@@ -96,6 +96,8 @@ fun ColumnScope.ReaderSourceCard(
         }
         val colors = defaultSkinColors()
         val displayLocale = LocalConfiguration.current.locales[0] ?: Locale.getDefault()
+        val groups = remember(providerOptions) { readerReleaseGroups(providerOptions) }
+        val hasVisibleProviderOptions = groups.isNotEmpty()
         val activeProvider = providerOptions.firstOrNull { it.readerSourceKey == activeProviderSourceKey }
         val verifiedSourceLabel = activeProvider?.let { option ->
             readerProviderSourceName(option.contentSourceId)?.let { name ->
@@ -131,7 +133,7 @@ fun ColumnScope.ReaderSourceCard(
         }
 
         failure?.takeIf {
-            shouldShowReaderSourceRecovery(it, providerOptions.isNotEmpty())
+            shouldShowReaderSourceRecovery(it, hasVisibleProviderOptions)
         }?.let {
             Text(
                 text = stringResource(
@@ -150,13 +152,12 @@ fun ColumnScope.ReaderSourceCard(
             )
         }
 
-        if (providerOptions.isNotEmpty()) {
+        if (hasVisibleProviderOptions) {
             Text(
                 text = "MangaAll",
                 style = MaterialTheme.typography.labelMedium,
                 color = colors.secondary,
             )
-            val groups = remember(providerOptions) { readerReleaseGroups(providerOptions) }
             val workGroupCounts = groups.groupingBy { releases ->
                 releases.first().contentSourceId to releases.first().facetId
             }.eachCount()
@@ -164,18 +165,23 @@ fun ColumnScope.ReaderSourceCard(
             var expansion by remember(providerOptions.firstOrNull()?.canonicalChapterId) {
                 mutableStateOf(emptyMap<Triple<String?, String?, String>, Boolean>())
             }
+            // Resolve localized labels in composition, not in the LazyListScope DSL.
+            val displaySourceNames = groups.map { releases ->
+                val first = releases.first()
+                val sourceName = checkNotNull(readerProviderSourceName(first.contentSourceId))
+                val sourceFacet = first.contentSourceId to first.facetId
+                val workCandidateIndex = (workGroupIndexes[sourceFacet] ?: 0) + 1
+                workGroupIndexes[sourceFacet] = workCandidateIndex
+                if ((workGroupCounts[sourceFacet] ?: 0) > 1) {
+                    "$sourceName · ${stringResource(MR.strings.tsuzuki_reader_work_candidate, workCandidateIndex)}"
+                } else {
+                    sourceName
+                }
+            }
             LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 280.dp)) {
-                groups.forEach { releases ->
+                groups.forEachIndexed { index, releases ->
                     val first = releases.first()
-                    val sourceName = readerProviderSourceName(first.contentSourceId) ?: return@forEach
-                    val sourceFacet = first.contentSourceId to first.facetId
-                    val workCandidateIndex = (workGroupIndexes[sourceFacet] ?: 0) + 1
-                    workGroupIndexes[sourceFacet] = workCandidateIndex
-                    val displaySourceName = if ((workGroupCounts[sourceFacet] ?: 0) > 1) {
-                        "$sourceName · ${stringResource(MR.strings.tsuzuki_reader_work_candidate, workCandidateIndex)}"
-                    } else {
-                        sourceName
-                    }
+                    val displaySourceName = displaySourceNames[index]
                     val language = readerLanguageLabel(first.facetId, displayLocale)
                     if (releases.size == 1) {
                         item(key = first.readerSourceKey) {
@@ -220,9 +226,9 @@ fun ColumnScope.ReaderSourceCard(
                             }
                         }
                         if (expanded) {
-                            itemsIndexed(releases, key = { _, option -> option.readerSourceKey }) { index, option ->
+                            itemsIndexed(releases, key = { _, option -> option.readerSourceKey }) { releaseIndex, option ->
                                 ReaderSourceOptionRow(
-                                    name = stringResource(MR.strings.tsuzuki_reader_release_option, index + 1),
+                                    name = stringResource(MR.strings.tsuzuki_reader_release_option, releaseIndex + 1),
                                     language = language,
                                     group = option.scanlationGroup,
                                     active = activeProviderSourceKey == option.readerSourceKey,
@@ -248,7 +254,7 @@ fun ColumnScope.ReaderSourceCard(
                 )
             }
             is ContentSelectorScreenState.Ready -> {
-                if (state.options.isEmpty() && providerOptions.isEmpty()) {
+                if (state.options.isEmpty() && !hasVisibleProviderOptions) {
                     UnavailableActions(
                         onRetry = onRetry,
                         onFindSource = { onFindSource(state.canonicalTitleId) },
@@ -314,7 +320,7 @@ fun ColumnScope.ReaderSourceCard(
                     is ContentSelectorScreenState.Error -> state.canonicalTitleId
                     else -> null
                 }
-                if (canonicalTitleId != null && providerOptions.isEmpty()) {
+                if (canonicalTitleId != null && !hasVisibleProviderOptions) {
                     UnavailableActions(
                         onRetry = onRetry,
                         onFindSource = { onFindSource(canonicalTitleId) },
