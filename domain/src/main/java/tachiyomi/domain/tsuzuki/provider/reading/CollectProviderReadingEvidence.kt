@@ -2431,9 +2431,11 @@ class CollectProviderReadingEvidence private constructor(
                     throw error
                 }
                 if (result is ProviderCallResult.Failure &&
-                    result.error.code in setOf(ProviderErrorCode.MALFORMED_RESULT, ProviderErrorCode.RESOURCE_LIMIT)
+                    result.error.code !in RECOVERABLE_LOOKUP_ERRORS
                 ) {
-                    // A structural error invalidates this HID's pending pages.
+                    // Apply the same fail-closed rule as preferred inventory collection.
+                    // Permission, identity, policy and structural failures invalidate this
+                    // HID's pending pages and must never advance its provisional cursor.
                     trustedPages.clear()
                 }
                 when (result) {
