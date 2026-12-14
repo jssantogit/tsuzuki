@@ -4,7 +4,7 @@ import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.yield
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import org.junit.jupiter.api.Test
@@ -218,7 +218,7 @@ class KitsuRestCreatorCreditsTest {
             )
         }
 
-        runCurrent()
+        yield()
         lookup.cancel()
         lookup.join()
         restCalls shouldBe 0
