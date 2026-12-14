@@ -686,13 +686,7 @@ internal fun applySearchDuplicateEvidenceWithGroups(
         if (invalid) return@forEach
         val attested = candidates.mapIndexed { index, item ->
             val response = responses[index] ?: return@mapIndexed item
-            item.copy(
-                authors = item.authors.ifEmpty { response.authors },
-                artists = item.artists.ifEmpty { response.artists },
-                startDate = mostPreciseNativeDate(item.startDate, response.startDate),
-                chapterCount = item.chapterCount?.takeIf { it > 0 } ?: response.chapterCount?.takeIf { it > 0 },
-                volumeCount = item.volumeCount?.takeIf { it > 0 } ?: response.volumeCount?.takeIf { it > 0 },
-            )
+            item.withVerifiedNativeBibliography(response)
         }
         indices.forEachIndexed { offset, index -> projected[index] = attested[offset] }
         if (collapse) {
@@ -766,8 +760,8 @@ internal fun mergeVerifiedNativeRatingMetadata(
 ): CatalogItem? {
     if (!acceptsNativeSearchEvidence(item, response, emptyList())) return null
     return item.copy(
-        authors = item.authors.ifEmpty { response.authors.filter(String::isNotBlank) },
-        artists = item.artists.ifEmpty { response.artists.filter(String::isNotBlank) },
+        authors = item.authors.filter(String::isNotBlank).ifEmpty { response.authors.filter(String::isNotBlank) },
+        artists = item.artists.filter(String::isNotBlank).ifEmpty { response.artists.filter(String::isNotBlank) },
         startDate = mostPreciseNativeDate(item.startDate, response.startDate),
     )
 }
@@ -1004,13 +998,14 @@ private fun mostPreciseNativeDate(original: String?, detail: String?): String? {
 
 /** Fill only missing facts from an already validated native response. */
 private fun CatalogItem.withVerifiedNativeBibliography(detail: CatalogItem): CatalogItem = copy(
-    authors = authors.ifEmpty { detail.authors.filter(String::isNotBlank) },
-    artists = artists.ifEmpty { detail.artists.filter(String::isNotBlank) },
+    authors = authors.filter(String::isNotBlank).ifEmpty { detail.authors.filter(String::isNotBlank) },
+    artists = artists.filter(String::isNotBlank).ifEmpty { detail.artists.filter(String::isNotBlank) },
     startDate = mostPreciseNativeDate(startDate, detail.startDate),
     chapterCount = chapterCount?.takeIf { it > 0 } ?: detail.chapterCount?.takeIf { it > 0 },
     volumeCount = volumeCount?.takeIf { it > 0 } ?: detail.volumeCount?.takeIf { it > 0 },
     format = if (format == CatalogItemFormat.UNKNOWN) detail.format else format,
-    titles = detail.titles.filter { (key, value) -> key.isNotBlank() && value.isNotBlank() } + titles,
+    titles = detail.titles.filter { (key, value) -> key.isNotBlank() && value.isNotBlank() } +
+        titles.filter { (key, value) -> key.isNotBlank() && value.isNotBlank() },
 )
 
 /**
