@@ -1,4 +1,11 @@
 pluginManagement {
+    resolutionStrategy {
+        eachPlugin {
+            if (requested.id.id == "com.diffplug.spotless") {
+                useModule("com.diffplug.spotless:spotless-plugin-gradle:${requested.version}")
+            }
+        }
+    }
     includeBuild("gradle/build-logic")
     repositories {
         gradlePluginPortal()
@@ -13,6 +20,7 @@ pluginManagement {
             filter {
                 includeGroupByRegex("org\\.jetbrains\\.kotlin.*")
                 includeGroupByRegex("com\\.diffplug\\.durian.*")
+                includeGroup("com.diffplug.spotless")
                 includeGroup("com.diffplug.spotless")
                 includeGroup("org.eclipse.jgit")
             }
