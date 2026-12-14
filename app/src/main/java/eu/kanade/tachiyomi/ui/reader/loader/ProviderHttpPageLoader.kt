@@ -245,9 +245,9 @@ internal class ProviderHttpPageLoader(
                     recordPage(trace, page.index, DiagnosticOutcome.CANCELLED, started)
                     return
                 }
-                if (!ProviderReaderImagePayload.hasRecognizedHeader(staging)) {
+                if (!ProviderReaderImagePayload.hasValidContainer(staging)) {
                     throw ProviderHttpPageException(
-                        "Provider Reader page has an unrecognized image format",
+                        "Provider Reader page has an invalid or unrecognized image container",
                         diagnosticFailure = DiagnosticProviderHttpFailure.INVALID_IMAGE,
                     )
                 }
@@ -457,7 +457,7 @@ internal class ProviderHttpPageLoader(
                                 }
 
                                 val contentType = value.header("Content-Type")
-                                if (isProviderReaderNonImageResponse(contentType, value.peekBody(512L).bytes())) {
+                                if (isProviderReaderNonImageResponse(contentType, value.peekBody(minOf(512L, maxImageBytes)).bytes())) {
                                     throw ProviderHttpPageException(
                                         "Provider Reader received a non-image response",
                                         diagnosticFailure = DiagnosticProviderHttpFailure.INVALID_IMAGE,
