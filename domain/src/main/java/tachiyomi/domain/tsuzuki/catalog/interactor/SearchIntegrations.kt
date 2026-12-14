@@ -29,6 +29,7 @@ import tachiyomi.domain.tsuzuki.catalog.model.applySearchDuplicateEvidenceWithGr
 import tachiyomi.domain.tsuzuki.catalog.model.canSeparateUnrefreshedCatalogRecord
 import tachiyomi.domain.tsuzuki.catalog.model.catalogIdentityRecoveryGroups
 import tachiyomi.domain.tsuzuki.catalog.model.collapseCorroboratedSearchDuplicates
+import tachiyomi.domain.tsuzuki.catalog.model.conflictsCatalogOrigin
 import tachiyomi.domain.tsuzuki.catalog.model.mergeSearchCatalogItemsByVerifiedIdentity
 import tachiyomi.domain.tsuzuki.catalog.model.mergeVerifiedNativeBibliographyMetadata
 import tachiyomi.domain.tsuzuki.catalog.model.mergeVerifiedNativeRatingMetadata
@@ -239,7 +240,7 @@ class SearchIntegrations(
                 } || peerIds.any { (provider, id) ->
                     candidateIds[provider]?.let { it != id } == true
                 }
-                if (hasConflictingIdentityClaim) return false
+                if (hasConflictingIdentityClaim || conflictsCatalogOrigin(candidate, peer)) return false
                 if (
                     candidate.format != CatalogItemFormat.UNKNOWN &&
                     peer.format != CatalogItemFormat.UNKNOWN &&
