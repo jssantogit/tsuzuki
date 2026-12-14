@@ -577,6 +577,8 @@ internal fun conflictsVerifiedPublicationDate(left: CatalogItem, right: CatalogI
     ) {
         return true
     }
+    val sharedMal = sourceIds["mal"]?.takeIf(String::isNotBlank)
+    if (sharedMal == null || peerIds["mal"] != sharedMal) return true
     if (!sharesCorroboratableSearchName(source, peer)) return true
     if (contradictsCreatorRoles(source, peer)) return true
     val conflictingChapters = source.chapterCount?.let { count ->
@@ -586,7 +588,8 @@ internal fun conflictsVerifiedPublicationDate(left: CatalogItem, right: CatalogI
         count > 0 && peer.volumeCount?.let { it > 0 && it != count } == true
     } == true
     val sameChapters = source.chapterCount?.let { it > 0 && it == peer.chapterCount } == true
-    if (conflictingChapters || conflictingVolumes || (source.provider == "kitsu" && !sameChapters)) return true
+    val includesKitsu = source.provider == "kitsu" || peer.provider == "kitsu"
+    if (conflictingChapters || conflictingVolumes || (includesKitsu && !sameChapters)) return true
     val sourceDate = runCatching { LocalDate.parse(source.startDate.orEmpty()) }.getOrNull() ?: return true
     val peerDate = runCatching { LocalDate.parse(peer.startDate.orEmpty()) }.getOrNull() ?: return true
     // Do not treat a different publication year as a confirmed adjacent-date variant.
