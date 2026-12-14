@@ -215,6 +215,7 @@ class ResolveCanonicalMetadata private constructor(
         fingerprint: String,
     ): ResolvedMetadata? {
         val cache = ratingEnrichmentCache ?: return null
+        if (metadata.hasConflictingPublicationOrigins) return null
         val identities = canonicalTitleRepository.getExternalIdentities(canonicalTitleId)
             .filter(ExternalIdentity::verified)
             .groupBy(ExternalIdentity::provider)
@@ -230,7 +231,9 @@ class ResolveCanonicalMetadata private constructor(
             ) {
                 return@mapNotNull null
             }
-            val match = cache.corroboratedFor(anchors, provider.integrationId.value, fingerprint)
+            val match = cache.corroboratedFor(
+                anchors, provider.integrationId.value, fingerprint, metadata.publicationOrigin,
+            )
                 ?: return@mapNotNull null
             ProvenancedMetadata(
                 value = ResolvedRating(
@@ -417,6 +420,9 @@ class ResolveCanonicalMetadata private constructor(
         } else {
             candidates
         }
+        if (accepted.mapNotNull { it.item.knownCatalogOriginCode() }.distinct().size > 1) {
+            return Result.failure(IllegalStateException("Reading identity has conflicting publication origins"))
+        }
         persistTitleNames(canonicalTitleId, accepted)
         if (!stillCurrent()) {
             return Result.failure(IllegalStateException("Reading identity changed"))
@@ -577,13 +583,16 @@ class ResolveCanonicalMetadata private constructor(
         configurationFingerprint: String,
     ): Boolean {
         val cache = ratingEnrichmentCache ?: return false
+        if (metadata.hasConflictingPublicationOrigins) return false
         val anchors = metadata.externalIds.mapKeys { (provider, _) -> provider.value }
         val existing = metadata.ratings.ifEmpty { listOfNotNull(metadata.ratingDetails) }
             .map { it.providerId }.toSet()
         return registry.ratingsProviders().any { provider ->
             provider.integrationId !in existing &&
                 registry.isGlobalCapabilityActive(provider.integrationId, IntegrationCapability.RATINGS) &&
-                cache.corroboratedFor(anchors, provider.integrationId.value, configurationFingerprint) != null
+                cache.corroboratedFor(
+                    anchors, provider.integrationId.value, configurationFingerprint, metadata.publicationOrigin,
+                ) != null
         }
     }
 
@@ -658,8 +667,14 @@ class ResolveCanonicalMetadata private constructor(
                     IllegalStateException("Metadata identity or configuration changed during acquisition"),
                 )
             }
-            persistTitleNames(canonicalTitleId, candidates)
-            persistReportedChapterCounts(canonicalTitleId, candidates)
+            val publicationOrigins = candidates.mapNotNull { candidate ->
+                candidate.item.knownCatalogOriginCode()?.let { candidate.providerId to it }
+            }.toMap()
+            val conflictingOrigins = publicationOrigins.values.toSet().size > 1
+            if (!conflictingOrigins) {
+                persistTitleNames(canonicalTitleId, candidates)
+                persistReportedChapterCounts(canonicalTitleId, candidates)
+            }
 
             candidates.forEach { candidate ->
                 trace.child().event(
@@ -675,7 +690,7 @@ class ResolveCanonicalMetadata private constructor(
                 )
             }
 
-            persistArtwork(canonicalTitleId, candidates)
+            if (!conflictingOrigins) persistArtwork(canonicalTitleId, candidates)
 
             val ratings = resolveRatings(
                 candidates = candidates,
@@ -859,6 +874,7 @@ class ResolveCanonicalMetadata private constructor(
                 externalIds = identities.associate { identity ->
                     IntegrationId(identity.provider) to identity.externalId
                 },
+                publicationOrigins = publicationOrigins,
             )
             trace.event(
                 subsystem = DiagnosticSubsystem.METADATA,
@@ -872,7 +888,7 @@ class ResolveCanonicalMetadata private constructor(
                         DiagnosticAttributeValue.Flag(!resolved.artworkUrl?.value.isNullOrBlank()),
                 ),
             )
-            if (transportFailures.isEmpty() && rejectedIdentities.isEmpty() &&
+            if (!conflictingOrigins && transportFailures.isEmpty() && rejectedIdentities.isEmpty() &&
                 verifiedIds.values.all { it.size == 1 } &&
                 registry.configurationFingerprint() == configurationFingerprint
             ) {
@@ -889,6 +905,7 @@ class ResolveCanonicalMetadata private constructor(
                         )
                     },
                     configurationFingerprint = configurationFingerprint,
+                    publicationOrigin = resolved.publicationOrigin,
                 )
             }
             Result.success(resolved)
@@ -1189,6 +1206,7 @@ class ResolveCanonicalMetadata private constructor(
                             identities = knownIds.mapValues { requireNotNull(it.value) },
                             providerId = owner,
                             configurationFingerprint = configurationFingerprint,
+                            publicationOrigin = seed?.knownCatalogOriginCode(),
                         )
                     } else {
                         null
