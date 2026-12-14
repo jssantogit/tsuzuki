@@ -58,7 +58,9 @@ internal fun classifyProviderBrowserFailure(error: Throwable): ProviderBrowserFa
     val policyError = (error as? ProviderNetworkPolicyException) ?: (error.cause as? ProviderNetworkPolicyException)
     if (policyError != null) {
         return when (policyError.reason) {
-            ProviderNetworkPolicyReason.DNS_RESOLUTION, ProviderNetworkPolicyReason.DNS_EMPTY -> ProviderBrowserFailure.DNS
+            ProviderNetworkPolicyReason.DNS_RESOLUTION,
+            ProviderNetworkPolicyReason.DNS_EMPTY,
+            -> ProviderBrowserFailure.DNS
             else -> ProviderBrowserFailure.NETWORK_POLICY
         }
     }
