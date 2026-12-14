@@ -16,6 +16,7 @@ import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogMetadataEvidence
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogQuery
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogSort
+import tachiyomi.domain.tsuzuki.integration.CatalogCreatorAliasEvidence
 import tachiyomi.domain.tsuzuki.integration.CreatorCreditRole
 
 class AnilistCatalogProviderTest {
@@ -63,6 +64,89 @@ class AnilistCatalogProviderTest {
         client.lastVariables["sort"]?.jsonArray?.single()?.jsonPrimitive?.content shouldBe "SEARCH_MATCH"
         client.lastVariables["countryOfOrigins"]?.jsonArray?.map { it.jsonPrimitive.content } shouldBe listOf("KR")
         client.lastVariables["perPage"]?.jsonPrimitive?.content shouldBe "20"
+    }
+
+    @Test
+    fun `creator aliases are scoped to exact manga staff IDs and published role credits`() = runTest {
+        val response = mediaResponse(
+            """
+            {
+              "id": 101,
+              "type": "MANGA",
+              "isAdult": false,
+              "staff": {
+                "edges": [
+                  {
+                    "role": "Story & Art",
+                    "node": {
+                      "id": 7,
+                      "name": {
+                        "full": "Kousuke Satake",
+                        "native": "佐竹幸典",
+                        "alternative": ["Mokumokuren"]
+                      }
+                    }
+                  },
+                  {
+                    "role": "Art",
+                    "node": {
+                      "id": 8,
+                      "name": {
+                        "full": "Illustrator",
+                        "native": "画家",
+                        "alternative": ["Illustrator Alias"]
+                      }
+                    }
+                  },
+                  {
+                    "role": "Character Design",
+                    "node": {
+                      "id": 9,
+                      "name": {
+                        "full": "Designer",
+                        "alternative": ["Designer Alias"]
+                      }
+                    }
+                  },
+                  {
+                    "role": "Story",
+                    "node": {
+                      "id": 0,
+                      "name": {"full": "Invalid Staff"}
+                    }
+                  }
+                ]
+              }
+            }
+            """.trimIndent(),
+        )
+        val client = FakeAnilistGraphqlClient(response)
+        val provider = AnilistCatalogProvider(client, json)
+
+        val evidence = provider.creatorAliases("101").getOrThrow()
+
+        evidence.map { it.creatorExternalId to it.role } shouldBe listOf(
+            "7" to CreatorCreditRole.AUTHOR,
+            "7" to CreatorCreditRole.ARTIST,
+            "8" to CreatorCreditRole.ARTIST,
+        )
+        evidence.first().workExternalId shouldBe "101"
+        evidence.first().creditedName shouldBe "Kousuke Satake"
+        evidence.first().primaryName shouldBe "Kousuke Satake"
+        evidence.first().aliases shouldBe listOf("佐竹幸典", "Mokumokuren")
+        client.lastQuery.contains("staff(page: 1, perPage: 25)") shouldBe true
+        client.lastQuery.contains("name { full native alternative }") shouldBe true
+        client.lastVariables["id"]?.jsonPrimitive?.content shouldBe "101"
+
+        val wrongId = FakeAnilistGraphqlClient(
+            mediaResponse(
+                """
+                {"id":102,"type":"MANGA","isAdult":false,"staff":{"edges":[]}}
+                """.trimIndent(),
+            ),
+        )
+        val rejected = AnilistCatalogProvider(wrongId, json).creatorAliases("101").exceptionOrNull()
+        (rejected is CatalogError.ItemNotFound) shouldBe true
     }
 
     @Test
