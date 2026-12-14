@@ -70,6 +70,12 @@ The code17 package pin, publication gate and production source permissions remai
 - Reject stale Search/Discover snapshots and errors at UI publication using the operation generation and integration fingerprint. Discover also checks configuration at network-permit admission and before accepting returned provider rows. Preserve existing shared network concurrency and progressive publication.
 - Added regressions for retry and integration changes during active search, cancelled shelf completion, and queued Discover requests after configuration revocation. Tests and compilation remain pending the cumulative gate.
 
+## Inventory evidence cost and registration checks
+
+- Calculate the exact binding producer SHA-256 once per nonempty accepted evidence page instead of once per chapter. Replace per-byte formatter allocation in the binding digest with direct lowercase hexadecimal encoding. Preserve the UTF-8 input, separators, namespace prefix and digest bytes; no migration or identity rewrite.
+- Recheck the captured provider registration and bibliographic identity after waiting for facet/global admission and again after releasing network permits, before handing the batch to reconciliation. Obsolete targets return incomplete empty evidence, with sanitized rejection diagnostics. Existing grant and binding checks remain unchanged; this does not make authorization changes atomic with the consumer's persistence transaction.
+- Added a fixed digest regression using an independently calculated SHA-256 reference (including Unicode and a null facet) and a queued-facet registration revocation regression. No JVM/Android tests executed and no latency improvement measured yet.
+
 ## Deferred until physical validation
 
 - Evaluate measured lifecycle and cache costs using authorized local fixtures. Existing isolated profiles are retained.
