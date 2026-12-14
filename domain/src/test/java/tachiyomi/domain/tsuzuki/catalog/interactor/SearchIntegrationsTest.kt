@@ -312,6 +312,36 @@ class SearchIntegrationsTest {
     }
 
     @Test
+    fun `rich AniList row acquires a missing published MAL mapping from exact native detail`() = runTest {
+        val mal = CatalogItem(
+            "mal",
+            "42",
+            "Work",
+            format = CatalogItemFormat.MANGA,
+            authors = listOf("Creator"),
+            startDate = "2024",
+            chapterCount = 10,
+        )
+        val anilist = mal.copy(provider = "anilist", providerId = "99")
+        val calls = mutableListOf<String>()
+        val provider = object : MetadataProvider {
+            override val integrationId = IntegrationId("anilist")
+            override suspend fun getDetails(externalId: String): Result<CatalogItem> {
+                calls += externalId
+                return Result.success(anilist.copy(externalIds = mapOf("mal" to "42")))
+            }
+        }
+        val search = SearchIntegrations(registry(metadataProviders = listOf(provider)))
+        val rows = listOf(mal, anilist)
+        val evidence = search.fetchSearchDuplicateEvidence(rows)
+        calls shouldBe listOf("99")
+        search.consolidateEnrichedResults(rows, evidence.details).single().let {
+            it.hasIdentityConflict shouldBe false
+            it.externalIds shouldBe mapOf("mal" to "42", "anilist" to "99")
+        }
+    }
+
+    @Test
     fun `metadata rich Shikimori peers still acquire explicit MAL mappings within the detail budget`() = runTest {
         val mal = CatalogItem(
             "mal",
