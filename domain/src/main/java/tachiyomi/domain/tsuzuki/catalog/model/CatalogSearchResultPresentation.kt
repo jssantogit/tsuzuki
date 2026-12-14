@@ -289,7 +289,7 @@ fun selectExplicitPrincipalEdition(query: String, candidates: List<CatalogItem>)
 private val DISTINCTIVE_SEARCH_SUFFIX_MARKERS = setOf(
     "0", "1", "2", "3", "4", "5", "another", "arc", "before", "black", "blue", "chapter", "code",
     "bonus", "diary", "episode", "extra", "extras", "film", "gaiden", "gold", "ii", "iii", "iv", "movie",
-    "novel", "omake", "part",
+    "novel", "omake", "omakes", "part",
     "re", "red", "season", "side", "smash", "special", "spin", "spinoff", "story", "super",
     "v", "vigilantes", "volume", "white", "after", "z", "gt", "kai", "shippuden", "brotherhood",
     "next", "generation", "zero", "final", "reboot", "remake",
