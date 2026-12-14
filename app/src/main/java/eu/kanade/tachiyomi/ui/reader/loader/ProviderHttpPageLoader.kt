@@ -245,6 +245,9 @@ internal class ProviderHttpPageLoader(
                     recordPage(trace, page.index, DiagnosticOutcome.CANCELLED, started)
                     return
                 }
+                if (!ProviderReaderImagePayload.hasRecognizedHeader(staging)) {
+                    throw ProviderHttpPageException("Provider Reader page has an unrecognized image format")
+                }
                 // A cancelled callback may finish after the next attempt starts.
                 // Its private staging file must never be the new attempt's ready file.
                 Files.move(
