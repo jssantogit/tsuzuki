@@ -360,14 +360,14 @@ class SearchIntegrations(
                                 providers.getValue(item.provider).getDetails(item.providerId)
                             } catch (error: CancellationException) {
                                 throw error
-                            } catch (error: Throwable) {
+                            } catch (error: Exception) {
                                 thrown = error
                                 null
                             }
                         }
                     }
                     val error = thrown ?: result?.exceptionOrNull()
-                    if (error is CancellationException) throw error
+                    if (error is CancellationException || error is Error) throw error
                     val response = result?.getOrNull()
                     val identityVerified = response != null && verifiesNativeCatalogDetail(item, response)
                     if (trace != null && diagnosticRecorder.detailedCaptureActive) {
@@ -674,6 +674,7 @@ class SearchIntegrations(
                     Result.failure(error)
                 }
                 val error = result.exceptionOrNull()
+                if (error is Error) throw error
                 if (error is CancellationException) {
                     trace.recordCatalogProviderResult(
                         providerId = provider.integrationId.value,
@@ -961,10 +962,11 @@ class SearchIntegrations(
                             )
                         }
                         throw error
-                    } catch (error: Throwable) {
+                    } catch (error: Exception) {
                         Result.failure(error)
                     }
                     val error = result.exceptionOrNull()
+                    if (error is Error) throw error
                     if (error is CancellationException) {
                         if (diagnosticRecorder.detailedCaptureActive) {
                             trace.recordRatingProviderResult(
@@ -1061,10 +1063,11 @@ class SearchIntegrations(
                                 )
                             }
                             throw error
-                        } catch (error: Throwable) {
+                        } catch (error: Exception) {
                             Result.failure(error)
                         }
                         val error = result.exceptionOrNull()
+                        if (error is Error) throw error
                         if (error is CancellationException) {
                             if (diagnosticRecorder.detailedCaptureActive) {
                                 trace.recordRatingProviderResult(
@@ -1340,7 +1343,7 @@ class SearchIntegrations(
 
     private fun <T> Result<T>.getOrNullPreservingCancellation(): T? {
         val error = exceptionOrNull()
-        if (error is CancellationException) throw error
+        if (error is CancellationException || error is Error) throw error
         return getOrNull()
     }
 
