@@ -493,7 +493,7 @@ private fun sharesSameRoleCreator(left: CatalogItem, right: CatalogItem): Boolea
  * an artist field, and a mismatch in a role populated by both catalogs remains
  * a conflict even if the same person appears under the opposite role.
  */
-private fun contradictsCreatorRoles(left: CatalogItem, right: CatalogItem): Boolean {
+internal fun contradictsCreatorRoles(left: CatalogItem, right: CatalogItem): Boolean {
     val leftAuthors = left.searchCreatorKeys(CreatorCreditRole.AUTHOR)
     val rightAuthors = right.searchCreatorKeys(CreatorCreditRole.AUTHOR)
     val leftArtists = left.searchCreatorKeys(CreatorCreditRole.ARTIST)
@@ -540,9 +540,10 @@ internal fun conflictsSearchPublicationDate(left: CatalogItem, right: CatalogIte
     val leftYear = left.searchYear()
     val rightYear = right.searchYear()
     if (leftYear != null && rightYear != null && leftYear != rightYear) return true
-    val leftDate = left.startDate?.takeIf { FULL_SEARCH_DATE.matches(it) }
-    val rightDate = right.startDate?.takeIf { FULL_SEARCH_DATE.matches(it) }
-    return leftDate != null && rightDate != null && leftDate != rightDate
+    val leftDate = left.startDate?.takeIf { SEARCH_MONTH_OR_DATE.matches(it) }
+    val rightDate = right.startDate?.takeIf { SEARCH_MONTH_OR_DATE.matches(it) }
+    return leftDate != null && rightDate != null &&
+        !leftDate.startsWith(rightDate) && !rightDate.startsWith(leftDate)
 }
 
 /**
@@ -638,6 +639,7 @@ private fun corroboratesSearchDuplicate(
 }
 
 private val FULL_SEARCH_DATE = Regex("[0-9]{4}-[0-9]{2}-[0-9]{2}")
+private val SEARCH_MONTH_OR_DATE = Regex("[0-9]{4}-(0[1-9]|1[0-2])(-[0-9]{2})?")
 
 /**
  * Revalidate native details against the latest group, including late verified mappings.
