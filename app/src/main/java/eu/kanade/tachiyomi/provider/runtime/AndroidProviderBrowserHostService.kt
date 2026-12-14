@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.provider.runtime
 
 import android.annotation.SuppressLint
+import android.graphics.Bitmap
 import android.content.Context
 import android.net.http.SslError
 import android.os.Handler
@@ -14,6 +15,8 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import org.json.JSONTokener
 import tachiyomi.core.provider.runtime.ProviderBrowserHostService
@@ -23,7 +26,6 @@ import java.io.ByteArrayInputStream
 import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
@@ -62,17 +64,23 @@ class AndroidProviderBrowserHostService(
             throw ProviderHostServiceException("Provider browser broker is closed")
         }
         val initialUrl = policy.validate(url)
+        return withTimeoutOrNull(TimeUnit.SECONDS.toMillis(timeoutSeconds)) {
+            readTextWithinDeadline(initialUrl.toString(), cssSelector)
+        } ?: throw ProviderHostServiceException("Provider browser operation timed out")
+    }
+
+    private suspend fun readTextWithinDeadline(
+        initialUrl: String,
+        cssSelector: String,
+    ): String = suspendCancellableCoroutine { continuation ->
         val operationId = UUID.randomUUID().toString()
-        val result = AtomicReference<Result<String>?>(null)
         val finished = AtomicBoolean(false)
-        val latch = CountDownLatch(1)
         val webView = AtomicReference<WebView?>(null)
 
         fun complete(outcome: Result<String>) {
             if (!finished.compareAndSet(false, true)) return
 
             activeCancellations.remove(operationId)
-            result.set(outcome)
             val destroy = {
                 webView.getAndSet(null)?.let { view ->
                     runCatching { view.stopLoading() }
@@ -84,7 +92,7 @@ class AndroidProviderBrowserHostService(
             } else {
                 mainHandler.post { destroy() }
             }
-            latch.countDown()
+            continuation.resumeWith(outcome)
         }
 
         activeCancellations[operationId] = {
@@ -93,6 +101,9 @@ class AndroidProviderBrowserHostService(
                     ProviderHostServiceException("Provider browser operation was cancelled"),
                 ),
             )
+        }
+        continuation.invokeOnCancellation {
+            activeCancellations.remove(operationId)?.invoke()
         }
         if (closed.get()) {
             activeCancellations.remove(operationId)?.invoke()
@@ -110,7 +121,57 @@ class AndroidProviderBrowserHostService(
                 WebViewCompat.setProfile(view, providerProfileName)
                 configure(view)
 
+                var navigationGeneration = 0L
+                var completedGeneration = -1L
+                val selector = JSONObject.quote(cssSelector)
+
+                fun readWhenAvailable(generation: Long, pageUrl: String) {
+                    if (finished.get() || generation != navigationGeneration || view.url != pageUrl) return
+                    try {
+                        view.evaluateJavascript(
+                            """
+                            (() => {
+                              let node;
+                              try {
+                                node = document.querySelector($selector);
+                              } catch (_) {
+                                return {kind: 'invalid'};
+                              }
+                              if (!node) return {kind: 'missing'};
+                              const text = node.textContent;
+                              if (text === null) return {kind: 'missing'};
+                              if (text.length > $maxTextChars) return {kind: 'oversized'};
+                              return {kind: 'text', text: text};
+                            })()
+                            """.trimIndent(),
+                        ) { raw ->
+                            if (finished.get() || generation != navigationGeneration || view.url != pageUrl) {
+                                return@evaluateJavascript
+                            }
+                            runCatching { decodeJavascriptText(raw) }
+                                .onSuccess { text ->
+                                    if (text != null) {
+                                        complete(Result.success(text))
+                                    } else {
+                                        mainHandler.postDelayed(
+                                            { readWhenAvailable(generation, pageUrl) },
+                                            DOM_POLL_INTERVAL_MS,
+                                        )
+                                    }
+                                }
+                                .onFailure { complete(Result.failure(it)) }
+                        }
+                    } catch (error: Exception) {
+                        complete(Result.failure(error))
+                    }
+                }
+
                 view.webViewClient = object : WebViewClient() {
+                    override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                        navigationGeneration++
+                    }
+
+
                     override fun shouldOverrideUrlLoading(
                         view: WebView?,
                         request: WebResourceRequest?,
@@ -171,19 +232,9 @@ class AndroidProviderBrowserHostService(
                             return
                         }
 
-                        val selector = JSONObject.quote(cssSelector)
-                        view.evaluateJavascript(
-                            """
-                            (() => {
-                              const node = document.querySelector($selector);
-                              return node ? node.textContent : null;
-                            })()
-                            """.trimIndent(),
-                        ) { raw ->
-                            runCatching { decodeJavascriptText(raw) }
-                                .onSuccess { complete(Result.success(it)) }
-                                .onFailure { complete(Result.failure(it)) }
-                        }
+                        if (view.url != url || completedGeneration == navigationGeneration) return
+                        completedGeneration = navigationGeneration
+                        readWhenAvailable(navigationGeneration, url)
                     }
 
                     override fun onReceivedError(
@@ -226,26 +277,12 @@ class AndroidProviderBrowserHostService(
                     }
                 }
 
-                view.loadUrl(initialUrl.toString())
+                view.loadUrl(initialUrl)
             } catch (error: Throwable) {
                 complete(Result.failure(error))
             }
         }
 
-        if (!latch.await(timeoutSeconds, TimeUnit.SECONDS)) {
-            complete(
-                Result.failure(
-                    ProviderHostServiceException("Provider browser operation timed out"),
-                ),
-            )
-        }
-
-        return requireNotNull(result.get()) {
-            "Provider browser operation completed without a result"
-        }.getOrElse { error ->
-            if (error is ProviderHostServiceException) throw error
-            throw ProviderHostServiceException("Provider browser operation failed", error)
-        }
     }
 
     override fun close() {
@@ -278,24 +315,31 @@ class AndroidProviderBrowserHostService(
             ByteArrayInputStream(ByteArray(0)),
         )
 
-    private fun decodeJavascriptText(rawValue: String): String {
+    private fun decodeJavascriptText(rawValue: String): String? {
         val value = try {
-            JSONTokener(rawValue).nextValue()
+            JSONTokener(rawValue).nextValue() as? JSONObject
         } catch (error: Exception) {
             throw IOException("Provider browser result could not be decoded", error)
+        } ?: throw ProviderHostServiceException("Provider browser result is not an object")
+
+        return when (value.optString("kind")) {
+            "missing" -> null
+            "invalid" -> throw ProviderHostServiceException("Provider browser selector is invalid")
+            "oversized" -> throw ProviderHostServiceException("Provider browser result exceeds the text limit")
+            "text" -> {
+                val text = value.opt("text") as? String
+                    ?: throw ProviderHostServiceException("Provider browser result is not text")
+                if (text.length > maxTextChars) {
+                    throw ProviderHostServiceException("Provider browser result exceeds the text limit")
+                }
+                text
+            }
+            else -> throw ProviderHostServiceException("Provider browser result is invalid")
         }
-        if (value === JSONObject.NULL) {
-            throw ProviderHostServiceException("Provider browser selector did not resolve to text")
-        }
-        val text = value as? String
-            ?: throw ProviderHostServiceException("Provider browser result is not text")
-        if (text.length > maxTextChars) {
-            throw ProviderHostServiceException("Provider browser result exceeds the text limit")
-        }
-        return text
     }
 
     private companion object {
         const val MAX_SELECTOR_CHARS = 2 * 1024
+        const val DOM_POLL_INTERVAL_MS = 150L
     }
 }
