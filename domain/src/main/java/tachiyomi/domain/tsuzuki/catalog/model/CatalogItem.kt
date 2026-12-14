@@ -283,9 +283,11 @@ private fun mergeVerifiedCatalogGroup(group: List<CatalogItem>): CatalogItem {
         group.forEach { candidate ->
             put(candidate.provider, candidate.providerId)
             putAll(candidate.externalIds)
-            candidate.identityEvidence.forEach { evidence ->
-                put(evidence.sourceProvider, evidence.sourceWorkId)
-                put(evidence.targetProvider, evidence.targetWorkId)
+            if (!candidate.hasIdentityConflict && !candidate.identityConflict) {
+                candidate.identityEvidence.forEach { evidence ->
+                    put(evidence.sourceProvider, evidence.sourceWorkId)
+                    put(evidence.targetProvider, evidence.targetWorkId)
+                }
             }
         }
     }
