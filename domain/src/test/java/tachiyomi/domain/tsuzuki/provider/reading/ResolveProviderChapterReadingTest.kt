@@ -607,6 +607,67 @@ class ResolveProviderChapterReadingTest {
     }
 
     @Test
+    fun `portfolio cannot bypass a newer bibliographic anchor on the same automatic binding`() = runBlocking<Unit> {
+        val anchored = binding.copy(newerBibliographicAnchorAt = 200L)
+        val association = ProviderWorkSourceAssociation(
+            canonicalTitleId = chapter.canonicalTitleId,
+            ref = anchored.ref,
+            workVerification = ProviderWorkVerification.AUTHOR_CORROBORATED,
+            editionQualification = ProviderSourceEditionQualification.UNRESOLVED,
+            observedAt = 100L,
+        )
+        val observed = evidence(anchored, "chapter-1", chapter.id)
+        val stale = resolver(listOf(anchored), listOf(observed), sourceAssociations = listOf(association))
+        stale.options(chapter.id) shouldBe emptyList()
+        stale.auditNoMatch(chapter.id).eligibleSourceCount shouldBe 0
+
+        val flagged = resolver(
+            emptyList(),
+            listOf(observed),
+            sourceAssociations = listOf(association.copy(requiresBibliographicRevalidation = true)),
+        )
+        flagged.options(chapter.id) shouldBe emptyList()
+        flagged.auditNoMatch(chapter.id).eligibleSourceCount shouldBe 0
+
+        val renewed = resolver(
+            listOf(anchored),
+            listOf(observed),
+            sourceAssociations = listOf(association.copy(observedAt = 201L)),
+        )
+        renewed.options(chapter.id).single().bindingId shouldBe anchored.id
+    }
+
+    @Test
+    fun `paused source families do not count as Reader eligible in code16`() = runBlocking<Unit> {
+        val mangaAll = ProviderId("app.tsuzuki.mangaall")
+        val paused = binding.copy(
+            ref = ProviderBindingRef(mangaAll, "en", "kagane:fixture"),
+        )
+        val association = ProviderWorkSourceAssociation(
+            canonicalTitleId = chapter.canonicalTitleId,
+            ref = paused.ref,
+            workVerification = ProviderWorkVerification.AUTHOR_CORROBORATED,
+            editionQualification = ProviderSourceEditionQualification.UNRESOLVED,
+            observedAt = 100L,
+        )
+        val observed = evidence(paused, "kagane:fixture:chapter1", chapter.id).let {
+            it.copy(evidence = it.evidence.copy(providerMetadata = ProviderEvidenceMetadata(language = "en")))
+        }
+        val registration = readingRegistration(provider = mangaAll)
+        val current = registration.copy(descriptor = registration.descriptor.copy(version = ProviderVersion("0.7.3", 16)))
+        val reader = resolver(
+            bindings = listOf(paused),
+            evidence = listOf(observed),
+            sourceAssociations = listOf(association),
+            providerRegistry = DefaultProviderRegistry(registrations = { listOf(current) }),
+        )
+        reader.options(chapter.id) shouldBe emptyList()
+        reader.auditNoMatch(chapter.id).eligibleSourceCount shouldBe 0
+        reader.optionsWithFunnel(chapter.id).funnel.facets.getValue(ReaderCandidateFacet.from(paused.ref))
+            .eligibleWorks shouldBe 0
+    }
+
+    @Test
     fun `legacy binding cannot read a source owned by a different canonical title`() = runBlocking<Unit> {
         val foreign = ProviderWorkSourceAssociation(
             canonicalTitleId = "different-title",
