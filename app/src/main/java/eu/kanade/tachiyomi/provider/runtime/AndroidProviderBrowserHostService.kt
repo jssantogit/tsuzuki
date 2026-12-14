@@ -240,7 +240,7 @@ class AndroidProviderBrowserHostService(
                         }
                         runCatching { policy.validate(url, resolveAddress = false) }
                             .onFailure { error ->
-                                view?.stopLoading()
+                                runCatching { view?.stopLoading() }
                                 complete(Result.failure(error))
                             }
                     }
