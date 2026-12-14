@@ -33,7 +33,7 @@ jobs:
         with:
           cache-read-only: false
       - name: Check code format
-        run: bash .github/scripts/gradle-maven-retry.sh spotlessCheck
+        run: bash .github/scripts/gradle-maven-retry.sh spotlessCheck --continue
 
   kotlin:
     name: Kotlin Compile
