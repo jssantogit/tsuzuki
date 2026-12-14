@@ -1041,6 +1041,52 @@ private fun CatalogItem.withVerifiedNativeBibliography(detail: CatalogItem): Cat
         titles.filter { (key, value) -> key.isNotBlank() && value.isNotBlank() },
 )
 
+/** Claims retained for recovery planning only; never use these as verified IDs. */
+private fun rawCatalogIdentityClaims(item: CatalogItem): Set<Pair<String, String>> = buildSet {
+    add(item.provider to item.providerId)
+    addAll(item.externalIds.toList())
+    item.identityEvidence.forEach {
+        add(it.sourceProvider to it.sourceWorkId)
+        add(it.targetProvider to it.targetWorkId)
+    }
+}.filterTo(mutableSetOf()) { (provider, id) -> provider.isNotBlank() && id.isNotBlank() }
+
+/**
+ * Title groups alone exclude translated titles, unknown formats and conflicting
+ * dates. For quarantine recovery only, also connect rows by their retained
+ * explicit identity claims. These are retrieval hints, not proof of equivalence.
+ */
+internal fun catalogIdentityRecoveryGroups(items: List<CatalogItem>): List<List<Int>> {
+    if (items.none(CatalogItem::hasIdentityConflict)) return emptyList()
+    val parents = IntArray(items.size) { it }
+    fun root(index: Int): Int {
+        var current = index
+        while (parents[current] != current) {
+            parents[current] = parents[parents[current]]
+            current = parents[current]
+        }
+        return current
+    }
+    fun join(left: Int, right: Int) {
+        val a = root(left)
+        val b = root(right)
+        if (a != b) parents[maxOf(a, b)] = minOf(a, b)
+    }
+    searchDuplicateCandidateGroups(items).forEach { indices ->
+        indices.drop(1).forEach { join(indices.first(), it) }
+    }
+    val owners = mutableMapOf<Pair<String, String>, Int>()
+    items.forEachIndexed { index, item ->
+        rawCatalogIdentityClaims(item).forEach { claim ->
+            owners.putIfAbsent(claim, index)?.let { join(index, it) }
+        }
+    }
+    return items.indices.groupBy(::root).values.filter { indices ->
+        indices.any { items[it].hasIdentityConflict } &&
+            indices.map { items[it].provider }.distinct().size > 1
+    }
+}
+
 /**
  * An unavailable record is not negative identity evidence. Only a positive
  * bibliographic distinction and disjoint published claims permit its exclusion
@@ -1048,15 +1094,7 @@ private fun CatalogItem.withVerifiedNativeBibliography(detail: CatalogItem): Cat
  * as a claim here, even though it cannot establish an identity.
  */
 internal fun canSeparateUnrefreshedCatalogRecord(left: CatalogItem, right: CatalogItem): Boolean {
-    fun claims(item: CatalogItem): Set<Pair<String, String>> = buildSet {
-        add(item.provider to item.providerId)
-        addAll(item.externalIds.toList())
-        item.identityEvidence.forEach {
-            add(it.sourceProvider to it.sourceWorkId)
-            add(it.targetProvider to it.targetWorkId)
-        }
-    }
-    if (claims(left).intersect(claims(right)).isNotEmpty()) return false
+    if (rawCatalogIdentityClaims(left).intersect(rawCatalogIdentityClaims(right)).isNotEmpty()) return false
     val distinctFormat = left.format != CatalogItemFormat.UNKNOWN &&
         right.format != CatalogItemFormat.UNKNOWN && left.format != right.format
     return distinctFormat || hasDistinctPrimaryEdition(left, right) || contradictsCreatorRoles(left, right)
@@ -1129,7 +1167,7 @@ internal fun reconcileSearchIdentityGroupsAfterDetails(
     if (details.isEmpty() || items.none(CatalogItem::hasIdentityConflict)) return reconciled
     val replacements = mutableMapOf<Int, CatalogItem>()
     val consumed = mutableSetOf<Int>()
-    searchDuplicateCandidateGroups(items).forEach { indices ->
+    catalogIdentityRecoveryGroups(items).forEach { indices ->
         val candidates = indices.map(items::get)
         val recovered = recoverVerifiedCatalogIdentity(candidates, details)
         if (recovered != null) {
