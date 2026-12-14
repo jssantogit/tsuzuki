@@ -289,7 +289,9 @@ class MangaAllSmokeProbe(
                     }
                 }
             }
-            val item = selected
+            val item = selected?.let {
+                searchIntegrations.enrichSearchNativeBibliography(it, searchResult.duplicateEvidence.details)
+            }
             if (item == null) {
                 val outcome = when {
                     exact.isEmpty() || eligible.isEmpty() -> SmokeOutcome.EMPTY
