@@ -126,7 +126,7 @@ class DefaultProviderHttpHostService(
                 }
                 val text = when {
                     mangaBallInventory -> body?.readBoundedText(
-                        MangaBallResponseProjection.MAX_UPSTREAM_CHARS,
+                        MangaBallResponseProjection.upstreamLimit(scope, extended),
                         onCharsObserved,
                     )?.let { MangaBallResponseProjection.project(it, limit, scope, extended) }.orEmpty()
                     otherInventory != null -> body?.readBoundedText(

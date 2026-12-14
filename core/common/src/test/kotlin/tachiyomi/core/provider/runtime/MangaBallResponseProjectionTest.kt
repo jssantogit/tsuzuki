@@ -237,6 +237,95 @@ class MangaBallResponseProjectionTest {
     }
 
     @Test
+    fun `code18 can project multi MiB raw inventories but only in an exact scoped transport`() = runBlocking {
+        val route = "https://mangaball.net/api/v1/chapter/chapter-listing-by-title-id"
+        val request = ProviderRuntimeInvocationRequest(
+            protocolVersion = ProviderRuntimeProtocol.VERSION,
+            invocationId = "code18-large",
+            providerId = "app.tsuzuki.mangaall",
+            artifactVersionCode = 18,
+            capabilityId = "reading.lookup",
+            capabilityVersion = 1,
+            configurationFingerprint = "fixture",
+            fileName = "main.js",
+            limits = ProviderRuntimeLimitsDto(),
+        )
+        val lookup = requireNotNull(
+            MangaBallInventoryScope.fromInvocation(
+                request,
+                """{"requestedLanguage":"pt-br","titles":["Fixture"]}""",
+            ),
+        )
+        val raw = (1..2_000).joinToString(
+            prefix = """{"code":200,"ALL_CHAPTERS":[""",
+            postfix = "]}",
+        ) { id ->
+            val padding = "x".repeat(2_048)
+            """{"number":$id,"unused":"$padding","translations":[""" +
+                """{"id":"en$id","title_id":"work","language":"en"},""" +
+                """{"id":"br$id","title_id":"work","language":"pt-br"}]}"""
+        }
+        (raw.length > MangaBallResponseProjection.MAX_UPSTREAM_CHARS) shouldBe true
+        (raw.length < MangaBallResponseProjection.MAX_SCOPED_UPSTREAM_CHARS) shouldBe true
+        val exactRequest = ProviderHttpRequest(ProviderHttpMethod.POST, route, body = """{"title_id":"work"}""")
+        val scoped = requireNotNull(lookup.forRequest(exactRequest.body))
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            Response.Builder()
+                .request(chain.request())
+                .protocol(Protocol.HTTP_1_1)
+                .code(200)
+                .message("fixture")
+                .body(raw.toResponseBody())
+                .build()
+        }.build()
+        for (invocationScope in listOf(lookup, null)) {
+            val diagnostics = mutableListOf<ProviderHttpDiagnostic>()
+            DefaultProviderHttpHostService(
+                owner = ProviderResourceOwner(request.providerId, "code18-large"),
+                resources = ProviderResourceStore(),
+                policy = ProviderNetworkPolicy(
+                    allowedOrigins = setOf("https://mangaball.net"),
+                    allowLocalNetwork = false,
+                ),
+                cookieJar = ProviderHttpSessionStore().cookieJar(request.providerId),
+                baseClient = client,
+                mangaBallInventoryScope = invocationScope,
+                diagnosticSink = diagnostics::add,
+            ).use { http ->
+                val ordinary = runCatching { http.request(exactRequest) }
+                ordinary.isFailure shouldBe true
+                val result = runCatching { http.requestEncoded(exactRequest) }
+                if (invocationScope == null) {
+                    result.isFailure shouldBe true
+                    diagnostics.last().failureFamily shouldBe ProviderHttpFailureFamily.RESPONSE_LIMIT
+                } else {
+                    val expected = (1..2_000).joinToString(
+                        prefix = """{"code":200,"ALL_CHAPTERS":[""",
+                        postfix = "]}",
+                    ) { id ->
+                        """{"number":$id,"translations":[{"id":"br$id","title_id":"work","language":"pt-br"}]}"""
+                    }
+                    val envelope = Json.parseToJsonElement(result.getOrThrow()) as JsonObject
+                    val body = (envelope["body"] as kotlinx.serialization.json.JsonPrimitive).content
+                    Json.parseToJsonElement(body) shouldBe Json.parseToJsonElement(expected)
+                    diagnostics.last().responseCharsObserved shouldBe raw.length.toLong()
+                    (body.length <= ProviderHttpProtocol.MAX_INVENTORY_BODY_CHARS) shouldBe true
+                    (result.getOrThrow().length <= ProviderHttpProtocol.MAX_INVENTORY_JSON_CHARS) shouldBe true
+                }
+            }
+        }
+
+        val limit = ProviderHttpProtocol.MAX_INVENTORY_BODY_CHARS
+        val conflicting = raw.replaceFirst("""{"id":"en1","title_id":"work"""", """{"id":"en1","title_id":"other"""")
+        runCatching { MangaBallResponseProjection.project(conflicting, limit, scoped, true) }.isFailure shouldBe true
+        val truncated = raw.dropLast(2)
+        runCatching { MangaBallResponseProjection.project(truncated, limit, scoped, true) }.isFailure shouldBe true
+        val oversized = "x".repeat(MangaBallResponseProjection.MAX_SCOPED_UPSTREAM_CHARS + 1)
+        runCatching { MangaBallResponseProjection.project(oversized, limit, scoped, true) }.isFailure shouldBe true
+        runCatching { MangaBallResponseProjection.project(raw, limit, scoped) }.isFailure shouldBe true
+    }
+
+    @Test
     fun `rejects rather than truncating oversized retained evidence or malformed groups`() {
         val body = """{"data":[{"id":"${"x".repeat(500)}","language":"en"}]}"""
         runCatching { MangaBallResponseProjection.project(body, 100) }.isFailure shouldBe true

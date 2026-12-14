@@ -15,7 +15,16 @@ import okhttp3.HttpUrl
  */
 internal object MangaBallResponseProjection {
     const val MAX_UPSTREAM_CHARS = 2 * 1024 * 1024
+
+    // Smoke6: three public inventories crossed the old 2 MiB raw bound in
+    // 21 lookup requests. Only exact, invocation-scoped work requests may
+    // acquire a larger raw body; the projected body and wire limits stay fixed.
+    const val MAX_SCOPED_UPSTREAM_CHARS = 8 * 1024 * 1024
     private const val MAX_ROWS = 16_000
+    private const val MAX_STRUCTURAL_TOKENS = 1_000_000
+
+    fun upstreamLimit(scope: MangaBallInventoryScope?, inventoryTransport: Boolean): Int =
+        if (inventoryTransport && scope?.workId != null) MAX_SCOPED_UPSTREAM_CHARS else MAX_UPSTREAM_CHARS
 
     fun applies(providerId: String, method: ProviderHttpMethod, url: HttpUrl): Boolean =
         providerId == "app.tsuzuki.mangaall" &&
@@ -54,7 +63,7 @@ internal object MangaBallResponseProjection {
         scope: MangaBallInventoryScope? = null,
         inventoryTransport: Boolean = false,
     ): String {
-        if (body.length > MAX_UPSTREAM_CHARS) responseLimit()
+        if (body.length > upstreamLimit(scope, inventoryTransport)) responseLimit()
         if (body.length <= maxChars && fitsEnvelope(body, inventoryTransport) &&
             (!inventoryTransport || body.length <= ProviderHttpProtocol.MAX_RESPONSE_BODY_CHARS)
         ) {
@@ -62,6 +71,9 @@ internal object MangaBallResponseProjection {
         }
         if (scope != null && scope.workId == null) responseLimit()
         requireBoundedNesting(body)
+        // For expanded raw inputs, require a complete strict JSON document
+        // before stripping irrelevant fields or translations.
+        if (body.length > MAX_UPSTREAM_CHARS && !MangaAllFutureStrictJson.accepts(body)) responseLimit()
         val root = try {
             Json.parseToJsonElement(body) as? JsonObject
         } catch (_: IllegalArgumentException) {
@@ -132,6 +144,7 @@ internal object MangaBallResponseProjection {
         var depth = 0
         var quoted = false
         var escaped = false
+        var tokens = 0
         for (char in body) {
             if (quoted) {
                 when {
@@ -142,8 +155,11 @@ internal object MangaBallResponseProjection {
             } else {
                 when (char) {
                     '"' -> quoted = true
-                    '{', '[' -> if (++depth > 64) responseLimit()
+                    '{', '[' -> {
+                        if (++depth > 64 || ++tokens > MAX_STRUCTURAL_TOKENS) responseLimit()
+                    }
                     '}', ']' -> if (--depth < 0) responseLimit()
+                    ',', ':' -> if (++tokens > MAX_STRUCTURAL_TOKENS) responseLimit()
                 }
             }
         }
