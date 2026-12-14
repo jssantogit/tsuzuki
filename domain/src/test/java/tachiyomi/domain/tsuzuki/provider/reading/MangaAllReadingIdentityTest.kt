@@ -303,6 +303,7 @@ class MangaAllReadingIdentityTest {
         MangaAllReadingIdentity.matchesExactTitle("Cafe Fixture", "Special Cafe Fixture") shouldBe false
         MangaAllReadingIdentity.matchesExactTitle("Cafe Fixture", "Fixture Cafe") shouldBe false
     }
+
     @Test
     fun `WEBTOON code17 requires exact source work episode and locale`() {
         for (language in listOf("en", "es")) {
@@ -316,6 +317,7 @@ class MangaAllReadingIdentityTest {
         }
         val wrongLocale = ProviderBindingRef(mangaAllId, "es", "webtoon:en:action:fixture:1571")
         MangaAllReadingIdentity.accepts(wrongLocale, "webtoon:en:action:fixture:1571:3", "es", 17L) shouldBe false
+        MangaAllReadingIdentity.supportsRequestedLanguage(wrongLocale, 17L) shouldBe false
         MangaAllReadingIdentity.supportsSourceLanguage("webtoon", "pt-br", 17L) shouldBe false
         MangaAllReadingIdentity.supportsSourceLanguage("kagane", "en", 17L) shouldBe false
         MangaAllReadingIdentity.supportsSourceLanguage("onisaga", "en", 17L) shouldBe false
