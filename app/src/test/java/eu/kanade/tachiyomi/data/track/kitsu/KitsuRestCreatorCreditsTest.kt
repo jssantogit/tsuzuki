@@ -1,7 +1,10 @@
 package eu.kanade.tachiyomi.data.track.kitsu
 
 import io.kotest.matchers.shouldBe
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import org.junit.jupiter.api.Test
@@ -193,6 +196,27 @@ class KitsuRestCreatorCreditsTest {
         )
 
         selected shouldBe storyOnly
+    }
+
+    @Test
+    fun `caller cancellation never starts the REST fallback`() = runTest {
+        var restCalls = 0
+        val lookup = async {
+            fetchKitsuPublicCreatorCredits(
+                graphql = { awaitCancellation() },
+                rest = {
+                    restCalls++
+                    null
+                },
+                graphqlTimeoutMillis = 1_000,
+                restTimeoutMillis = 1_000,
+            )
+        }
+
+        runCurrent()
+        lookup.cancel()
+        lookup.join()
+        restCalls shouldBe 0
     }
 
 }
