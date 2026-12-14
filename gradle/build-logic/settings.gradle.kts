@@ -14,7 +14,6 @@ pluginManagement {
                 includeGroupByRegex("com\\.diffplug\\.durian.*")
             }
         }
-        gradlePluginPortal()
     }
 }
 

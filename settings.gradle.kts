@@ -16,7 +16,6 @@ pluginManagement {
             }
         }
         mavenCentral()
-        gradlePluginPortal()
         maven(url = "https://www.jitpack.io")
     }
 }
