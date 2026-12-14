@@ -78,6 +78,21 @@ class ProviderReaderImagePayloadTest {
     }
 
     @Test
+    fun `PNG checks image header semantics even when checksum is valid`() {
+        val png = Base64.getDecoder().decode(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4//8/AAX+Av4N70a4AAAAAElFTkSuQmCC",
+        )
+        val file = File(tempDir, "invalid-header.png")
+        for ((offset, value) in listOf(19 to 0, 23 to 0, 24 to 1, 25 to 5, 26 to 1, 27 to 1, 28 to 2)) {
+            val invalid = png.copyOf().apply { this[offset] = value.toByte() }
+            val crc = java.util.zip.CRC32().apply { update(invalid, 12, 17) }.value
+            java.nio.ByteBuffer.wrap(invalid, 29, 4).putInt(crc.toInt())
+            file.writeBytes(invalid)
+            ProviderReaderImagePayload.hasValidContainer(file) shouldBe false
+        }
+    }
+
+    @Test
     fun `JPEG container requires frame scan and terminal marker`() {
         val baseline = Base64.getDecoder().decode(
             "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////2wBDAf//////////////////////////////////////////////////////////////////////////////////////wAARCAABAAEDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAX/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIQAxAAAAF//8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABBQJ//8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/aAAgBAwEBPwF//8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/aAAgBAgEBPwF//8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQAGPwJ//8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPyF//9k=",
@@ -142,17 +157,42 @@ class ProviderReaderImagePayloadTest {
 
     @Test
     fun `WebP container rejects truncated and inconsistent chunk sizes`() {
-        // Small structural fixture, not a decoded image.
-        val webp = "RIFF".encodeToByteArray() + byteArrayOf(14, 0, 0, 0) +
-            "WEBPVP8L".encodeToByteArray() + byteArrayOf(1, 0, 0, 0, 0x2f, 0)
+        val fixtures = listOf(
+            // Real 2x2 lossless, lossy and animated WebP images.
+            "UklGRhwAAABXRUJQVlA4TA8AAAAvAUAAAAcQ/Y/+ByKi/wEA",
+            "UklGRjwAAABXRUJQVlA4IDAAAADQAQCdASoCAAIAAUAmJaACdLoB+AADsAD+8ut//NgVzXPv9//S4P0uD9Lg/9KQAAA=",
+            "UklGRoQAAABXRUJQVlA4WAoAAAACAAAAAQAAAQAAQU5JTQYAAAAAAAAAAABBTk1GKAAAAAAAAAAAAAEAAAEAAGQAAAJWUDhMDwAAAC8BQAAABxD9j/4HIqL/AQBBTk1GKAAAAAAAAAAAAAEAAAEAAGQAAABWUDhMDwAAAC8BQAAABxDR//4HIqL/AQA=",
+        ).map { Base64.getDecoder().decode(it) }
         val file = File(tempDir, "page.webp")
-        file.writeBytes(webp)
-        ProviderReaderImagePayload.hasValidContainer(file) shouldBe true
+        for (webp in fixtures) {
+            file.writeBytes(webp)
+            ProviderReaderImagePayload.hasValidContainer(file) shouldBe true
 
-        file.writeBytes(webp.copyOf(webp.size - 1))
+            file.writeBytes(webp.copyOf(webp.size - 1))
+            ProviderReaderImagePayload.hasValidContainer(file) shouldBe false
+
+            file.writeBytes(webp.copyOf().apply { this[16] = 127 })
+            ProviderReaderImagePayload.hasValidContainer(file) shouldBe false
+        }
+
+        // RIFF and VP8L lengths alone are not proof of an image header.
+        file.writeBytes(
+            "RIFF".encodeToByteArray() + byteArrayOf(14, 0, 0, 0) +
+                "WEBPVP8L".encodeToByteArray() + byteArrayOf(1, 0, 0, 0, 0x2f, 0),
+        )
         ProviderReaderImagePayload.hasValidContainer(file) shouldBe false
 
-        file.writeBytes(webp.copyOf().apply { this[16] = 127 })
+        file.writeBytes(fixtures[0].copyOf().apply { this[20] = 0 })
+        ProviderReaderImagePayload.hasValidContainer(file) shouldBe false
+
+        // The ANMF chunk contains an actual image subchunk, not arbitrary bytes.
+        val animated = fixtures[2].copyOf()
+        val marker = "VP8L".encodeToByteArray()
+        val frameImage = (0..animated.size - marker.size).first { index ->
+            animated.copyOfRange(index, index + marker.size).contentEquals(marker)
+        }
+        animated[frameImage + 8] = 0
+        file.writeBytes(animated)
         ProviderReaderImagePayload.hasValidContainer(file) shouldBe false
     }
 }
