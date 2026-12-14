@@ -37,7 +37,8 @@ jobs:
       - name: Apply and verify Spotless
         run: |
           set -euo pipefail
-          bash .github/scripts/gradle-maven-retry.sh spotlessApply spotlessCheck
+          bash .github/scripts/gradle-maven-retry.sh spotlessApply --continue
+          bash .github/scripts/gradle-maven-retry.sh spotlessCheck --continue
       - name: Commit formatting-only changes
         run: |
           set -euo pipefail
