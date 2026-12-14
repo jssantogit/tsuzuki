@@ -18,6 +18,7 @@ import eu.kanade.tachiyomi.network.awaitSuccess
 import eu.kanade.tachiyomi.network.jsonMime
 import eu.kanade.tachiyomi.network.parseAs
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -152,6 +153,43 @@ internal fun selectKitsuPublicCreatorCredits(
             pageInfo = KitsuPublicStaffPageInfo(hasNextPage = false),
         ),
     )
+}
+
+/**
+ * Bound each public creator endpoint independently. A slow GraphQL response must not
+ * consume the entire fallback budget before REST gets a chance to supply missing roles.
+ * Caller cancellation and explicit access/rate-limit stops remain non-recoverable.
+ */
+internal suspend fun fetchKitsuPublicCreatorCredits(
+    graphql: suspend () -> KitsuPublicMangaCredits?,
+    rest: suspend () -> KitsuPublicMangaCredits?,
+    graphqlTimeoutMillis: Long = 1_000L,
+    restTimeoutMillis: Long = 1_000L,
+): KitsuPublicMangaCredits? {
+    val graphqlCredits = try {
+        withTimeoutOrNull(graphqlTimeoutMillis) { graphql() }
+    } catch (error: CancellationException) {
+        throw error
+    } catch (error: KitsuPublicCreatorFailure) {
+        if (error.kind == KitsuPublicCreatorFailureKind.ACCESS_STOP ||
+            error.kind == KitsuPublicCreatorFailureKind.RATE_LIMITED
+        ) {
+            throw error
+        }
+        null
+    } catch (_: Exception) {
+        null
+    }
+    if (graphqlCredits?.hasStoryCredit() == true && graphqlCredits.hasArtistCredit()) return graphqlCredits
+
+    val restCredits = try {
+        withTimeoutOrNull(restTimeoutMillis) { rest() }
+    } catch (error: CancellationException) {
+        throw error
+    } catch (_: Exception) {
+        null
+    }
+    return selectKitsuPublicCreatorCredits(graphqlCredits, restCredits)
 }
 
 internal fun shouldRetryKitsuPublicCreatorFailure(kind: KitsuPublicCreatorFailureKind): Boolean =
@@ -699,39 +737,21 @@ class KitsuApi(
 
     override suspend fun getPublicCreatorCredits(id: String): KitsuPublicMangaCredits? {
         require(id.matches(Regex("[1-9][0-9]*")))
-        val graphql = try {
-            getGraphqlCreatorCredits(id)
-        } catch (error: CancellationException) {
-            throw error
-        } catch (error: KitsuPublicCreatorFailure) {
-            if (error.kind == KitsuPublicCreatorFailureKind.ACCESS_STOP ||
-                error.kind == KitsuPublicCreatorFailureKind.RATE_LIMITED
-            ) {
-                throw error
-            }
-            null
-        } catch (_: Exception) {
-            null
-        }
-        if (graphql?.hasStoryCredit() == true && graphql.hasArtistCredit()) return graphql
-        val rest = try {
-            withIOContext {
-                val request = Request.Builder()
-                    .url("https://kitsu.app/api/edge/manga/$id?include=staff.person")
-                    .header("Accept", "application/vnd.api+json")
-                    .build()
-                with(json) {
-                    val response = client.newCall(request).awaitSuccess().parseAs<KitsuRestCreatorDocument>()
-                    response.toPublicCredits(id)
+        return fetchKitsuPublicCreatorCredits(
+            graphql = { getGraphqlCreatorCredits(id) },
+            rest = {
+                withIOContext {
+                    val request = Request.Builder()
+                        .url("https://kitsu.app/api/edge/manga/$id?include=staff.person")
+                        .header("Accept", "application/vnd.api+json")
+                        .build()
+                    with(json) {
+                        val response = client.newCall(request).awaitSuccess().parseAs<KitsuRestCreatorDocument>()
+                        response.toPublicCredits(id)
+                    }
                 }
-            }
-        } catch (error: CancellationException) {
-            throw error
-        } catch (_: Exception) {
-            // Do not lose already acquired native credits on an optional fallback.
-            null
-        }
-        return selectKitsuPublicCreatorCredits(graphql, rest)
+            },
+        )
     }
 
     private suspend fun getGraphqlCreatorCredits(id: String): KitsuPublicMangaCredits? {

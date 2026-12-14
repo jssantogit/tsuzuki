@@ -1,6 +1,8 @@
 package eu.kanade.tachiyomi.data.track.kitsu
 
 import io.kotest.matchers.shouldBe
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import org.junit.jupiter.api.Test
 
@@ -117,4 +119,80 @@ class KitsuRestCreatorCreditsTest {
         val wrongPerson = fixture.replace("\"people\",\"id\":\"b\"}}", "\"people\",\"id\":\"missing\"}}")
         Json.decodeFromString<KitsuRestCreatorDocument>(wrongPerson).toPublicCredits("35") shouldBe null
     }
+    @Test
+    fun `slow GraphQL creator lookup still allows bounded REST fallback`() = runTest {
+        val credits = requireNotNull(Json.decodeFromString<KitsuRestCreatorDocument>(fixture).toPublicCredits("35"))
+        var restCalls = 0
+
+        val selected = fetchKitsuPublicCreatorCredits(
+            graphql = {
+                delay(100)
+                credits
+            },
+            rest = {
+                restCalls++
+                credits
+            },
+            graphqlTimeoutMillis = 10,
+            restTimeoutMillis = 100,
+        )
+
+        selected shouldBe credits
+        restCalls shouldBe 1
+    }
+
+    @Test
+    fun `complete GraphQL creator credits skip REST and access stops remain terminal`() = runTest {
+        val credits = requireNotNull(Json.decodeFromString<KitsuRestCreatorDocument>(fixture).toPublicCredits("35"))
+        var restCalls = 0
+
+        val complete = fetchKitsuPublicCreatorCredits(
+            graphql = { credits },
+            rest = {
+                restCalls++
+                null
+            },
+            graphqlTimeoutMillis = 100,
+            restTimeoutMillis = 100,
+        )
+        complete shouldBe credits
+        restCalls shouldBe 0
+
+        val failure = runCatching {
+            fetchKitsuPublicCreatorCredits(
+                graphql = { throw KitsuPublicCreatorFailure(KitsuPublicCreatorFailureKind.ACCESS_STOP) },
+                rest = {
+                    restCalls++
+                    credits
+                },
+                graphqlTimeoutMillis = 100,
+                restTimeoutMillis = 100,
+            )
+        }.exceptionOrNull()
+        (failure as? KitsuPublicCreatorFailure)?.kind shouldBe KitsuPublicCreatorFailureKind.ACCESS_STOP
+        restCalls shouldBe 0
+    }
+
+    @Test
+    fun `REST timeout preserves already acquired GraphQL creator roles`() = runTest {
+        val credits = requireNotNull(Json.decodeFromString<KitsuRestCreatorDocument>(fixture).toPublicCredits("35"))
+        val storyOnly = credits.copy(
+            staff = credits.staff.copy(
+                nodes = listOf(KitsuMangaStaff("Story", KitsuMangaStaffPerson("Masashi Kishimoto"))),
+            ),
+        )
+
+        val selected = fetchKitsuPublicCreatorCredits(
+            graphql = { storyOnly },
+            rest = {
+                delay(100)
+                null
+            },
+            graphqlTimeoutMillis = 100,
+            restTimeoutMillis = 10,
+        )
+
+        selected shouldBe storyOnly
+    }
+
 }
