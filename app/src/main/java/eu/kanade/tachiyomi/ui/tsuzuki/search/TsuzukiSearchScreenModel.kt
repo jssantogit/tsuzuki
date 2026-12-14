@@ -108,6 +108,8 @@ enum class DiscoverKind {
 sealed interface TsuzukiSearchEvent {
     data class LibraryFeedback(val success: Boolean) : TsuzukiSearchEvent
 
+    data object OpenTitleFailed : TsuzukiSearchEvent
+
     data class OpenCanonicalTitle(
         val canonicalTitleId: String,
     ) : TsuzukiSearchEvent
@@ -287,11 +289,9 @@ class TsuzukiSearchScreenModel(
                 )
             } catch (error: CancellationException) {
                 throw error
-            } catch (error: Throwable) {
-                _state.value = SearchState.Error(
-                    query = null,
-                    error = error,
-                )
+            } catch (_: Throwable) {
+                // A detail navigation failure is not a search failure. Keep the current results.
+                eventChannel.send(TsuzukiSearchEvent.OpenTitleFailed)
             }
         }
     }

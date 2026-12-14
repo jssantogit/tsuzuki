@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="tsuzuki_integration_provider_anilist">Public catalog, artwork, metadata and ratings. Read-only integration; no account connection is required.</string>
+    <string name="tsuzuki_catalog_open_title_failed">Could not open this work with a verified bibliographic identity.</string>
 </resources>

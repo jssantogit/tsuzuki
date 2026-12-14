@@ -45,6 +45,7 @@ data object TsuzukiSearchTab : Tab {
         val context = LocalContext.current
         val savedMessage = stringResource(MR.strings.manga_added_library)
         val failedMessage = stringResource(MR.strings.tsuzuki_details_library_error)
+        val openFailedMessage = stringResource(MR.strings.tsuzuki_catalog_open_title_failed)
         val screenModel = metroViewModel<TsuzukiSearchScreenModel>()
         val state by screenModel.state.collectAsStateWithLifecycle()
         var query by rememberSaveable { mutableStateOf("") }
@@ -58,6 +59,9 @@ data object TsuzukiSearchTab : Tab {
                             if (event.success) savedMessage else failedMessage,
                             Toast.LENGTH_SHORT,
                         ).show()
+                    }
+                    TsuzukiSearchEvent.OpenTitleFailed -> {
+                        Toast.makeText(context, openFailedMessage, Toast.LENGTH_SHORT).show()
                     }
                     is TsuzukiSearchEvent.OpenCanonicalTitle -> {
                         navigator.push(

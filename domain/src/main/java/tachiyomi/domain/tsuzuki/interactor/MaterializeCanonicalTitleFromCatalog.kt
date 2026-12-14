@@ -3,6 +3,7 @@ package tachiyomi.domain.tsuzuki.interactor
 import dev.zacsweers.metro.Inject
 import tachiyomi.domain.tsuzuki.artwork.model.TitleArtworkObservation
 import tachiyomi.domain.tsuzuki.artwork.repository.TitleArtworkRepository
+import tachiyomi.domain.tsuzuki.catalog.interactor.ResolveIndependentCatalogItemForPersistence
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
 import tachiyomi.domain.tsuzuki.catalog.model.allowsPersistentCatalogContent
@@ -24,6 +25,7 @@ class MaterializeCanonicalTitleFromCatalog internal constructor(
     private val titleFormatObservationRepository: TitleFormatObservationRepository? = null,
     private val titleArtworkRepository: TitleArtworkRepository? = null,
     private val titleNameObservationRepository: TitleNameObservationRepository? = null,
+    private val resolveIndependentCatalogItemForPersistence: ResolveIndependentCatalogItemForPersistence? = null,
 ) {
 
     @Inject
@@ -33,6 +35,7 @@ class MaterializeCanonicalTitleFromCatalog internal constructor(
         titleFormatObservationRepository: TitleFormatObservationRepository,
         titleArtworkRepository: TitleArtworkRepository,
         titleNameObservationRepository: TitleNameObservationRepository,
+        resolveIndependentCatalogItemForPersistence: ResolveIndependentCatalogItemForPersistence,
     ) : this(
         materializeCanonicalTitle = materializeCanonicalTitle,
         reportedChapterCountRepository = reportedChapterCountRepository,
@@ -40,6 +43,7 @@ class MaterializeCanonicalTitleFromCatalog internal constructor(
         titleFormatObservationRepository = titleFormatObservationRepository,
         titleArtworkRepository = titleArtworkRepository,
         titleNameObservationRepository = titleNameObservationRepository,
+        resolveIndependentCatalogItemForPersistence = resolveIndependentCatalogItemForPersistence,
     )
 
     constructor(
@@ -64,6 +68,15 @@ class MaterializeCanonicalTitleFromCatalog internal constructor(
     )
 
     suspend fun execute(catalogItem: CatalogItem): CanonicalTitle {
+        val persistentItem = if (catalogItem.provider.equals("anilist", ignoreCase = true)) {
+            resolveIndependentCatalogItemForPersistence?.execute(catalogItem) ?: catalogItem
+        } else {
+            catalogItem
+        }
+        return materializeVerifiedCatalogItem(persistentItem)
+    }
+
+    private suspend fun materializeVerifiedCatalogItem(catalogItem: CatalogItem): CanonicalTitle {
         require(catalogItem.allowsPersistentCatalogContent()) {
             "Catalog item requires valid provider provenance"
         }

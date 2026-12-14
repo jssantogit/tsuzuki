@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="tsuzuki_integration_provider_anilist">Catálogo público, capas, metadados e avaliações. Integração somente para consulta, sem necessidade de conectar uma conta.</string>
+    <string name="tsuzuki_catalog_open_title_failed">Não foi possível abrir esta obra com uma identidade bibliográfica verificada.</string>
 </resources>
