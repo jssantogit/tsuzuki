@@ -62,10 +62,11 @@ internal fun mergeKitsuPublicCreatorCredits(
     externalId: String,
     credits: KitsuPublicMangaCredits,
 ): CatalogItem {
+    val preferredTitle = credits.titles?.preferred?.trim()
     if (item.provider != "kitsu" || item.providerId != externalId || item.hasIdentityConflict ||
         credits.id != externalId || credits.subtype.toCatalogFormat() != item.format ||
-        item.format == CatalogItemFormat.UNKNOWN || credits.staff.pageInfo.hasNextPage ||
-        credits.staff.nodes.size > 32
+        item.format == CatalogItemFormat.UNKNOWN || preferredTitle.isNullOrBlank() ||
+        credits.staff.pageInfo.hasNextPage || credits.staff.nodes.size > 32
     ) {
         return item
     }
