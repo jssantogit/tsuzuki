@@ -115,9 +115,9 @@ class ProviderRuntimeClientTest {
     }
 
     @Test
-    fun concurrentHttpPromises_overlapWithoutUnboundedBinderTransfers() = runBlocking {
+    fun concurrentHttpPromises_preserveIndependentSourceFanout() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val firstPair = CountDownLatch(2)
+        val initialFanout = CountDownLatch(4)
         val calls = AtomicInteger()
         val active = AtomicInteger()
         val peak = AtomicInteger()
@@ -126,9 +126,9 @@ class ProviderRuntimeClientTest {
             val current = active.incrementAndGet()
             peak.updateAndGet { maxOf(it, current) }
             try {
-                if (number <= 2) {
-                    firstPair.countDown()
-                    check(firstPair.await(2, TimeUnit.SECONDS)) { "HTTP requests did not overlap" }
+                if (number <= 4) {
+                    initialFanout.countDown()
+                    check(initialFanout.await(3, TimeUnit.SECONDS)) { "HTTP requests did not overlap" }
                 }
                 Response.Builder()
                     .request(chain.request())
@@ -168,7 +168,7 @@ class ProviderRuntimeClientTest {
         assertEquals(null, response.failure)
         assertEquals("81920,81920,81920,81920", response.value)
         assertEquals(4, calls.get())
-        assertEquals(2, peak.get())
+        assertEquals(4, peak.get())
     }
 
     private fun request(

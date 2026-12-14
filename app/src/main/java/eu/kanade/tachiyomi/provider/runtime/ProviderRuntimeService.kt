@@ -11,8 +11,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import tachiyomi.core.provider.packageformat.ParsedProviderPackage
 import tachiyomi.core.provider.packageformat.ProviderPackageException
@@ -362,13 +360,11 @@ private fun IProviderHostBridge?.toHostServices(
 ): ProviderHostServices {
     if (this == null) return ProviderHostServices()
     val bridge = this
-    // Binder methods are blocking, even when exposed as JS async functions.
-    // Suspend on the IO dispatcher, not the QuickJS/Default dispatcher.
-    // Two transfers per invocation fit the existing 8 Mi-character retention
-    // budget even when both reach the maximum 4 Mi-character envelope.
-    val httpSlots = Semaphore(2)
-    suspend fun <T> httpCall(block: suspend () -> T): T =
-        httpSlots.withPermit { withContext(Dispatchers.IO) { block() } }
+    // Binder methods block their calling thread even in a JS async function.
+    // Preserve the router's existing fan-out (up to seven sources in Smoke6)
+    // and move HTTP waits off the CPU dispatcher. The host still independently
+    // enforces its operation, pending-transfer, byte and deadline budgets.
+    suspend fun <T> httpCall(block: suspend () -> T): T = withContext(Dispatchers.IO) { block() }
 
     return ProviderHostServices(
         mangaAllChapterSnapshot = if (ProviderHostModule.MANGAALL_CHAPTER_SNAPSHOT in allowedModules) {
