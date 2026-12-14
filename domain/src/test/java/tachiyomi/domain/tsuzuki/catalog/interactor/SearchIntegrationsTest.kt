@@ -18,6 +18,7 @@ import tachiyomi.domain.tsuzuki.catalog.model.CatalogPage
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogQuery
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogScore
 import tachiyomi.domain.tsuzuki.catalog.model.collapseCorroboratedSearchDuplicates
+import tachiyomi.domain.tsuzuki.catalog.model.verifiesNativeCatalogDetail
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttribute
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttributeValue
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticEventName
@@ -181,6 +182,80 @@ class SearchIntegrationsTest {
             it.hasIdentityConflict shouldBe false
             it.externalIds shouldBe mapOf("mal" to "42", "shikimori" to "99")
         }
+    }
+
+    @Test
+    fun `independent native component recovers while a distinct unavailable record stays separate`() = runTest {
+        val mal = CatalogItem(
+            "mal",
+            "42",
+            "Work",
+            format = CatalogItemFormat.MANGA,
+            authors = listOf("Creator A"),
+            startDate = "2024",
+            chapterCount = 10,
+        )
+        val peer = mal.copy(provider = "shikimori", providerId = "99", externalIds = mapOf("mal" to "42"))
+        val outside = mal.copy(provider = "kitsu", providerId = "77", authors = listOf("Creator B"))
+        val calls = mutableListOf<Pair<String, String>>()
+        val providers = listOf(mal, peer).map { item ->
+            object : MetadataProvider {
+                override val integrationId = IntegrationId(item.provider)
+                override suspend fun getDetails(externalId: String): Result<CatalogItem> {
+                    calls += item.provider to externalId
+                    return Result.success(item)
+                }
+            }
+        }
+        val search = SearchIntegrations(registry(metadataProviders = providers))
+        val quarantined = listOf(mal, peer).map {
+            it.copy(hasIdentityConflict = true, externalIds = mapOf(it.provider to it.providerId))
+        }
+        val rows = quarantined + outside
+        val evidence = search.fetchSearchDuplicateEvidence(rows)
+        calls.toSet() shouldBe setOf("mal" to "42", "shikimori" to "99")
+        val recovered = search.consolidateEnrichedResults(rows, evidence.details)
+        recovered.size shouldBe 2
+        recovered.first().hasIdentityConflict shouldBe false
+        recovered.first().externalIds shouldBe mapOf("mal" to "42", "shikimori" to "99")
+        recovered.last().providerId shouldBe "77"
+        recovered.last().authors shouldBe listOf("Creator B")
+        recovered.last().externalIds.keys shouldBe setOf("kitsu")
+
+        // Native details for the component do not resolve an indistinguishable
+        // third row, nor can they discard a competing published claim.
+        for (unresolved in listOf(
+            outside.copy(authors = emptyList()),
+            outside.copy(authors = mal.authors),
+            outside.copy(externalIds = mapOf("mal" to "42")),
+        )) {
+            val result = search.consolidateEnrichedResults(quarantined + unresolved, evidence.details)
+            result.size shouldBe 3
+            result.filter { it.provider in setOf("mal", "shikimori") }
+                .all(CatalogItem::hasIdentityConflict) shouldBe true
+        }
+
+        val contradictory = outside.copy(providerId = "wrong-native-record")
+        search.consolidateEnrichedResults(rows, evidence.details + (("kitsu" to "77") to contradictory))
+            .size shouldBe 3
+    }
+
+    @Test
+    fun `verified quarantine detail is not reported as rejected solely because of the old conflict flag`() {
+        val native = CatalogItem(
+            "mal",
+            "42",
+            "Work",
+            format = CatalogItemFormat.MANGA,
+            authors = listOf("Creator A"),
+            startDate = "2024",
+        )
+        val quarantined = native.copy(hasIdentityConflict = true, identityConflict = true)
+        verifiesNativeCatalogDetail(quarantined, native) shouldBe true
+        verifiesNativeCatalogDetail(quarantined, native.copy(providerId = "43")) shouldBe false
+        verifiesNativeCatalogDetail(quarantined, native.copy(authors = listOf("Creator B"))) shouldBe false
+        verifiesNativeCatalogDetail(quarantined, native.copy(hasIdentityConflict = true)) shouldBe false
+        quarantined.hasIdentityConflict shouldBe true
     }
 
     @Test
