@@ -181,7 +181,14 @@ class AndroidProviderBrowserHostService(
                 val selector = JSONObject.quote(cssSelector)
 
                 fun readWhenAvailable(generation: Long, pageUrl: String) {
-                    if (finished.get() || generation != navigationGeneration || view.url != pageUrl) return
+                    if (finished.get() || generation != navigationGeneration) return
+                    val currentUrl = view.url ?: return
+                    if (currentUrl != pageUrl) {
+                        runCatching { policy.validate(currentUrl, resolveAddress = false) }
+                            .onSuccess { readWhenAvailable(generation, currentUrl) }
+                            .onFailure { complete(Result.failure(it)) }
+                        return
+                    }
                     try {
                         view.evaluateJavascript(
                             """
@@ -209,7 +216,14 @@ class AndroidProviderBrowserHostService(
                             })()
                             """.trimIndent(),
                         ) { raw ->
-                            if (finished.get() || generation != navigationGeneration || view.url != pageUrl) {
+                            if (finished.get() || generation != navigationGeneration) {
+                                return@evaluateJavascript
+                            }
+                            val currentResultUrl = view.url ?: return@evaluateJavascript
+                            if (currentResultUrl != pageUrl) {
+                                runCatching { policy.validate(currentResultUrl, resolveAddress = false) }
+                                    .onSuccess { readWhenAvailable(generation, currentResultUrl) }
+                                    .onFailure { complete(Result.failure(it)) }
                                 return@evaluateJavascript
                             }
                             runCatching { decodeJavascriptText(raw) }
