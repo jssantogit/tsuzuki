@@ -1209,6 +1209,9 @@ fun collapseFastCatalogPresentationWithGroups(items: List<CatalogItem>): Catalog
             return false
         }
 
+        // Even display-only grouping must not conceal independently described editions.
+        if (!sharesPublishedSearchIdentity(left, right) && hasConflictingSearchExtent(left, right)) return false
+        if (leftYear == rightYear && conflictsVerifiedPublicationDate(left, right)) return false
         if (contradictsCreatorRoles(left, right)) return false
 
         return names[leftIndex].any { leftName ->
