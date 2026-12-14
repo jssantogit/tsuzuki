@@ -39,7 +39,103 @@ data class CatalogItem(
     val volumeCount: Int? = null,
     /** In-memory quarantine after contradictory verified mappings; never a canonical crosswalk. */
     val hasIdentityConflict: Boolean = false,
+    val tagEvidence: List<CatalogTagEvidence> = emptyList(),
+    val identityConflict: Boolean = false,
+    val titleEvidence: List<CatalogTitleEvidence> = emptyList(),
+    val identityEvidence: List<CatalogIdentityEvidence> = emptyList(),
+    val metadataEvidence: List<CatalogMetadataEvidence> = emptyList(),
 )
+
+/** Provider-native format and origin evidence retained when metadata is harmonized. */
+data class CatalogMetadataEvidence(
+    val provider: String,
+    val providerWorkId: String,
+    val format: CatalogItemFormat,
+    val country: String?,
+) {
+    init {
+        require(provider.isNotBlank() && providerWorkId.isNotBlank())
+    }
+}
+
+/** Provider-published crosswalk provenance; never inferred from title similarity. */
+data class CatalogIdentityEvidence(
+    val sourceProvider: String,
+    val sourceWorkId: String,
+    val targetProvider: String,
+    val targetWorkId: String,
+) {
+    init {
+        require(
+            listOf(sourceProvider, sourceWorkId, targetProvider, targetWorkId)
+                .all(String::isNotBlank),
+        )
+    }
+}
+
+/** Provider-native title observations preserve provenance when safe aliases are merged or quarantined. */
+data class CatalogTitleEvidence(
+    val provider: String,
+    val providerWorkId: String,
+    val sourceKey: String,
+    val value: String,
+) {
+    init {
+        require(listOf(provider, providerWorkId, sourceKey, value).all(String::isNotBlank))
+    }
+}
+
+/** Provider-native tag relevance. Null means unknown; scales are not cross-provider comparable. */
+data class CatalogTagEvidence(
+    val provider: String,
+    val providerWorkId: String,
+    val providerTagId: String,
+    val label: String,
+    val relevance: Int? = null,
+    val isSpoiler: Boolean? = null,
+    val category: String? = null,
+    val isGeneralSpoiler: Boolean? = null,
+    val isAdult: Boolean? = null,
+) {
+    init {
+        require(listOf(provider, providerWorkId, providerTagId, label).all(String::isNotBlank))
+        require(relevance == null || relevance in 0..100)
+        require(category == null || category.isNotBlank())
+    }
+}
+
+/**
+ * Scores from a quarantined row are retained as evidence but only its native provider score is usable.
+ */
+fun CatalogItem.safeScores(): List<CatalogScore> {
+    val available = scores.ifEmpty { listOfNotNull(score) }
+    if (safeExternalIdsOrNull() != null) {
+        val connectedProviders = evidenceIdentityKeys().map { it.first }.toSet()
+        return available.filter { it.provider in connectedProviders }.distinctBy(CatalogScore::provider)
+    }
+    val nativeIds = buildList {
+        add(providerId)
+        externalIds[provider]?.let { add(it) }
+        identityEvidence.forEach { evidence ->
+            if (evidence.sourceProvider == provider) add(evidence.sourceWorkId)
+            if (evidence.targetProvider == provider) add(evidence.targetWorkId)
+        }
+    }.distinct()
+    if (nativeIds.size > 1) return emptyList()
+    return available.filter { it.provider == provider }.take(1)
+}
+
+/**
+ * Tags from a quarantined row are retained as evidence but only native tags are usable.
+ */
+fun CatalogItem.safeScore(): CatalogScore? = safeScores().firstOrNull()
+
+fun CatalogItem.safeTagEvidence(): List<CatalogTagEvidence> =
+    if (safeExternalIdsOrNull() == null) {
+        tagEvidence.filter { it.provider == provider && it.providerWorkId == providerId }
+    } else {
+        tagEvidence
+    }
 
 /**
  * Display-name preference only. Provider identities, source titles and aliases remain unchanged.
@@ -133,7 +229,7 @@ internal fun mergeCatalogItemsByVerifiedIdentity(
             .groupBy({ it.first }, { it.second })
             .any { (_, ids) -> ids.distinct().size > 1 }
         val publicationConflict = rejectPublicationConflicts && groupHasPublicationConflict(group)
-        if (conflicting || publicationConflict || group.any { it.hasIdentityConflict }) {
+        if (conflicting || publicationConflict || group.any { it.hasIdentityConflict || it.identityConflict || it.hasDisconnectedIdentityEvidence() }) {
             group.groupBy { it.provider to it.providerId }.values.map { nativeRows ->
                 mergeVerifiedCatalogGroup(nativeRows.map { it.withQuarantinedIdentity() })
             }
@@ -157,12 +253,19 @@ private fun groupHasPublicationConflict(group: List<CatalogItem>): Boolean {
 
 internal fun CatalogItem.withQuarantinedIdentity(): CatalogItem {
     val nativeScores = scores.ifEmpty { listOfNotNull(score) }.filter { it.provider == provider }
+    val nativeTitles = sourceTitleEvidence().filter { it.provider == provider && it.providerWorkId == providerId }
     return copy(
+        title = nativeTitles.firstOrNull { it.sourceKey == "primary" }?.value ?: title,
+        titles = nativeTitles.filterNot { it.sourceKey == "primary" }.associate { it.sourceKey to it.value },
+        titleEvidence = nativeTitles,
+        identityEvidence = sourceIdentityEvidence(),
+        metadataEvidence = sourceMetadataEvidence(),
         externalIds = mapOf(provider to providerId),
         score = nativeScores.firstOrNull(),
         scores = nativeScores,
         tsuzukiRating = null,
         hasIdentityConflict = true,
+        identityConflict = true,
     )
 }
 
@@ -180,6 +283,10 @@ private fun mergeVerifiedCatalogGroup(group: List<CatalogItem>): CatalogItem {
         group.forEach { candidate ->
             put(candidate.provider, candidate.providerId)
             putAll(candidate.externalIds)
+            candidate.identityEvidence.forEach { evidence ->
+                put(evidence.sourceProvider, evidence.sourceWorkId)
+                put(evidence.targetProvider, evidence.targetWorkId)
+            }
         }
     }
 
@@ -221,6 +328,10 @@ private fun mergeVerifiedCatalogGroup(group: List<CatalogItem>): CatalogItem {
         titles = names,
         externalIds = externalIds,
         scores = scores,
+        tagEvidence = group.flatMap { it.tagEvidence }.distinct(),
+        titleEvidence = group.flatMap(CatalogItem::sourceTitleEvidence).distinct(),
+        identityEvidence = group.flatMap(CatalogItem::sourceIdentityEvidence).distinct(),
+        metadataEvidence = group.flatMap(CatalogItem::sourceMetadataEvidence).distinct(),
     )
 }
 
@@ -363,11 +474,135 @@ private val DISCOVER_FULL_DATE = Regex("[0-9]{4}-[0-9]{2}-[0-9]{2}")
 
 internal fun CatalogItem.identityKeys(): Set<Pair<String, String>> = buildSet {
     add(provider to providerId)
-    if (!hasIdentityConflict) {
-        externalIds.forEach { (providerId, externalId) ->
-            if (providerId.isNotBlank() && externalId.isNotBlank()) {
-                add(providerId to externalId)
+    if (!hasIdentityConflict && !identityConflict) {
+        addAll(evidenceIdentityKeys())
+    }
+}
+
+private fun CatalogItem.hasDisconnectedIdentityEvidence(): Boolean {
+    val nativeIdentity = provider to providerId
+    if (
+        nativeIdentity.first.isBlank() || nativeIdentity.second.isBlank() ||
+        externalIds.any { (targetProvider, targetWorkId) ->
+            targetProvider.isBlank() || targetWorkId.isBlank()
+        }
+    ) {
+        return true
+    }
+    val isMergedProjection = titles.keys.any { it.startsWith("source:") }
+    val edges = buildList {
+        if (!isMergedProjection) {
+            externalIds.forEach { (targetProvider, targetWorkId) ->
+                add(nativeIdentity to (targetProvider to targetWorkId))
+            }
+        }
+        identityEvidence.forEach { evidence ->
+            add(
+                (evidence.sourceProvider to evidence.sourceWorkId) to
+                    (evidence.targetProvider to evidence.targetWorkId),
+            )
+        }
+    }
+    val identities = evidenceIdentityKeys()
+    val reachable = mutableSetOf(nativeIdentity)
+    var changed: Boolean
+    do {
+        changed = false
+        edges.forEach { (source, target) ->
+            if (source in reachable && reachable.add(target)) changed = true
+            if (target in reachable && reachable.add(source)) changed = true
+        }
+    } while (changed)
+    return identities.any { it !in reachable }
+}
+
+private fun CatalogItem.sourceMetadataEvidence(): List<CatalogMetadataEvidence> = metadataEvidence.ifEmpty {
+    if (identityConflict || hasIdentityConflict || titles.keys.any { it.startsWith("source:") }) {
+        emptyList()
+    } else if (provider.isNotBlank() && providerId.isNotBlank()) {
+        listOf(CatalogMetadataEvidence(provider, providerId, format, country))
+    } else {
+        emptyList()
+    }
+}
+
+private fun CatalogItem.sourceIdentityEvidence(): List<CatalogIdentityEvidence> {
+    if (titles.keys.any { it.startsWith("source:") }) {
+        return identityEvidence.distinct()
+    }
+    if (provider.isBlank() || providerId.isBlank()) return identityEvidence.distinct()
+    val knownIdentities = identityEvidence.flatMap { evidence ->
+        listOf(
+            evidence.sourceProvider to evidence.sourceWorkId,
+            evidence.targetProvider to evidence.targetWorkId,
+        )
+    }.toSet()
+    val additionalClaims = externalIds.mapNotNull { (targetProvider, targetWorkId) ->
+        if (targetProvider.isBlank() || targetWorkId.isBlank()) return@mapNotNull null
+        val identity = targetProvider to targetWorkId
+        if (identity == (provider to providerId) || identity in knownIdentities) {
+            null
+        } else {
+            CatalogIdentityEvidence(provider, providerId, targetProvider, targetWorkId)
+        }
+    }
+    return (identityEvidence + additionalClaims).distinct()
+}
+
+private fun CatalogItem.sourceTitleEvidence(): List<CatalogTitleEvidence> = titleEvidence.ifEmpty {
+    buildList {
+        if (provider.isBlank() || providerId.isBlank() || title.isBlank()) return@buildList
+        add(CatalogTitleEvidence(provider, providerId, "primary", title))
+        if (!identityConflict && !hasIdentityConflict && titles.keys.none { it.startsWith("source:") }) {
+            titles.forEach { (key, value) ->
+                if (key.isNotBlank() && value.isNotBlank()) {
+                    add(CatalogTitleEvidence(provider, providerId, key, value))
+                }
             }
         }
     }
 }
+
+/**
+ * Returns internally consistent foreign-provider IDs, excluding the row's native identity.
+ * Null means the row is quarantined or its provenance contains conflicting IDs.
+ */
+fun CatalogItem.safeExternalIdsOrNull(): Map<String, String>? {
+    if (
+        identityConflict || hasIdentityConflict ||
+        hasDisconnectedIdentityEvidence() ||
+        (identityEvidence.isEmpty() && titles.keys.any { it.startsWith("source:") })
+    ) {
+        return null
+    }
+    val grouped = evidenceIdentityKeys().groupBy({ it.first }, { it.second })
+    if (grouped.values.any { values -> values.distinct().size != 1 }) return null
+    return grouped.filterKeys { it != provider }.mapValues { (_, values) -> values.first() }
+}
+
+private fun CatalogItem.evidenceIdentityKeys(): Set<Pair<String, String>> = buildSet {
+    add(provider to providerId)
+    externalIds.forEach { (providerId, externalId) ->
+        if (providerId.isNotBlank() && externalId.isNotBlank()) {
+            add(providerId to externalId)
+        }
+    }
+    identityEvidence.forEach { evidence ->
+        add(evidence.sourceProvider to evidence.sourceWorkId)
+        add(evidence.targetProvider to evidence.targetWorkId)
+    }
+    titleEvidence.forEach { evidence ->
+        add(evidence.provider to evidence.providerWorkId)
+    }
+    metadataEvidence.forEach { evidence ->
+        add(evidence.provider to evidence.providerWorkId)
+    }
+    tagEvidence.forEach { evidence ->
+        add(evidence.provider to evidence.providerWorkId)
+    }
+}
+
+// Private catalog metadata may be persisted with its provider provenance intact.
+// Identity, edition and Reader authority are validated by their own independent contracts.
+fun CatalogItem.allowsPersistentCatalogContent(): Boolean =
+    provider.isNotBlank() && providerId.isNotBlank() && title.isNotBlank()
