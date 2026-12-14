@@ -831,29 +831,16 @@ class CollectProviderReadingEvidence private constructor(
             var pageObservedAt = 0L
             var progress: ProviderProvisionalCursorProgress? = null
             var acceptedPages = 0
-            var published: ProviderReadingEvidenceSnapshot? = null
+            var reachedTerminalPage = false
             val validatedEvidence = mutableListOf<ChapterEvidence>()
             var lastPageNumber = 0
             val refresher = RefreshProviderReadingChapters(
                 gateway = gateway,
                 evidenceAdapter = evidenceAdapter,
-                // A resumed native generation is promoted only after its durable
-                // prefix is reconstructed inside the canonical reconciliation transaction.
-                publishSnapshot = if (saved != null) {
-                    null
-                } else {
-                    { titleId, producerId, observedAt, evidence ->
-                        require(titleId == canonicalTitleId) {
-                            "Provider reading snapshot belongs to another canonical title"
-                        }
-                        published = ProviderReadingEvidenceSnapshot(
-                            producerId = producerId,
-                            observedAt = observedAt,
-                            evidence = evidence,
-                            bindingRef = binding.ref,
-                        )
-                    }
-                },
+                // Reuse the evidence already materialized for timeout salvage.
+                // Promote it only after a successful, explicitly terminal scan.
+                // Resumed generations still require durable prefix reconstruction.
+                publishSnapshot = null,
                 clock = { initialPrefix?.observedAt ?: clock() },
                 onPageStarted = { pageIndex ->
                     traceChapterRequest(canonicalTitleId, target, binding.ref, pageIndex, DiagnosticOutcome.STARTED)
@@ -903,6 +890,7 @@ class CollectProviderReadingEvidence private constructor(
                 },
                 onPageAccepted = { next ->
                     acceptedPages++
+                    reachedTerminalPage = next == null
                     traceSourceProgress(
                         canonicalTitleId,
                         binding.ref,
@@ -1016,7 +1004,17 @@ class CollectProviderReadingEvidence private constructor(
                     } else {
                         null
                     }
-                    val snapshot = published ?: resumed ?: return ProviderReadingEvidenceCollection(
+                    val fresh = if (saved == null && reachedTerminalPage) {
+                        ProviderReadingEvidenceSnapshot(
+                            producerId = binding.ref.evidenceProducerId(),
+                            observedAt = pageObservedAt,
+                            evidence = validatedEvidence,
+                            bindingRef = binding.ref,
+                        )
+                    } else {
+                        null
+                    }
+                    val snapshot = fresh ?: resumed ?: return ProviderReadingEvidenceCollection(
                         bindingCount = 1,
                         complete = false,
                         partialEvidence = validatedEvidence,
