@@ -315,12 +315,15 @@ class SearchIntegrations(
     suspend fun fetchVerifiedCreatorAliases(
         items: List<CatalogItem>,
         details: Map<Pair<String, String>, CatalogItem>,
+        existing: Map<Pair<String, String>, List<SearchCreatorAliasGroup>> = emptyMap(),
     ): Map<Pair<String, String>, List<SearchCreatorAliasGroup>> = coroutineScope {
         val providers = registry.metadataProviders().associateBy { it.integrationId.value }
         val unresolvedGroups = searchDuplicateCandidateGroups(items).filter { indices ->
             applySearchDuplicateEvidence(indices.map { items[it] }, details, collapse = true).size > 1
         }
         val aliasCandidates = unresolvedGroups.flatten().distinct().map { items[it] }.mapNotNull { item ->
+            val key = item.provider to item.providerId
+            if (key in existing) return@mapNotNull null
             val provider = providers[item.provider] as? CreatorAliasProvider ?: return@mapNotNull null
             val detail = details[item.provider to item.providerId] ?: item
             if (detail.hasIdentityConflict || mergeVerifiedNativeRatingMetadata(item, detail) == null) {

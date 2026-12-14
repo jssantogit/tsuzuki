@@ -700,6 +700,7 @@ internal suspend fun executeCatalogSearchPresentation(
     enrichmentBudgetMillis: Long? = null,
     onBaseReady: suspend () -> Unit = {},
     onIdentityRows: (suspend (List<CatalogItem>) -> Unit)? = null,
+    onDuplicateEvidence: (suspend (SearchDuplicateEvidence) -> Unit)? = null,
     onResults: suspend (List<CatalogItem>) -> Unit,
 ): Boolean {
     suspend fun publishResults(items: List<CatalogItem>) {
@@ -817,6 +818,7 @@ internal suspend fun executeCatalogSearchPresentation(
                 },
                 trace = trace,
             )
+            onDuplicateEvidence?.invoke(fetched)
             publicationGate.withLock {
                 details = fetched
                 publish()

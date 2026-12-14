@@ -187,7 +187,9 @@ class MangaAllSmokeProbe(
                         )
                     val detailCandidates = validDetailCandidates.take(MAX_BIBLIOGRAPHY_DETAIL_CANDIDATES)
                     val detailSkipped = eligible.size - detailCandidates.size
-                    val nativeDetails = linkedMapOf<Pair<String, String>, CatalogItem>()
+                    val nativeDetails = linkedMapOf<Pair<String, String>, CatalogItem>().apply {
+                        putAll(searchResult.duplicateEvidence.details)
+                    }
                     val detailEvidence = attempt("bibliography_details", BIBLIOGRAPHY_DETAIL_STAGE_LIMIT_MS) {
                         loadAmbiguousBibliographyDetails(detailCandidates, nativeDetails) { source, evidence ->
                             report = report.copy(
@@ -220,6 +222,12 @@ class MangaAllSmokeProbe(
                             mapOf(
                                 "eligible_candidates" to eligible.size,
                                 "requested" to values.size,
+                                "preloaded_from_search" to detailCandidates.count {
+                                    (it.provider to it.providerId) in searchResult.duplicateEvidence.details
+                                },
+                                "network_requested" to values.size - detailCandidates.count {
+                                    (it.provider to it.providerId) in searchResult.duplicateEvidence.details
+                                },
                                 "verified" to verified,
                                 "identity_mismatches" to mismatched,
                                 "conflicting_detail_rows" to conflicting,
@@ -260,7 +268,8 @@ class MangaAllSmokeProbe(
                                 val creatorAliases = searchIntegrations.fetchVerifiedCreatorAliases(
                                     detailCandidates,
                                     nativeDetails,
-                                )
+                                    existing = searchResult.duplicateEvidence.creatorAliases,
+                                ) + searchResult.duplicateEvidence.creatorAliases
                                 val projection = searchIntegrations.projectSearchResultsWithGroups(
                                     detailCandidates,
                                     SearchDuplicateEvidence(
@@ -741,6 +750,7 @@ class MangaAllSmokeProbe(
         val rows: List<CatalogItem>,
         val enrichmentComplete: Boolean,
         val identityRows: List<CatalogItem> = emptyList(),
+        val duplicateEvidence: SearchDuplicateEvidence = SearchDuplicateEvidence(),
     )
 
     private suspend fun loadAmbiguousBibliographyDetails(
@@ -756,6 +766,10 @@ class MangaAllSmokeProbe(
             val loaded = coroutineScope {
                 batch.map { candidate ->
                     async {
+                        val key = candidate.provider to candidate.providerId
+                        nativeDetails[key]?.let { cached ->
+                            return@async cached to smokeBibliographyDetailEvidence(candidate, cached)
+                        }
                         val provider = providers.singleOrNull { it.integrationId.value == candidate.provider }
                         if (provider == null) {
                             return@async null to SmokeBibliographyDetailEvidence(outcome = "NO_METADATA_PROVIDER")
@@ -823,6 +837,7 @@ class MangaAllSmokeProbe(
         }
         var latest = emptyList<CatalogItem>()
         var identities = emptyList<CatalogItem>()
+        var duplicateEvidence = SearchDuplicateEvidence()
         try {
             val complete = executeCatalogSearchPresentation(
                 searchIntegrations,
@@ -833,8 +848,14 @@ class MangaAllSmokeProbe(
                 enrichmentBudgetMillis = SEARCH_ENRICHMENT_LIMIT_MS,
                 onBaseReady = onBaseReady,
                 onIdentityRows = { identities = it },
+                onDuplicateEvidence = { duplicateEvidence = it },
             ) { latest = it }
-            return SmokeSearchResult(searchIntegrations.projectDetailRatings(latest), complete, identities)
+            return SmokeSearchResult(
+                rows = searchIntegrations.projectDetailRatings(latest),
+                enrichmentComplete = complete,
+                identityRows = identities,
+                duplicateEvidence = duplicateEvidence,
+            )
         } catch (error: Throwable) {
             trace.child().event(
                 subsystem = DiagnosticSubsystem.CATALOG,
