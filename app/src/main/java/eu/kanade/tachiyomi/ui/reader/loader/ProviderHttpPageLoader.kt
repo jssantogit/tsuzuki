@@ -9,6 +9,7 @@ import eu.kanade.tachiyomi.ui.reader.viewer.ReaderPagePresentationTrace
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
@@ -43,6 +44,7 @@ import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.coroutines.coroutineContext
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
@@ -251,6 +253,11 @@ internal class ProviderHttpPageLoader(
                         diagnosticFailure = DiagnosticProviderHttpFailure.INVALID_IMAGE,
                     )
                 }
+                coroutineContext.ensureActive()
+                if (isRecycled) {
+                    recordPage(trace, page.index, DiagnosticOutcome.CANCELLED, started)
+                    return
+                }
                 // A cancelled callback may finish after the next attempt starts.
                 // Its private staging file must never be the new attempt's ready file.
                 Files.move(
@@ -262,6 +269,7 @@ internal class ProviderHttpPageLoader(
             } finally {
                 staging.delete()
             }
+            coroutineContext.ensureActive()
             if (isRecycled) {
                 target.delete()
                 recordPage(trace, page.index, DiagnosticOutcome.CANCELLED, started)
