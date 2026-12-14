@@ -120,7 +120,9 @@ class SearchIntegrations(
         val activeProviderIds = registry.ratingsProviders().map { it.integrationId.value }.toSet()
         return items.map { item ->
             if (ratingEnrichmentCache.hasBlockedTransfers(item, fingerprint)) {
-                val native = item.safeScores().filter { it.provider == item.provider && it.provider in activeProviderIds }
+                val native = item.safeScores().filter {
+                    it.provider == item.provider && it.provider in activeProviderIds
+                }
                 return@map item.copy(score = native.firstOrNull(), scores = native, tsuzukiRating = null)
             }
             val scores = ratingEnrichmentCache.detailRatingsFor(item, fingerprint) ?: return@map item
@@ -347,7 +349,9 @@ class SearchIntegrations(
                     val members = component.map(rows::get)
                     if (members.size < 2 || members.none(CatalogItem::hasIdentityConflict)) continue
                     if (members.map { it.provider }.distinct().size < 2) continue
-                    if (members.any { it.provider !in providers || (it.provider to it.providerId) in reserved }) continue
+                    if (members.any { it.provider !in providers || (it.provider to it.providerId) in reserved }) {
+                        continue
+                    }
                     if (members.size > 8 - recoveryCandidates.size) continue
                     recoveryCandidates.addAll(members)
                 }
