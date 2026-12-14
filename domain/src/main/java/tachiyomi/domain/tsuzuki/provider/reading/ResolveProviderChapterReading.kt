@@ -322,7 +322,7 @@ class ResolveProviderChapterReading(
                         )
             }
             .filter { binding ->
-                registrations[binding.ref.providerId]?.isEligibleForReading(binding.ref.facetId) == true
+                registrations[binding.ref.providerId]?.isEligibleForReading(binding.ref) == true
             }
             .associateBy { it.ref.evidenceProducerId() }
         val sourceAssociations = associations.asSequence()
@@ -332,8 +332,11 @@ class ResolveProviderChapterReading(
             // source chapter whose number/volume matches below.
             .filter { it.workVerification == ProviderWorkVerification.AUTHOR_CORROBORATED }
             .filter { it.editionQualification == ProviderSourceEditionQualification.UNRESOLVED }
+            .filter { source -> !source.requiresBibliographicRevalidation &&
+                allBindings.none { it.ref == source.ref && it.needsBibliographicRevalidation(source) }
+            }
             .filter { source ->
-                registrations[source.ref.providerId]?.isEligibleForReading(source.ref.facetId) == true
+                registrations[source.ref.providerId]?.isEligibleForReading(source.ref) == true
             }
             .toList()
         val sources = buildMap<String, Pair<String, ProviderBindingRef>> {
@@ -643,13 +646,16 @@ class ResolveProviderChapterReading(
                                 !binding.needsBibliographicRevalidation(associationsByRef[binding.ref])
                             )
                 }
-                .filter { registrations[it.ref.providerId]?.isEligibleForReading(it.ref.facetId) == true }
+                .filter { registrations[it.ref.providerId]?.isEligibleForReading(it.ref) == true }
                 .forEach { add(it.ref.evidenceProducerId()) }
 
             associations
                 .filter { it.workVerification == ProviderWorkVerification.AUTHOR_CORROBORATED }
                 .filter { it.editionQualification == ProviderSourceEditionQualification.UNRESOLVED }
-                .filter { registrations[it.ref.providerId]?.isEligibleForReading(it.ref.facetId) == true }
+                .filter { source -> !source.requiresBibliographicRevalidation &&
+                    allBindings.none { it.ref == source.ref && it.needsBibliographicRevalidation(source) }
+                }
+                .filter { registrations[it.ref.providerId]?.isEligibleForReading(it.ref) == true }
                 .forEach { add(it.ref.evidenceProducerId()) }
         }
 
@@ -681,7 +687,7 @@ class ResolveProviderChapterReading(
         }
         val mappedKnownRefs = mapped.map { it.evidence.producerId }.distinct().mapNotNull(knownRefs::get)
         val mappedActiveCount = mappedKnownRefs.count { ref ->
-            registrations[ref.providerId]?.isEligibleForReading(ref.facetId) == true
+            registrations[ref.providerId]?.isEligibleForReading(ref) == true
         }
         val missingProviderFamilies = mappedKnownRefs.asSequence()
             .filter { it.providerId !in registrations }
@@ -934,14 +940,16 @@ class ResolveProviderChapterReading(
         }
     }
 
-    private fun ProviderRegistration.isEligibleForReading(facetId: String?): Boolean =
+    private fun ProviderRegistration.isEligibleForReading(ref: ProviderBindingRef): Boolean =
+        (ref.providerId.value != "app.tsuzuki.mangaall" ||
+            MangaAllReadingIdentity.supportsRequestedLanguage(ref, descriptor.version.code)) &&
         lifecycleStatus == ProviderLifecycleStatus.ENABLED &&
             descriptor.runtime == ProviderRuntimeKind.SCRIPT &&
             REQUIRED_READING_CAPABILITIES.all { it in enabledCapabilities } &&
             if (facets.isEmpty()) {
-                facetId == null
+                ref.facetId == null
             } else {
-                facets.any { it.facetId == facetId }
+                facets.any { it.facetId == ref.facetId }
             }
 
     private companion object {
