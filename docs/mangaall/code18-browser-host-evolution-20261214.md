@@ -88,6 +88,13 @@ The code17 package pin, publication gate and production source permissions remai
 - Validate the reviewed m1 cursor's exact work, facet, immutable generation and cumulative row offset before accepting continuation pages. Reject transitions between opaque and native cursors inside one scan, mismatched resumed cursors and cumulative overflow beyond 16,000 rows even without a durable prefix. Opaque-only legacy pagination and non-native providers retain their original contract.
 - Five regression tests cover malformed pages, cursor scope and generation, resumed cursor mismatch, terminal overflow and legitimate empty terminal/ordinary continuation pages. No tests or Kotlin compilation executed; no new native grants or provider changes.
 
+## Reader container semantics and cancellation
+
+- PNG validation now checks nonzero dimensions, permitted color-type/bit-depth combinations, compression/filter/interlace fields, palette presence for indexed images and consecutive IDAT chunks, in addition to CRC and terminal structure.
+- WebP validates lossy keyframe signature and dimensions, lossless signature/version, extended header length and actual image subchunks inside animated frames. Rejects the former one-byte VP8L structural fixture; uses real lossless, lossy and two-frame animated WebP fixtures independently decoded with Pillow.
+- Cooperative cancellation is checked during PNG checksum reads, WebP chunk/frame traversal, JPEG scan reads and GIF block traversal. Reader recycling and final Ready publication are serialized, and interrupted I/O after cancellation/recycle is reported as cancellation rather than an image error.
+- Added regressions for valid-CRC invalid PNG headers, truncated/invalid WebP and frame headers, and cancellation/retry. These are container checks, not pixel decoding or a guarantee that all supported codecs render. JVM/Android test execution and physical smoke remain pending.
+
 ## Deferred until physical validation
 
 - Evaluate measured lifecycle and cache costs using authorized local fixtures. Existing isolated profiles are retained.
