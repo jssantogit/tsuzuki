@@ -34,6 +34,7 @@ import tachiyomi.domain.tsuzuki.catalog.model.mergeSearchCatalogItemsByVerifiedI
 import tachiyomi.domain.tsuzuki.catalog.model.mergeVerifiedNativeBibliographyMetadata
 import tachiyomi.domain.tsuzuki.catalog.model.mergeVerifiedNativeRatingMetadata
 import tachiyomi.domain.tsuzuki.catalog.model.prioritizeCatalogSearchResults
+import tachiyomi.domain.tsuzuki.catalog.model.recoverVerifiedCatalogIdentity
 import tachiyomi.domain.tsuzuki.catalog.model.reconcileSearchIdentityGroupsAfterDetails
 import tachiyomi.domain.tsuzuki.catalog.model.safeExternalIdsOrNull
 import tachiyomi.domain.tsuzuki.catalog.model.safeScores
@@ -444,10 +445,20 @@ class SearchIntegrations(
         val configurationFingerprint = registry.configurationFingerprint()
         val providers = registry.metadataProviders().associateBy { it.integrationId.value }
         requireSearchConfiguration(configurationFingerprint)
+        // Explicit quarantined crosswalks can connect translated titles or
+        // records with unknown format that never enter visual duplicate groups.
+        // Give their verified native details the first share of the existing
+        // four-request budget; aliases still cannot establish a work identity.
+        val unresolvedIdentityGroups = catalogIdentityRecoveryGroups(items).filter { indices ->
+            val rows = indices.map(items::get)
+            rows.any { (it.provider to it.providerId) in details } &&
+                recoverVerifiedCatalogIdentity(rows, details) == null
+        }
         val unresolvedGroups = searchDuplicateCandidateGroups(items).filter { indices ->
             applySearchDuplicateEvidence(indices.map { items[it] }, details, collapse = true).size > 1
         }
-        val aliasCandidates = unresolvedGroups.flatten().distinct().map { items[it] }.mapNotNull { item ->
+        val aliasCandidates = (unresolvedIdentityGroups + unresolvedGroups).flatten().distinct()
+            .map { items[it] }.mapNotNull { item ->
             val key = item.provider to item.providerId
             if (key in existing) return@mapNotNull null
             val provider = providers[item.provider] as? CreatorAliasProvider ?: return@mapNotNull null

@@ -2169,6 +2169,74 @@ class SearchIntegrationsTest {
     }
 
     @Test
+    fun `retained exact crosswalks request creator aliases even outside visual title groups`() = runTest {
+        val mal = CatalogItem(
+            "mal",
+            "42",
+            "A Japanese Title",
+            format = CatalogItemFormat.MANGA,
+            authors = listOf("Mokumokuren"),
+            startDate = "2024",
+        )
+        val anilist = mal.copy(
+            provider = "anilist",
+            providerId = "77",
+            title = "Different English Name",
+            authors = listOf("Mokmok Len"),
+            externalIds = mapOf("mal" to "42"),
+        )
+        val claims = listOf(CatalogIdentityEvidence("anilist", "77", "mal", "42"))
+        val rows = listOf(mal, anilist.copy(format = CatalogItemFormat.UNKNOWN)).map { item ->
+            item.copy(
+                hasIdentityConflict = true,
+                identityConflict = true,
+                externalIds = mapOf(item.provider to item.providerId),
+                identityEvidence = claims,
+            )
+        }
+        val aliasCalls = mutableListOf<String>()
+        val providers = listOf(
+            object : MetadataProvider {
+                override val integrationId = IntegrationId("mal")
+                override suspend fun getDetails(externalId: String): Result<CatalogItem> = Result.success(mal)
+            },
+            object : CreatorAliasProvider {
+                override val integrationId = IntegrationId("anilist")
+                override suspend fun getDetails(externalId: String): Result<CatalogItem> = Result.success(anilist)
+                override suspend fun creatorAliases(externalId: String): Result<List<CatalogCreatorAliasEvidence>> {
+                    aliasCalls += externalId
+                    return Result.success(
+                        listOf(
+                            CatalogCreatorAliasEvidence(
+                                workExternalId = externalId,
+                                creatorExternalId = "person",
+                                role = CreatorCreditRole.AUTHOR,
+                                creditedName = "Mokmok Len",
+                                primaryName = "Mokmok Len",
+                                aliases = listOf("Mokumokuren"),
+                            ),
+                        ),
+                    )
+                }
+            },
+        )
+        val search = SearchIntegrations(registry(metadataProviders = providers))
+        val evidence = search.fetchSearchDuplicateEvidence(rows)
+        aliasCalls shouldBe listOf("77")
+        search.consolidateEnrichedResults(rows, evidence.details).size shouldBe 2
+        val recovered = search.consolidateEnrichedResults(rows, evidence.details, evidence.creatorAliases).single()
+        recovered.externalIds shouldBe mapOf("mal" to "42", "anilist" to "77")
+        recovered.hasIdentityConflict shouldBe false
+        recovered.authors shouldBe mal.authors
+        val conflicting = anilist.copy(externalIds = mapOf("mal" to "43"))
+        search.consolidateEnrichedResults(
+            rows,
+            evidence.details + (("anilist" to "77") to conflicting),
+            evidence.creatorAliases,
+        ).size shouldBe 2
+    }
+
+    @Test
     fun `detail response for a different native ID cannot corroborate search identity`() = runTest {
         val original = CatalogItem(
             "kitsu",
