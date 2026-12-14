@@ -69,14 +69,18 @@ class MaterializeCanonicalTitleFromCatalog internal constructor(
             externalIds = if (catalogItem.hasIdentityConflict) emptyMap() else catalogItem.externalIds,
         )
         val now = clock()
-        reportedChapterCountRepository?.upsert(
-            ReportedChapterCount(
-                canonicalTitleId = title.id,
-                provider = catalogItem.provider,
-                chapterCount = catalogItem.chapterCount?.takeIf { it > 0 },
-                updatedAt = now,
-            ),
-        )
+        // Search rows can omit an extent already acquired from native details.
+        // Absence is not a correction of a previously reported positive count.
+        catalogItem.chapterCount?.takeIf { it > 0 }?.let { count ->
+            reportedChapterCountRepository?.upsert(
+                ReportedChapterCount(
+                    canonicalTitleId = title.id,
+                    provider = catalogItem.provider,
+                    chapterCount = count,
+                    updatedAt = now,
+                ),
+            )
+        }
         if (catalogItem.format != CatalogItemFormat.UNKNOWN) {
             titleFormatObservationRepository?.upsert(
                 TitleFormatObservation(
