@@ -559,6 +559,18 @@ class KitsuIntegrationProviderTest {
         val authorPreserved = mergeKitsuPublicCreatorCredits(nativeAuthor, "42", verified)
         authorPreserved.authors shouldBe listOf("Author")
         authorPreserved.artists shouldBe listOf("Artist")
+        val romanizedNative = nativeAuthor.copy(authors = listOf("Xian Zhe Xu"))
+        val romanizedPublic = verified.copy(
+            staff = verified.staff.copy(
+                nodes = listOf(
+                    KitsuMangaStaff("Story", KitsuMangaStaffPerson("Xu Xian Zhe")),
+                    KitsuMangaStaff("Art", KitsuMangaStaffPerson("Artist")),
+                ),
+            ),
+        )
+        val romanizedMerged = mergeKitsuPublicCreatorCredits(romanizedNative, "42", romanizedPublic)
+        romanizedMerged.authors shouldBe listOf("Xian Zhe Xu")
+        romanizedMerged.artists shouldBe listOf("Artist")
         val nativeArtist = nativeAuthor.copy(authors = emptyList(), artists = listOf("Artist"))
         shouldFetchKitsuPublicCreatorCredits(nativeArtist) shouldBe true
         val artistPreserved = mergeKitsuPublicCreatorCredits(nativeArtist, "42", verified)

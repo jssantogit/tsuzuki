@@ -457,6 +457,22 @@ internal fun creatorComparisonKeys(value: String): Set<String> = buildSet {
     }
 }
 
+/**
+ * Exact, role-local creator equivalence shared by catalog reconciliation and
+ * same-record detail enrichment. Requires a one-to-one match of complete
+ * credited names; no fuzzy, phonetic, partial-name or initials matching.
+ */
+fun areEquivalentCatalogCreatorSets(left: List<String>, right: List<String>): Boolean {
+    if (left.isEmpty() || right.isEmpty() || left.size != right.size) return false
+    val leftKeys = left.map(::creatorComparisonKeys)
+    val rightKeys = right.map(::creatorComparisonKeys)
+    if (leftKeys.any { it.isEmpty() } || rightKeys.any { it.isEmpty() }) return false
+    val matches = leftKeys.map { keys ->
+        rightKeys.indices.filter { index -> keys.intersect(rightKeys[index]).isNotEmpty() }
+    }
+    return matches.all { it.size == 1 } && matches.map { it.single() }.distinct().size == rightKeys.size
+}
+
 data class SearchCreatorAliasGroup(
     val role: CreatorCreditRole,
     val names: Set<String>,

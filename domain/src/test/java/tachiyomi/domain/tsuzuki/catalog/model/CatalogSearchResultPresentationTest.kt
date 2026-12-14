@@ -631,6 +631,16 @@ class CatalogSearchResultPresentationTest {
     }
 
     @Test
+    fun `complete creator set equivalence accepts only one to one published name variants`() {
+        areEquivalentCatalogCreatorSets(listOf("Xian Zhe Xu"), listOf("Xu Xian Zhe")) shouldBe true
+        areEquivalentCatalogCreatorSets(listOf("KANG Mikang"), listOf("Mikang Kang")) shouldBe true
+        areEquivalentCatalogCreatorSets(listOf("SAM"), listOf("Sam (삼)")) shouldBe true
+        areEquivalentCatalogCreatorSets(listOf("Sam (II)"), listOf("Sam")) shouldBe false
+        areEquivalentCatalogCreatorSets(listOf("Xu Xian Zhe", "Second Author"), listOf("Xian Zhe Xu")) shouldBe false
+        areEquivalentCatalogCreatorSets(listOf("Same", "Same"), listOf("Same", "Same")) shouldBe false
+    }
+
+    @Test
     fun `creator role conflicts block adjacent year presentation and principal edition selection`() {
         val main = CatalogItem(
             provider = "mal",

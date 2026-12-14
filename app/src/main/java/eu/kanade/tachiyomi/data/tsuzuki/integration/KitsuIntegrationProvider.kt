@@ -16,6 +16,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import tachiyomi.data.tsuzuki.kitsu.KitsuCatalogProvider
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
+import tachiyomi.domain.tsuzuki.catalog.model.areEquivalentCatalogCreatorSets
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemStatus
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogPage
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogQuery
@@ -80,7 +81,7 @@ internal fun mergeKitsuPublicCreatorCredits(
     val publicAuthors = names("story", "story & art", "author")
     val publicArtists = names("art", "artist", "story & art")
     fun sameNames(left: List<String>, right: List<String>): Boolean =
-        left.map { it.trim().lowercase() }.toSet() == right.map { it.trim().lowercase() }.toSet()
+        areEquivalentCatalogCreatorSets(left, right)
     if ((item.authors.isNotEmpty() && publicAuthors.isNotEmpty() && !sameNames(item.authors, publicAuthors)) ||
         (item.artists.isNotEmpty() && publicArtists.isNotEmpty() && !sameNames(item.artists, publicArtists))
     ) {
