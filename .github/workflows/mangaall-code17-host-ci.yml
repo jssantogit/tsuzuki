@@ -31,7 +31,7 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb # v6.3.0
       - name: Check code format
-        run: ./gradlew spotlessCheck
+        run: bash .github/scripts/gradle-maven-retry.sh spotlessCheck
 
   kotlin:
     name: Kotlin Compile
@@ -49,7 +49,7 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb # v6.3.0
       - name: Compile debug Kotlin
-        run: ./gradlew :app:compileDebugKotlin
+        run: bash .github/scripts/gradle-maven-retry.sh :app:compileDebugKotlin
 
   unit-tests:
     name: Unit Tests
@@ -68,7 +68,7 @@ jobs:
         uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb # v6.3.0
       - name: Run unit tests
         id: unit_tests
-        run: ./gradlew testDebugUnitTest
+        run: bash .github/scripts/gradle-maven-retry.sh testDebugUnitTest
       - name: Print failed test assertions
         if: failure() && steps.unit_tests.outcome == 'failure'
         run: |
@@ -107,4 +107,4 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb # v6.3.0
       - name: Verify SQLDelight migrations
-        run: ./gradlew verifySqlDelightMigration
+        run: bash .github/scripts/gradle-maven-retry.sh verifySqlDelightMigration
