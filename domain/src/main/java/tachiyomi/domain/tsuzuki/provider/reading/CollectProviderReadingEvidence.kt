@@ -607,7 +607,10 @@ class CollectProviderReadingEvidence private constructor(
      * Invoked only after RefreshChapterEvidence has durably reconciled this
      * round's provisional observations. Never advance over unwritten pages.
      */
-    suspend fun commitProvisionalCursors(progress: List<ProviderProvisionalCursorProgress>) {
+    suspend fun commitProvisionalCursors(
+        progress: List<ProviderProvisionalCursorProgress>,
+        verifiedTechnicalInventories: Set<ProviderProvisionalCursorProgress> = emptySet(),
+    ) {
         val repository = provisionalCursorRepository ?: return
         for (advance in progress) {
             fun report(reason: DiagnosticSourceScheduleReason, outcome: DiagnosticOutcome) =
@@ -644,7 +647,11 @@ class CollectProviderReadingEvidence private constructor(
             }
             report(DiagnosticSourceScheduleReason.CURSOR_COMMIT_REQUESTED, DiagnosticOutcome.STARTED)
             try {
-                repository.commit(advance)
+                repository.commit(
+                    advance.copy(
+                        technicalInventory = advance.technicalInventory.takeIf { advance in verifiedTechnicalInventories },
+                    ),
+                )
             } catch (error: CancellationException) {
                 report(DiagnosticSourceScheduleReason.CURSOR_COMMIT_FAILED, DiagnosticOutcome.CANCELLED)
                 throw error
@@ -2501,7 +2508,7 @@ class CollectProviderReadingEvidence private constructor(
                     DiagnosticSourceScheduleReason.COLLECTION_STARTED,
                     DiagnosticOutcome.STARTED,
                 )
-                suspend fun publishAcceptedPages() = publicationMutex.withLock {
+                suspend fun publishAcceptedPages(terminalScan: Boolean = false) = publicationMutex.withLock {
                     // Revalidate after waiting for another source's publication.
                     // Revoked identity may not advance the cursor or leak evidence.
                     if (providerRegistry.registration(source.ref.providerId) != target.registration ||
@@ -2516,11 +2523,18 @@ class CollectProviderReadingEvidence private constructor(
                         )
                         return@withLock
                     }
+                    var allRowsAccepted = true
                     trustedPages.forEachIndexed { index, (page, pageObservedAt) ->
                         // Reuse the provisional evidence already built for timeout salvage.
                         // Rehashing the same chapter IDs would allocate a second copy.
                         val accepted = onPageCollected(source.ref, page, pageObservedAt)
                         evidence += accepted
+                        if (accepted.size != page.size || page.any {
+                                !MangaAllReadingIdentity.accepts(source.ref, it.providerChapterId, it.language)
+                            }
+                        ) {
+                            allRowsAccepted = false
+                        }
                         traceSourceProgress(
                             canonicalTitleId,
                             source.ref,
@@ -2543,6 +2557,19 @@ class CollectProviderReadingEvidence private constructor(
                                 completedPages = pageCount,
                                 recordedAt = clock(),
                                 nativePrefix = nativePrefix.takeIf { proofActive },
+                                technicalInventory = if (terminalScan && saved == null && lastAcceptedCursor == null &&
+                                    acceptedPages == trustedPages.size && allRowsAccepted &&
+                                    trustedPages.sumOf { it.first.size } in 1..16_000 &&
+                                    trustedPages.all { it.second == observedAt }
+                                ) {
+                                    ProviderTechnicalInventoryReceipt(
+                                        observedAt,
+                                        pageCount,
+                                        trustedPages.sumOf { it.first.size },
+                                    )
+                                } else {
+                                    null
+                                },
                             )
                             progress += advance
                             // Safe for the outer deadline: the validated source pages have
@@ -2732,7 +2759,7 @@ class CollectProviderReadingEvidence private constructor(
                     },
                     observed = trustedPages.sumOf { it.first.size },
                 )
-                publishAcceptedPages()
+                publishAcceptedPages(terminalScan = terminal)
             }
         } finally {
             remaining.forEach { ref ->
