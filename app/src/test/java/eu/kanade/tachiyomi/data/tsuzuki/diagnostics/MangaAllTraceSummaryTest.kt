@@ -139,6 +139,7 @@ class MangaAllTraceSummaryTest {
             size: String,
             shape: String = "",
             webcomicsShape: String? = null,
+            webtoonDocumentShape: String? = null,
         ) = event(
             "provider_http_request",
             "session",
@@ -152,6 +153,7 @@ class MangaAllTraceSummaryTest {
                 put("http_response_chars_observed", value(size))
                 put("webtoon_search_shape", value(shape))
                 webcomicsShape?.let { put("webcomics_response_shape", value(it)) }
+                webtoonDocumentShape?.let { put("webtoon_document_shape", value(it)) }
             },
         )
         summary.record(row("web", "WEBTOON", "SEARCH", "120000", "HTML_WITHOUT_MARKERS"))
@@ -168,6 +170,18 @@ class MangaAllTraceSummaryTest {
         )
         summary.record(row("comicsMissing", "WEBCOMICS", "DETAIL", "500"))
         summary.record(row("webReader", "WEBTOON", "READER_ACCESS", "500"))
+        summary.record(
+            row("webInventory", "WEBTOON", "INVENTORY", "800", webtoonDocumentShape = "INVENTORY_NO_IDENTITY_MARKER"),
+        )
+        summary.record(
+            row("webViewer", "WEBTOON", "READER_ACCESS", "900", webtoonDocumentShape = "VIEWER_NO_IMAGE_CONTAINER"),
+        )
+        summary.record(
+            row("wrongShape", "WEBTOON", "READER_ACCESS", "500", webtoonDocumentShape = "INVENTORY_MARKERS_PRESENT"),
+        )
+        summary.record(
+            row("foreignShape", "MANGADEX", "INVENTORY", "500", webtoonDocumentShape = "INVENTORY_MARKERS_PRESENT"),
+        )
         summary.record(row("ball", "MANGABALL", "SEARCH", "120000", "EXPECTED_MARKERS"))
         summary.record(row("ballInventory", "MANGABALL", "INVENTORY", "2100000"))
         summary.record(row("unknown", "OTHER", "SEARCH", "120000", "EXPECTED_MARKERS"))
@@ -202,7 +216,15 @@ class MangaAllTraceSummaryTest {
             .jsonPrimitive.content shouldBe "INVENTORY_EMPTY_TERMINAL"
         operations.getValue("comicsMissing").getValue("responseRowsWithoutKnownShape")
             .jsonPrimitive.content shouldBe "1"
-        operations.getValue("webReader").containsKey("shapeEligibleResponseRows") shouldBe false
+        operations.getValue("webReader").getValue("shapeEligibleResponseRows").jsonPrimitive.content shouldBe "1"
+        operations.getValue("webReader").getValue("responseRowsWithoutKnownShape").jsonPrimitive.content shouldBe "1"
+        operations.getValue("webInventory").getValue("webtoonDocumentShapes").jsonArray.single()
+            .jsonPrimitive.content shouldBe "INVENTORY_NO_IDENTITY_MARKER"
+        operations.getValue("webViewer").getValue("webtoonDocumentShapes").jsonArray.single()
+            .jsonPrimitive.content shouldBe "VIEWER_NO_IMAGE_CONTAINER"
+        operations.getValue("wrongShape").containsKey("webtoonDocumentShapes") shouldBe false
+        operations.getValue("wrongShape").getValue("responseRowsWithoutKnownShape").jsonPrimitive.content shouldBe "1"
+        operations.getValue("foreignShape").containsKey("webtoonDocumentShapes") shouldBe false
         operations.getValue("dex").containsKey("webtoonSearchShapes") shouldBe false
         operations.getValue("ball").containsKey("maxObservedResponseSizes") shouldBe false
         operations.getValue("ballInventory").getValue("maxObservedResponseSizes").jsonObject
