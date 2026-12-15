@@ -46,6 +46,24 @@ class MangaAllNativeChapterCoverageTest {
     }
 
     @Test
+    fun `native title suffix diagnostics distinguish a blocked integer without promoting that row`() {
+        val rows = listOf(
+            row.copy(rawLabel = "Ch. 42 42", rawNumber = 42.0, title = "42"),
+            row.copy(rawLabel = "Ch. 42 (Opening)", rawNumber = 42.0, title = "(Opening)"),
+            row.copy(rawLabel = "Ch. 42 43", rawNumber = 43.0, title = "43"),
+            row.copy(rawLabel = "Ch. 42 [DELETED]", rawNumber = 42.0, title = "[DELETED]"),
+            row.copy(rawLabel = "Ch. 42 First", rawNumber = 42.0, title = "First"),
+            row.copy(rawLabel = "Ch. 12.05 12.05", rawNumber = 12.05, title = "12.05"),
+            row.copy(rawLabel = "Ch. 0 0", rawNumber = 0.0, title = "0"),
+        )
+        val structure = MangaAllNativeChapterCoverage.diagnosePage(rows)
+        structure.nativeTitleBlocksNumber shouldBe 2
+        structure.unknownIdentity shouldBe 5
+        structure.unsafeShape shouldBe 1
+        structure.reliableIdentity shouldBe 1
+    }
+
+    @Test
     fun `bounded native previews rotate only corroborated identities without selecting an edition`() {
         val assessments = (1..5).map { index ->
             ProviderWorkSourceAssessment(

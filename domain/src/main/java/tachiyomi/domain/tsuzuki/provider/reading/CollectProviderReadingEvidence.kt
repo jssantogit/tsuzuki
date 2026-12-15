@@ -3964,6 +3964,10 @@ class CollectProviderReadingEvidence private constructor(
                         DiagnosticAttributeValue.Number(structure.reliableIdentity.toLong()),
                     )
                     put(
+                        "provider_page_native_title_blocks_number_count",
+                        DiagnosticAttributeValue.Number(structure.nativeTitleBlocksNumber.toLong()),
+                    )
+                    put(
                         "provider_page_volume_count",
                         DiagnosticAttributeValue.Number(structure.volumePresent.toLong()),
                     )

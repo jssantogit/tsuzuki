@@ -547,6 +547,7 @@ class MangaAllTraceSummaryTest {
                 put("mangaall_network_source", value(source))
                 put("requested_language", value(language))
                 put("provider_page_unknown_identity_count", value(count))
+                put("provider_page_native_title_blocks_number_count", value(count))
                 put("provider_page_low_confidence_count", value("257"))
             },
         )
@@ -562,6 +563,7 @@ class MangaAllTraceSummaryTest {
         first.getValue("outcomes").jsonObject.getValue("partial").jsonPrimitive.content shouldBe "2"
         val counters = first.getValue("maxObservedCounters").jsonObject
         counters.getValue("provider_page_unknown_identity_count").jsonPrimitive.content shouldBe "125"
+        counters.getValue("provider_page_native_title_blocks_number_count").jsonPrimitive.content shouldBe "125"
         counters["provider_page_low_confidence_count"] shouldBe null
         val second = rows.single { it.getValue("sourceWorkRef").jsonPrimitive.content == "two" }
         second.getValue("language").jsonPrimitive.content shouldBe "pt-br"

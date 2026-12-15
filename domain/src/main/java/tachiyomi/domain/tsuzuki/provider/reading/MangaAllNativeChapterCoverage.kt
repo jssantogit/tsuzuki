@@ -114,12 +114,16 @@ object MangaAllNativeChapterCoverage {
         var hintConflict = 0
         var unsafe = 0
         var reliable = 0
+        var titleBlocksNumberCount = 0
         rows.forEach { row ->
             val parsed = parser.execute(row.rawLabel, row.rawNumber)
             when {
                 hasConflictingIntegerChapterHint(parsed, row.rawNumber) -> hintConflict++
                 isUnsafeProvisionalChapterEvidence(parsed, row.rawLabel, row.rawNumber, row.volume) -> unsafe++
-                !parsed.identity.isSpecific -> unknown++
+                !parsed.identity.isSpecific -> {
+                    unknown++
+                    if (nativeTitleBlocksNumber(row, parser)) titleBlocksNumberCount++
+                }
                 parsed.confidence < 0.95 -> lowConfidence++
                 else -> reliable++
             }
@@ -132,7 +136,25 @@ object MangaAllNativeChapterCoverage {
             unsafeShape = unsafe,
             reliableIdentity = reliable,
             volumePresent = rows.count { it.volume != null },
+            nativeTitleBlocksNumber = titleBlocksNumberCount,
         )
+    }
+
+    /**
+     * Counterfactual diagnostic only. The native Host synthesizes this label
+     * from separate chapter_number/chapter_title fields. Identify precisely
+     * when the title suffix prevents parsing an otherwise explicit integer.
+     * Never strip the title in the real evidence or promote the row.
+     */
+    private fun nativeTitleBlocksNumber(row: ProviderChapterObservation, parser: ParseCanonicalChapterLabel): Boolean {
+        val number = row.rawNumber ?: return false
+        val title = row.title?.takeIf(String::isNotBlank) ?: return false
+        if (!number.isFinite() || number !in 1.0..1_000_000.0 || number % 1.0 != 0.0) return false
+        val numericLabel = "Ch. ${number.toLong()}"
+        if (row.rawLabel != "$numericLabel $title") return false
+        val numericOnly = parser.execute(numericLabel, number)
+        return numericOnly.identity.isSpecific && numericOnly.confidence >= 0.95 &&
+            !isUnsafeProvisionalChapterEvidence(numericOnly, row.rawLabel, number, row.volume)
     }
 
     private const val MAX_PAGE_ROWS = 256
@@ -153,4 +175,5 @@ internal data class NativeChapterPageStructure(
     val unsafeShape: Int,
     val reliableIdentity: Int,
     val volumePresent: Int,
+    val nativeTitleBlocksNumber: Int = 0,
 )

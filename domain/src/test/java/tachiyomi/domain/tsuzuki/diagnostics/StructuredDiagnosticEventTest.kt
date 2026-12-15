@@ -58,6 +58,7 @@ class StructuredDiagnosticEventTest {
                 "provider_id" to DiagnosticAttributeValue.Text("app.tsuzuki.mangaall"),
                 "mangaall_network_source" to DiagnosticAttributeValue.Code(DiagnosticMangaAllNetworkSource.MANGADOT),
                 "provider_page_unknown_identity_count" to DiagnosticAttributeValue.Number(125),
+                "provider_page_native_title_blocks_number_count" to DiagnosticAttributeValue.Number(10),
                 "provider_page_low_confidence_count" to DiagnosticAttributeValue.Number(0),
                 "provider_page_hint_conflict_count" to DiagnosticAttributeValue.Number(256),
                 "provider_page_unsafe_shape_count" to DiagnosticAttributeValue.Number(257),
@@ -68,6 +69,7 @@ class StructuredDiagnosticEventTest {
         )
         val expected = setOf(
             DiagnosticAttribute.PROVIDER_PAGE_UNKNOWN_IDENTITY_COUNT,
+            DiagnosticAttribute.PROVIDER_PAGE_NATIVE_TITLE_BLOCKS_NUMBER_COUNT,
             DiagnosticAttribute.PROVIDER_PAGE_LOW_CONFIDENCE_COUNT,
             DiagnosticAttribute.PROVIDER_PAGE_HINT_CONFLICT_COUNT,
         )

@@ -329,6 +329,7 @@ enum class DiagnosticAttribute {
     PROVIDER_PAGE_UNSAFE_SHAPE_COUNT,
     PROVIDER_PAGE_RELIABLE_IDENTITY_COUNT,
     PROVIDER_PAGE_VOLUME_COUNT,
+    PROVIDER_PAGE_NATIVE_TITLE_BLOCKS_NUMBER_COUNT,
     PARTIAL_EVIDENCE_COUNT,
     PROVIDER_WORK_CHAPTER_COUNT,
     PROVIDER_CANDIDATE_REASON,
@@ -1117,6 +1118,7 @@ object StructuredDiagnosticSanitizer {
                     DiagnosticAttribute.PROVIDER_PAGE_UNSAFE_SHAPE_COUNT,
                     DiagnosticAttribute.PROVIDER_PAGE_RELIABLE_IDENTITY_COUNT,
                     DiagnosticAttribute.PROVIDER_PAGE_VOLUME_COUNT,
+                    DiagnosticAttribute.PROVIDER_PAGE_NATIVE_TITLE_BLOCKS_NUMBER_COUNT,
                 ) && !validNativePageStructure
             ) {
                 return@mapNotNull null
@@ -1408,6 +1410,7 @@ object StructuredDiagnosticSanitizer {
         DiagnosticAttribute.PROVIDER_PAGE_UNSAFE_SHAPE_COUNT,
         DiagnosticAttribute.PROVIDER_PAGE_RELIABLE_IDENTITY_COUNT,
         DiagnosticAttribute.PROVIDER_PAGE_VOLUME_COUNT,
+        DiagnosticAttribute.PROVIDER_PAGE_NATIVE_TITLE_BLOCKS_NUMBER_COUNT,
         -> (value as? DiagnosticAttributeValue.Number)?.takeIf { it.value in 0..256L }
 
         DiagnosticAttribute.PAGE_BYTES,

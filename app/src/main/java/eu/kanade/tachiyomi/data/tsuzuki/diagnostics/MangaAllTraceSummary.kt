@@ -832,6 +832,7 @@ internal class MangaAllTraceSummary(
             "provider_page_unsafe_shape_count",
             "provider_page_reliable_identity_count",
             "provider_page_volume_count",
+            "provider_page_native_title_blocks_number_count",
         )
         val EVIDENCE_COUNTERS = listOf(
             "page_index",
