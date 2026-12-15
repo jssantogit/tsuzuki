@@ -112,10 +112,29 @@ INSERT INTO tsuzuki_provider_technical_inventories(
     provider_version_code, configuration_fingerprint, observed_at,
     completed_pages, chapter_count
 )
-VALUES (
-    :canonicalTitleId, :providerId, :facetId, :externalWorkId,
+SELECT :canonicalTitleId, :providerId, :facetId, :externalWorkId,
     :providerVersionCode, :configurationFingerprint, :observedAt,
     :completedPages, :chapterCount
+WHERE (
+    SELECT COUNT(*) FROM tsuzuki_chapter_evidence
+    WHERE canonical_title_id = :canonicalTitleId
+    AND producer_kind = 'PROVIDER'
+    AND producer_id = :producerId
+    AND observed_at = :observedAt
+    AND authority_class = 'PROVIDER_PROVISIONAL'
+    AND external_chapter_key IS NOT NULL
+) = :chapterCount
+AND NOT EXISTS (
+    SELECT 1 FROM tsuzuki_chapter_evidence
+    WHERE canonical_title_id = :canonicalTitleId
+    AND producer_kind = 'PROVIDER'
+    AND producer_id = :producerId
+    AND (
+        observed_at > :observedAt
+        OR (observed_at = :observedAt AND (
+            authority_class != 'PROVIDER_PROVISIONAL' OR external_chapter_key IS NULL
+        ))
+    )
 )
 ON CONFLICT(
     canonical_title_id, provider_id, facet_id, external_work_id,

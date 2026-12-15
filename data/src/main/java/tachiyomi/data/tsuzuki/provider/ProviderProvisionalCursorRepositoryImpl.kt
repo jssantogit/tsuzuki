@@ -14,6 +14,7 @@ import tachiyomi.domain.tsuzuki.provider.reading.ProviderProvisionalCursorCheckp
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderProvisionalCursorProgress
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderProvisionalCursorRepository
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderTechnicalInventoryReceipt
+import tachiyomi.domain.tsuzuki.provider.reading.evidenceProducerId
 import tachiyomi.domain.tsuzuki.provider.reading.requireProviderCollectionIdentityCurrent
 
 @Inject
@@ -113,6 +114,7 @@ class ProviderProvisionalCursorRepositoryImpl(
                     externalWorkId = progress.ref.externalWorkId,
                     providerVersionCode = versionCode,
                     configurationFingerprint = storageFingerprint,
+                    producerId = progress.ref.evidenceProducerId(),
                     observedAt = receipt.observedAt,
                     completedPages = receipt.completedPages.toLong(),
                     chapterCount = receipt.chapterCount.toLong(),
