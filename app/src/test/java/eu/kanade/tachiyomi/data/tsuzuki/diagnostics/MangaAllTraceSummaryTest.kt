@@ -443,6 +443,41 @@ class MangaAllTraceSummaryTest {
         publication.containsKey("terminalPageObserved") shouldBe false
     }
 
+    @Test
+    fun `technical receipt readbacks count distinct exact source facets without changing aggregate result`() {
+        val summary = MangaAllTraceSummary()
+        fun receipt(id: String, work: String, language: String, reason: String, outcome: String) = event(
+            "provider_reading_cursor_persistence",
+            "session",
+            id,
+            outcome,
+            buildJsonObject {
+                put("provider_id", value("app.tsuzuki.mangaall"))
+                put("canonical_title_ref", value("opaque-title"))
+                put("mangaall_network_source", value("MANGADOT"))
+                put("requested_language", value(language))
+                put("catalog_item_ref", value(work))
+                put("source_schedule_reason", value(reason))
+                put("observation_count", value("10"))
+            },
+        )
+        summary.record(receipt("one", "work-one", "en", "TECHNICAL_INVENTORY_RECORDED", "succeeded"))
+        summary.record(receipt("two", "work-one", "en", "TECHNICAL_INVENTORY_RECORDED", "succeeded"))
+        summary.record(receipt("three", "work-one", "pt-br", "TECHNICAL_INVENTORY_RECORDED", "succeeded"))
+        summary.record(receipt("four", "work-two", "en", "TECHNICAL_INVENTORY_NOT_VERIFIED", "partial"))
+        summary.record(receipt("five", "work-three", "en", "CURSOR_READBACK_MATCHED", "succeeded"))
+        summary.record(receipt("six", "work-four", "en", "TECHNICAL_INVENTORY_RECORDED", "failed"))
+        val smoke = MangaAllSmokeReport(
+            runId = "test",
+            startedAtMillis = 1,
+            works = listOf(SmokeWorkReport("First", emptyList(), canonicalTitleRef = "opaque-title")),
+        )
+        val result = Json.parseToJsonElement(summary.encode("export_complete=true", smoke)).jsonObject
+        val work = result.getValue("works").jsonArray.single().jsonObject
+        work.getValue("retainedVerifiedTechnicalSourceCount").jsonPrimitive.content shouldBe "2"
+        work.getValue("association").jsonPrimitive.content shouldBe "TITLE_REFERENCE_ONLY"
+    }
+
     private fun http(session: String, id: String, parent: String, outcome: String, status: Int) =
         buildJsonObject {
             put("name", "provider_http_request")
