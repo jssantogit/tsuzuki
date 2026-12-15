@@ -84,7 +84,28 @@ class ProviderProvisionalCursorRepositoryImpl(
         if (next == null) {
             // A full fresh scan may record an independent technical receipt
             // without altering another refresh's cursor or editorial watermark.
-            progress.technicalInventory?.let { receipt ->
+            val prefix = progress.technicalInventoryPrefix
+            val expectedCursor = progress.expectedCursor?.value
+            val receiptAuthorized = if (prefix == null) {
+                expectedCursor == null
+            } else {
+                // Check the exact saved proof in the same transaction as receipt
+                // publication and cursor completion. A competing refresh may
+                // already have advanced or replaced the checkpoint.
+                val checkpoint = queries.getTsuzukiProviderProvisionalCursor(
+                    canonicalTitleId = progress.canonicalTitleId,
+                    providerId = progress.ref.providerId.value,
+                    facetId = progress.ref.facetId.orEmpty(),
+                    externalWorkId = progress.ref.externalWorkId,
+                    providerVersionCode = versionCode,
+                    configurationFingerprint = storageFingerprint,
+                    mapper = { cursor, pages, encoded -> Triple(cursor, pages, encoded) },
+                ).awaitAsOneOrNull()
+                checkpoint != null && checkpoint.first == expectedCursor &&
+                    checkpoint.second < progress.completedPages.toLong() &&
+                    NativeMangaDotInventoryPrefix.decode(checkpoint.third) == prefix
+            }
+            progress.technicalInventory?.takeIf { receiptAuthorized }?.let { receipt ->
                 queries.upsertTsuzukiProviderTechnicalInventory(
                     canonicalTitleId = progress.canonicalTitleId,
                     providerId = progress.ref.providerId.value,
@@ -98,16 +119,18 @@ class ProviderProvisionalCursorRepositoryImpl(
                 )
             }
             // A newly scanned source has no prior checkpoint to clear.
-            val expectedCursor = progress.expectedCursor?.value
-            if (expectedCursor != null) queries.finishTsuzukiProviderProvisionalCursor(
-                canonicalTitleId = progress.canonicalTitleId,
-                providerId = progress.ref.providerId.value,
-                facetId = progress.ref.facetId.orEmpty(),
-                externalWorkId = progress.ref.externalWorkId,
-                providerVersionCode = versionCode,
-                configurationFingerprint = storageFingerprint,
-                expectedCursor = expectedCursor,
-            )
+            // A stale native proof must not delete a competing continuation.
+            if (expectedCursor != null && (prefix == null || receiptAuthorized)) {
+                queries.finishTsuzukiProviderProvisionalCursor(
+                    canonicalTitleId = progress.canonicalTitleId,
+                    providerId = progress.ref.providerId.value,
+                    facetId = progress.ref.facetId.orEmpty(),
+                    externalWorkId = progress.ref.externalWorkId,
+                    providerVersionCode = versionCode,
+                    configurationFingerprint = storageFingerprint,
+                    expectedCursor = expectedCursor,
+                )
+            }
         } else {
             queries.advanceTsuzukiProviderProvisionalCursor(
                 canonicalTitleId = progress.canonicalTitleId,
