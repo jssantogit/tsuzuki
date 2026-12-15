@@ -331,6 +331,8 @@ enum class DiagnosticAttribute {
     PROVIDER_COVERAGE_OBSERVED_COUNT,
     PROVIDER_COVERAGE_HAS_MORE,
     PROVIDER_WORK_VERIFICATION,
+    PROVIDER_SOURCE_CREATOR_COUNT,
+    PROVIDER_VERIFIED_CREATOR_COUNT,
     PROVIDER_CANONICAL_AUTHOR_STATE,
     PROVIDER_CANONICAL_CREDIT_BASIS,
     PROVIDER_EDITION_QUALIFICATION,
@@ -1013,8 +1015,10 @@ object StructuredDiagnosticSanitizer {
             event.attributes["provider_id"] == DiagnosticAttributeValue.Text("app.tsuzuki.mangaall") &&
             httpSource in httpOperationSources && httpOperation in httpOperations
         val validHttpSize = validHttpOperation &&
-            (httpSource != DiagnosticMangaAllNetworkSource.MANGABALL ||
-                httpOperation == DiagnosticRouterHttpOperation.INVENTORY)
+            (
+                httpSource != DiagnosticMangaAllNetworkSource.MANGABALL ||
+                    httpOperation == DiagnosticRouterHttpOperation.INVENTORY
+                )
         val validCreatorAliasBatch = event.name == DiagnosticEventName.CATALOG_CREATOR_ALIAS_BATCH &&
             event.subsystem == DiagnosticSubsystem.CATALOG && event.stage == DiagnosticStage.MATCH
         val validCreatorAliasResult = event.name == DiagnosticEventName.CATALOG_CREATOR_ALIAS_RESULT &&
@@ -1022,6 +1026,14 @@ object StructuredDiagnosticSanitizer {
             event.attributes["provider_id"] == DiagnosticAttributeValue.Text("anilist") &&
             (event.attributes["catalog_item_ref"] as? DiagnosticAttributeValue.Text)
                 ?.value?.let(pseudonymousReferencePattern::matches) == true
+        val validSourceCreditCounts = event.name == DiagnosticEventName.PROVIDER_READING_SOURCE_ASSOCIATION &&
+            event.subsystem == DiagnosticSubsystem.CHAPTER && event.stage == DiagnosticStage.BINDING &&
+            event.attributes["provider_id"] == DiagnosticAttributeValue.Text("app.tsuzuki.mangaall") &&
+            event.attributes["provider_work_verification"] in setOf(
+                DiagnosticAttributeValue.Code(DiagnosticProviderWorkVerification.AUTHOR_CONFLICT),
+                DiagnosticAttributeValue.Code(DiagnosticProviderWorkVerification.MISSING_AUTHOR_EVIDENCE),
+                DiagnosticAttributeValue.Code(DiagnosticProviderWorkVerification.CANONICAL_METADATA_UNVERIFIED),
+            )
         val attributes = event.attributes.mapNotNull { (key, value) ->
             val attribute = attributesByKey[key]
                 ?: return@mapNotNull null
@@ -1045,6 +1057,13 @@ object StructuredDiagnosticSanitizer {
                     DiagnosticAttribute.HTTP_RESPONSE_CONTENT_LENGTH_BYTES,
                     DiagnosticAttribute.HTTP_RESPONSE_CHARS_OBSERVED,
                 ) && !validHttpSize
+            ) {
+                return@mapNotNull null
+            }
+            if (attribute in setOf(
+                    DiagnosticAttribute.PROVIDER_SOURCE_CREATOR_COUNT,
+                    DiagnosticAttribute.PROVIDER_VERIFIED_CREATOR_COUNT,
+                ) && !validSourceCreditCounts
             ) {
                 return@mapNotNull null
             }
@@ -1088,17 +1107,21 @@ object StructuredDiagnosticSanitizer {
                 return@mapNotNull null
             }
             if (attribute == DiagnosticAttribute.WEBTOON_SEARCH_SHAPE &&
-                !(validHttpOperation && httpSource == DiagnosticMangaAllNetworkSource.WEBTOON &&
-                    httpOperation == DiagnosticRouterHttpOperation.SEARCH &&
-                    event.outcome == DiagnosticOutcome.SUCCEEDED &&
-                    event.attributes["http_status"] == DiagnosticAttributeValue.Number(200))
+                !(
+                    validHttpOperation && httpSource == DiagnosticMangaAllNetworkSource.WEBTOON &&
+                        httpOperation == DiagnosticRouterHttpOperation.SEARCH &&
+                        event.outcome == DiagnosticOutcome.SUCCEEDED &&
+                        event.attributes["http_status"] == DiagnosticAttributeValue.Number(200)
+                    )
             ) {
                 return@mapNotNull null
             }
             if (attribute == DiagnosticAttribute.WEBCOMICS_RESPONSE_SHAPE &&
-                !(validHttpOperation && httpSource == DiagnosticMangaAllNetworkSource.WEBCOMICS &&
-                    event.outcome == DiagnosticOutcome.SUCCEEDED &&
-                    event.attributes["http_status"] == DiagnosticAttributeValue.Number(200))
+                !(
+                    validHttpOperation && httpSource == DiagnosticMangaAllNetworkSource.WEBCOMICS &&
+                        event.outcome == DiagnosticOutcome.SUCCEEDED &&
+                        event.attributes["http_status"] == DiagnosticAttributeValue.Number(200)
+                    )
             ) {
                 return@mapNotNull null
             }
@@ -1341,6 +1364,9 @@ object StructuredDiagnosticSanitizer {
             ?.takeIf { it.value is DiagnosticCreatorAliasQueryOutcome }
         DiagnosticAttribute.PROVIDER_COVERAGE_OUTCOME -> (value as? DiagnosticAttributeValue.Code)
             ?.takeIf { it.value is DiagnosticProviderCoverageOutcome }
+        DiagnosticAttribute.PROVIDER_SOURCE_CREATOR_COUNT,
+        DiagnosticAttribute.PROVIDER_VERIFIED_CREATOR_COUNT,
+        -> (value as? DiagnosticAttributeValue.Number)?.takeIf { it.value in 0L..8L }
         DiagnosticAttribute.PROVIDER_WORK_VERIFICATION -> (value as? DiagnosticAttributeValue.Code)
             ?.takeIf { it.value is DiagnosticProviderWorkVerification }
         DiagnosticAttribute.PROVIDER_CANONICAL_AUTHOR_STATE -> (value as? DiagnosticAttributeValue.Code)
