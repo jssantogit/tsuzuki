@@ -821,6 +821,69 @@ class StructuredDiagnosticEventTest {
     }
 
     @Test
+    fun `creator alias diagnostics retain only bounded work scoped outcome counts`() {
+        val batch = StructuredDiagnosticEvent(
+            timestampMillis = 1_790_755_200_000L,
+            severity = DiagnosticSeverity.INFO,
+            subsystem = DiagnosticSubsystem.CATALOG,
+            name = DiagnosticEventName.CATALOG_CREATOR_ALIAS_BATCH,
+            sessionId = "d2719c3b-4518-4d6b-9b09-2834381a322c",
+            operationId = null,
+            workflow = DiagnosticWorkflow.CATALOG_SEARCH,
+            stage = DiagnosticStage.MATCH,
+            outcome = DiagnosticOutcome.SUCCEEDED,
+            attributes = mapOf(
+                "creator_alias_candidate_count" to DiagnosticAttributeValue.Number(2L),
+            ),
+        )
+        requireNotNull(StructuredDiagnosticSanitizer.sanitize(batch)).attributes shouldBe mapOf(
+            DiagnosticAttribute.CREATOR_ALIAS_CANDIDATE_COUNT to DiagnosticAttributeValue.Number(2L),
+        )
+
+        val result = StructuredDiagnosticEvent(
+            timestampMillis = 1_790_755_200_000L,
+            severity = DiagnosticSeverity.INFO,
+            subsystem = DiagnosticSubsystem.CATALOG,
+            name = DiagnosticEventName.CATALOG_CREATOR_ALIAS_RESULT,
+            sessionId = "d2719c3b-4518-4d6b-9b09-2834381a322c",
+            operationId = null,
+            workflow = DiagnosticWorkflow.CATALOG_SEARCH,
+            stage = DiagnosticStage.MATCH,
+            outcome = DiagnosticOutcome.SUCCEEDED,
+            attributes = mapOf(
+                "provider_id" to DiagnosticAttributeValue.Text("anilist"),
+                "catalog_item_ref" to DiagnosticAttributeValue.Text("a".repeat(32)),
+                "creator_alias_group_count" to DiagnosticAttributeValue.Number(2L),
+                "creator_alias_name_count" to DiagnosticAttributeValue.Number(5L),
+                "creator_alias_query_outcome" to DiagnosticAttributeValue.Code(
+                    DiagnosticCreatorAliasQueryOutcome.SUCCEEDED,
+                ),
+                "creator_alias_name" to DiagnosticAttributeValue.Text("private creator"),
+            ),
+        )
+        requireNotNull(StructuredDiagnosticSanitizer.sanitize(result)).attributes shouldBe mapOf(
+            DiagnosticAttribute.PROVIDER_ID to DiagnosticAttributeValue.Text("anilist"),
+            DiagnosticAttribute.CATALOG_ITEM_REF to DiagnosticAttributeValue.Text("a".repeat(32)),
+            DiagnosticAttribute.CREATOR_ALIAS_GROUP_COUNT to DiagnosticAttributeValue.Number(2L),
+            DiagnosticAttribute.CREATOR_ALIAS_NAME_COUNT to DiagnosticAttributeValue.Number(5L),
+            DiagnosticAttribute.CREATOR_ALIAS_QUERY_OUTCOME to DiagnosticAttributeValue.Code(
+                DiagnosticCreatorAliasQueryOutcome.SUCCEEDED,
+            ),
+        )
+
+        val rejected = result.copy(
+            attributes = result.attributes + mapOf(
+                "provider_id" to DiagnosticAttributeValue.Text("untrusted-provider"),
+                "creator_alias_group_count" to DiagnosticAttributeValue.Number(65L),
+            ),
+        )
+        requireNotNull(StructuredDiagnosticSanitizer.sanitize(rejected)).attributes shouldBe emptyMap()
+        val wrongEvent = result.copy(name = DiagnosticEventName.CATALOG_DETAIL_RESULT)
+        requireNotNull(StructuredDiagnosticSanitizer.sanitize(wrongEvent)).attributes shouldBe
+            mapOf(DiagnosticAttribute.PROVIDER_ID to DiagnosticAttributeValue.Text("anilist"))
+    }
+
+    @Test
     fun `catalog diagnostics reject raw item identifiers from pseudonymous fields`() {
         val event = StructuredDiagnosticEvent(
             timestampMillis = 1_790_755_200_000L,
