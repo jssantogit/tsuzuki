@@ -2569,7 +2569,7 @@ class CollectProviderReadingEvidence private constructor(
                         val accepted = onPageCollected(source.ref, page, pageObservedAt)
                         evidence += accepted
                         if (accepted.size != page.size || page.any {
-                                !MangaAllReadingIdentity.accepts(source.ref, it.providerChapterId, it.language)
+                                !MangaAllReadingIdentity.accepts(source.ref, it.providerChapterId, it.language, versionCode)
                             }
                         ) {
                             allRowsAccepted = false
@@ -2597,7 +2597,8 @@ class CollectProviderReadingEvidence private constructor(
                                 completedPages = pageCount,
                                 recordedAt = recordedAt,
                                 nativePrefix = nativePrefix.takeIf { proofActive },
-                                technicalInventory = if (terminalScan && saved == null && lastAcceptedCursor == null &&
+                                technicalInventory = if (source.ref.providerId.value == "app.tsuzuki.mangaall" &&
+                                    terminalScan && saved == null && lastAcceptedCursor == null &&
                                     recordedAt >= observedAt && acceptedPages == trustedPages.size && allRowsAccepted &&
                                     trustedPages.sumOf { it.first.size } in 1..16_000 &&
                                     trustedPages.all { it.second == observedAt }
