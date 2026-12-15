@@ -253,9 +253,28 @@ class CollectProviderReadingEvidence private constructor(
                     verifiedCreatorNames(cached, cached.authors).isNotEmpty() ||
                     verifiedCreatorNames(cached, cached.artists).isNotEmpty()
                 )
+            var usedCached = useCached
             val metadata = if (useCached) {
                 canonicalAuthorState = DiagnosticProviderCanonicalAuthorState.UNVERIFIED_CACHED
-                cached
+                val partialCredits = cached != null &&
+                    (verifiedCreatorNames(cached, cached.authors).isEmpty() ||
+                        verifiedCreatorNames(cached, cached.artists).isEmpty())
+                if (partialCredits && canonicalMetadataResolver != null && targets.any {
+                        it.registration.descriptor.id.value == "app.tsuzuki.mangaall" &&
+                            it.registration.descriptor.version.code in 17L..18L
+                    }
+                ) {
+                    // A valid writer alone is not proof that the illustrator
+                    // credit is absent. A source may expose only the latter.
+                    val fresh = withTimeoutOrNull(MAX_CANONICAL_AUTHOR_BOOTSTRAP_MILLIS) {
+                        canonicalMetadataResolver.resolveReadingIdentity(canonicalTitleId)
+                    }?.getOrNull()
+                    val supplemented = supplementCachedReadingCredits(checkNotNull(cached), fresh)
+                    usedCached = supplemented == cached
+                    supplemented
+                } else {
+                    cached
+                }
             } else if (canonicalMetadataResolver != null) {
                 val resolved = withTimeoutOrNull(MAX_CANONICAL_AUTHOR_BOOTSTRAP_MILLIS) {
                     canonicalMetadataResolver.resolveReadingIdentity(canonicalTitleId)
@@ -294,7 +313,7 @@ class CollectProviderReadingEvidence private constructor(
                 }
                 original.takeIf { it.isNotEmpty() }
             }?.also {
-                canonicalAuthorState = if (useCached) {
+                canonicalAuthorState = if (usedCached) {
                     DiagnosticProviderCanonicalAuthorState.VERIFIED_CACHED
                 } else {
                     DiagnosticProviderCanonicalAuthorState.VERIFIED_FETCHED
@@ -4160,6 +4179,37 @@ class CollectProviderReadingEvidence private constructor(
             throw error
         } catch (_: Exception) {
             emptySet()
+        }
+    }
+
+    private fun supplementCachedReadingCredits(
+        cached: ResolvedMetadata,
+        fresh: ResolvedMetadata?,
+    ): ResolvedMetadata {
+        if (fresh == null || cached.externalIds != fresh.externalIds ||
+            cached.hasConflictingPublicationOrigins || fresh.hasConflictingPublicationOrigins ||
+            (cached.publicationOrigins.values + fresh.publicationOrigins.values).distinct().size > 1
+        ) {
+            return cached
+        }
+        val freshAuthors = verifiedCreatorNames(fresh, fresh.authors)
+        val freshArtists = verifiedCreatorNames(fresh, fresh.artists)
+        if (freshAuthors.isNotEmpty() && freshArtists.isNotEmpty()) return fresh
+        // Supplement a cached role from the very same native record only.
+        // Never combine an uncorroborated lower-priority catalog with it.
+        fun sameRecord(a: ProvenancedMetadata<List<String>>?, b: ProvenancedMetadata<List<String>>?): Boolean =
+            a != null && b != null && a.providerId == b.providerId &&
+                a.externalId != null && a.externalId == b.externalId
+        return when {
+            verifiedCreatorNames(cached, cached.authors).isNotEmpty() &&
+                verifiedCreatorNames(cached, cached.artists).isEmpty() &&
+                freshArtists.isNotEmpty() && sameRecord(cached.authors, fresh.artists) ->
+                cached.copy(artists = fresh.artists)
+            verifiedCreatorNames(cached, cached.artists).isNotEmpty() &&
+                verifiedCreatorNames(cached, cached.authors).isEmpty() &&
+                freshAuthors.isNotEmpty() && sameRecord(cached.artists, fresh.authors) ->
+                cached.copy(authors = fresh.authors)
+            else -> cached
         }
     }
 
