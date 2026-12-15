@@ -9,6 +9,7 @@ import tachiyomi.core.provider.runtime.ProviderMangaAllHttpOperation
 import tachiyomi.core.provider.runtime.ProviderMangaBallHttpOperation
 import tachiyomi.core.provider.runtime.ProviderRedirectPolicyReason
 import tachiyomi.core.provider.runtime.ProviderWebcomicsResponseShape
+import tachiyomi.core.provider.runtime.ProviderWebtoonDocumentShape
 import tachiyomi.core.provider.runtime.ProviderWebtoonSearchShape
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttribute
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttributeValue
@@ -19,6 +20,7 @@ import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticProviderHttpFailure
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticProviderHttpRedirectReason
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticRouterHttpOperation
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticWebcomicsResponseShape
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticWebtoonDocumentShape
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticWebtoonSearchShape
 import tachiyomi.domain.tsuzuki.diagnostics.StructuredDiagnosticSanitizer
 
@@ -272,6 +274,38 @@ class ProviderHttpDiagnosticTraceTest {
         requireNotNull(StructuredDiagnosticSanitizer.sanitize(wrongProvider)).attributes[shape] shouldBe null
         val spoofed = valid.copy(
             attributes = valid.attributes + ("webtoon_search_shape" to DiagnosticAttributeValue.Text("raw HTML")),
+        )
+        requireNotNull(StructuredDiagnosticSanitizer.sanitize(spoofed)).attributes[shape] shouldBe null
+    }
+
+    @Test
+    fun `WEBTOON document shape is scoped to its reviewed operation and source`() {
+        val diagnostic = ProviderHttpDiagnostic(
+            phase = ProviderHttpDiagnosticPhase.SUCCEEDED,
+            host = "www.webtoons.com",
+            elapsedMs = 100,
+            timeoutMs = 5_000,
+            statusCode = 200,
+            mangaAllOperation = ProviderMangaAllHttpOperation.INVENTORY,
+            webtoonDocumentShape = ProviderWebtoonDocumentShape.INVENTORY_NO_IDENTITY_MARKER,
+        )
+        val valid = diagnostic.toStructuredDiagnosticEvent("app.tsuzuki.mangaall", session, 2000)
+        val shape = DiagnosticAttribute.WEBTOON_DOCUMENT_SHAPE
+        requireNotNull(StructuredDiagnosticSanitizer.sanitize(valid)).attributes[shape] shouldBe
+            DiagnosticAttributeValue.Code(DiagnosticWebtoonDocumentShape.INVENTORY_NO_IDENTITY_MARKER)
+        val rejected = listOf(
+            diagnostic.copy(host = "api.mangadex.org"),
+            diagnostic.copy(mangaAllOperation = ProviderMangaAllHttpOperation.SEARCH),
+            diagnostic.copy(mangaAllOperation = ProviderMangaAllHttpOperation.READER_ACCESS),
+            diagnostic.copy(statusCode = 403),
+            diagnostic.copy(phase = ProviderHttpDiagnosticPhase.FAILED),
+        )
+        for (item in rejected) {
+            val event = item.toStructuredDiagnosticEvent("app.tsuzuki.mangaall", session, 2000)
+            requireNotNull(StructuredDiagnosticSanitizer.sanitize(event)).attributes[shape] shouldBe null
+        }
+        val spoofed = valid.copy(
+            attributes = valid.attributes + ("webtoon_document_shape" to DiagnosticAttributeValue.Text("raw HTML")),
         )
         requireNotNull(StructuredDiagnosticSanitizer.sanitize(spoofed)).attributes[shape] shouldBe null
     }

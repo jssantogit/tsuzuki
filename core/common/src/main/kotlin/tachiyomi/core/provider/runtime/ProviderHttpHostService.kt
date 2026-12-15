@@ -289,6 +289,7 @@ class DefaultProviderHttpHostService(
             var responseContentLengthBytes: Long? = null
             var responseCharsObserved: Long? = null
             var webtoonSearchShape: ProviderWebtoonSearchShape? = null
+            var webtoonDocumentShape: ProviderWebtoonDocumentShape? = null
             var webcomicsResponseShape: ProviderWebcomicsResponseShape? = null
             var redirectFailure: ProviderHttpFailureFamily? = null
             var redirectPolicyReason: ProviderRedirectPolicyReason? = null
@@ -368,6 +369,9 @@ class DefaultProviderHttpHostService(
                         ) {
                             webtoonSearchShape = WebtoonSearchResponseShape.inspect(text)
                         }
+                        if (received.code == 200 && received.request.url.host == "www.webtoons.com") {
+                            webtoonDocumentShape = WebtoonDocumentResponseShape.inspect(text, mangaAllOperation)
+                        }
                         if (received.code == 200 &&
                             received.request.url.host == "official-website-api.webcomicsapp.com" &&
                             mangaAllOperation != null
@@ -392,6 +396,7 @@ class DefaultProviderHttpHostService(
                     responseContentLengthBytes = responseContentLengthBytes,
                     responseCharsObserved = responseCharsObserved,
                     webtoonSearchShape = webtoonSearchShape,
+                    webtoonDocumentShape = webtoonDocumentShape,
                     webcomicsResponseShape = webcomicsResponseShape,
                 )
                 return result
@@ -437,6 +442,7 @@ class DefaultProviderHttpHostService(
         responseContentLengthBytes: Long? = null,
         responseCharsObserved: Long? = null,
         webtoonSearchShape: ProviderWebtoonSearchShape? = null,
+        webtoonDocumentShape: ProviderWebtoonDocumentShape? = null,
         webcomicsResponseShape: ProviderWebcomicsResponseShape? = null,
     ) {
         emitDiagnostic(
@@ -457,6 +463,7 @@ class DefaultProviderHttpHostService(
                 responseContentLengthBytes = responseContentLengthBytes,
                 responseCharsObserved = responseCharsObserved,
                 webtoonSearchShape = webtoonSearchShape,
+                webtoonDocumentShape = webtoonDocumentShape,
                 webcomicsResponseShape = webcomicsResponseShape,
             ),
         )

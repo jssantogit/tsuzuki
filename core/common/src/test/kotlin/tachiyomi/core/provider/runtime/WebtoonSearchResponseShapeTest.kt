@@ -6,6 +6,31 @@ import org.junit.jupiter.api.Test
 class WebtoonSearchResponseShapeTest {
 
     @Test
+    fun `document diagnostics distinguish inventory and viewer prerequisites`() {
+        val inventory = ProviderMangaAllHttpOperation.INVENTORY
+        val viewer = ProviderMangaAllHttpOperation.READER_ACCESS
+        val identity = "<link rel='canonical' href='https://example.invalid/work'>"
+        WebtoonDocumentResponseShape.inspect(identity, ProviderMangaAllHttpOperation.SEARCH) shouldBe null
+        WebtoonDocumentResponseShape.inspect("", inventory) shouldBe ProviderWebtoonDocumentShape.EMPTY
+        WebtoonDocumentResponseShape.inspect("<html>unknown</html>", inventory) shouldBe
+            ProviderWebtoonDocumentShape.INVENTORY_NO_IDENTITY_MARKER
+        WebtoonDocumentResponseShape.inspect(identity, inventory) shouldBe
+            ProviderWebtoonDocumentShape.INVENTORY_NO_EPISODE_MARKER
+        WebtoonDocumentResponseShape.inspect(identity + "<li data-episode-no='1'>", inventory) shouldBe
+            ProviderWebtoonDocumentShape.INVENTORY_MARKERS_PRESENT
+        WebtoonDocumentResponseShape.inspect("<div id='_imageList'>", viewer) shouldBe
+            ProviderWebtoonDocumentShape.VIEWER_NO_IDENTITY_MARKER
+        WebtoonDocumentResponseShape.inspect(identity, viewer) shouldBe
+            ProviderWebtoonDocumentShape.VIEWER_NO_IMAGE_CONTAINER
+        WebtoonDocumentResponseShape.inspect(identity + "<div id='_imageList'>", viewer) shouldBe
+            ProviderWebtoonDocumentShape.VIEWER_NO_IMAGE_URL_MARKER
+        WebtoonDocumentResponseShape.inspect(identity + "<div id='_imageList'><img data-url='x'>", viewer) shouldBe
+            ProviderWebtoonDocumentShape.VIEWER_MARKERS_PRESENT
+        WebtoonDocumentResponseShape.inspect("한".repeat(70_000), viewer) shouldBe
+            ProviderWebtoonDocumentShape.UTF8_BYTES_OVER_192K
+    }
+
+    @Test
     fun `classifies parser prerequisites without keeping HTML or URLs`() {
         WebtoonSearchResponseShape.inspect("") shouldBe ProviderWebtoonSearchShape.EMPTY
         WebtoonSearchResponseShape.inspect("<HTML><body>unrecognized</body></HTML>") shouldBe

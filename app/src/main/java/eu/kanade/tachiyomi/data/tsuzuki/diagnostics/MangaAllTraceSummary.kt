@@ -53,6 +53,7 @@ internal class MangaAllTraceSummary(
         val redirectReasons = sortedSetOf<String>()
         val httpOperations = sortedSetOf<String>()
         val webtoonSearchShapes = sortedSetOf<String>()
+        val webtoonDocumentShapes = sortedSetOf<String>()
         val webcomicsResponseShapes = sortedSetOf<String>()
         var shapeEligibleResponses = 0
         var responsesWithoutKnownShape = 0
@@ -340,6 +341,23 @@ internal class MangaAllTraceSummary(
                         item.webtoonSearchShapes.add(shape)
                     }
                 }
+                if (source == "WEBTOON" && operation in setOf("INVENTORY", "READER_ACCESS") &&
+                    outcome == "succeeded" && attrs.value("http_status") == "200"
+                ) {
+                    item.shapeEligibleResponses++
+                    val shape = attrs.value("webtoon_document_shape")?.takeIf {
+                        it in WEBTOON_DOCUMENT_SHAPES && (
+                            it == "EMPTY" || it == "UTF8_BYTES_OVER_192K" ||
+                                (operation == "INVENTORY" && it.startsWith("INVENTORY_")) ||
+                                (operation == "READER_ACCESS" && it.startsWith("VIEWER_"))
+                            )
+                    }
+                    if (shape == null) {
+                        item.responsesWithoutKnownShape++
+                    } else {
+                        item.webtoonDocumentShapes.add(shape)
+                    }
+                }
                 if (source == "WEBCOMICS" && outcome == "succeeded" &&
                     attrs.value("http_status") == "200"
                 ) {
@@ -464,6 +482,12 @@ internal class MangaAllTraceSummary(
                 put(
                     "webtoonSearchShapes",
                     buildJsonArray { item.webtoonSearchShapes.forEach { add(JsonPrimitive(it)) } },
+                )
+            }
+            if (item.webtoonDocumentShapes.isNotEmpty()) {
+                put(
+                    "webtoonDocumentShapes",
+                    buildJsonArray { item.webtoonDocumentShapes.forEach { add(JsonPrimitive(it)) } },
                 )
             }
             if (item.webcomicsResponseShapes.isNotEmpty()) {
@@ -658,6 +682,17 @@ internal class MangaAllTraceSummary(
             "MIXED_RESULT_MARKERS",
             "HTML_WITHOUT_MARKERS",
             "OTHER_WITHOUT_MARKERS",
+        )
+        val WEBTOON_DOCUMENT_SHAPES = setOf(
+            "EMPTY",
+            "UTF8_BYTES_OVER_192K",
+            "INVENTORY_NO_IDENTITY_MARKER",
+            "INVENTORY_NO_EPISODE_MARKER",
+            "INVENTORY_MARKERS_PRESENT",
+            "VIEWER_NO_IDENTITY_MARKER",
+            "VIEWER_NO_IMAGE_CONTAINER",
+            "VIEWER_NO_IMAGE_URL_MARKER",
+            "VIEWER_MARKERS_PRESENT",
         )
         val WEBCOMICS_RESPONSE_SHAPES = setOf(
             "EMPTY", "UTF8_BYTES_OVER_192K", "INVALID_JSON", "NON_OBJECT", "MISSING_INTEGER_CODE", "LOCKED_1208",

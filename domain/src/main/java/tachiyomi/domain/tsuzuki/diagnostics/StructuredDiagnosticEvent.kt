@@ -385,6 +385,7 @@ enum class DiagnosticAttribute {
     HTTP_RESPONSE_CONTENT_LENGTH_BYTES,
     HTTP_RESPONSE_CHARS_OBSERVED,
     WEBTOON_SEARCH_SHAPE,
+    WEBTOON_DOCUMENT_SHAPE,
     WEBCOMICS_RESPONSE_SHAPE,
     CREATOR_ALIAS_CANDIDATE_COUNT,
     CREATOR_ALIAS_GROUP_COUNT,
@@ -807,6 +808,18 @@ enum class DiagnosticWebtoonSearchShape : DiagnosticSafeCode {
     OTHER_WITHOUT_MARKERS,
 }
 
+enum class DiagnosticWebtoonDocumentShape : DiagnosticSafeCode {
+    EMPTY,
+    UTF8_BYTES_OVER_192K,
+    INVENTORY_NO_IDENTITY_MARKER,
+    INVENTORY_NO_EPISODE_MARKER,
+    INVENTORY_MARKERS_PRESENT,
+    VIEWER_NO_IDENTITY_MARKER,
+    VIEWER_NO_IMAGE_CONTAINER,
+    VIEWER_NO_IMAGE_URL_MARKER,
+    VIEWER_MARKERS_PRESENT,
+}
+
 enum class DiagnosticWebcomicsResponseShape : DiagnosticSafeCode {
     EMPTY,
     UTF8_BYTES_OVER_192K,
@@ -1157,6 +1170,30 @@ object StructuredDiagnosticSanitizer {
             ) {
                 return@mapNotNull null
             }
+            if (attribute == DiagnosticAttribute.WEBTOON_DOCUMENT_SHAPE) {
+                val shape = (value as? DiagnosticAttributeValue.Code)?.value as? DiagnosticWebtoonDocumentShape
+                val matchingOperation = when (httpOperation) {
+                    DiagnosticRouterHttpOperation.INVENTORY ->
+                        shape?.name?.startsWith("INVENTORY_") == true
+                    DiagnosticRouterHttpOperation.READER_ACCESS ->
+                        shape?.name?.startsWith("VIEWER_") == true
+                    else -> false
+                }
+                val commonShape = shape in setOf(
+                    DiagnosticWebtoonDocumentShape.EMPTY,
+                    DiagnosticWebtoonDocumentShape.UTF8_BYTES_OVER_192K,
+                ) && httpOperation in setOf(
+                    DiagnosticRouterHttpOperation.INVENTORY,
+                    DiagnosticRouterHttpOperation.READER_ACCESS,
+                )
+                if (!validHttpOperation || httpSource != DiagnosticMangaAllNetworkSource.WEBTOON ||
+                    event.outcome != DiagnosticOutcome.SUCCEEDED ||
+                    event.attributes["http_status"] != DiagnosticAttributeValue.Number(200) ||
+                    (!matchingOperation && !commonShape)
+                ) {
+                    return@mapNotNull null
+                }
+            }
             if (attribute == DiagnosticAttribute.WEBCOMICS_RESPONSE_SHAPE &&
                 !(
                     validHttpOperation && httpSource == DiagnosticMangaAllNetworkSource.WEBCOMICS &&
@@ -1450,6 +1487,8 @@ object StructuredDiagnosticSanitizer {
             }
         DiagnosticAttribute.WEBTOON_SEARCH_SHAPE -> (value as? DiagnosticAttributeValue.Code)
             ?.takeIf { it.value is DiagnosticWebtoonSearchShape }
+        DiagnosticAttribute.WEBTOON_DOCUMENT_SHAPE -> (value as? DiagnosticAttributeValue.Code)
+            ?.takeIf { it.value is DiagnosticWebtoonDocumentShape }
         DiagnosticAttribute.WEBCOMICS_RESPONSE_SHAPE -> (value as? DiagnosticAttributeValue.Code)
             ?.takeIf { it.value is DiagnosticWebcomicsResponseShape }
         DiagnosticAttribute.PROVIDER_HTTP_REDIRECT_REASON -> (value as? DiagnosticAttributeValue.Code)

@@ -54,6 +54,18 @@ enum class ProviderWebtoonSearchShape {
     OTHER_WITHOUT_MARKERS,
 }
 
+enum class ProviderWebtoonDocumentShape {
+    EMPTY,
+    UTF8_BYTES_OVER_192K,
+    INVENTORY_NO_IDENTITY_MARKER,
+    INVENTORY_NO_EPISODE_MARKER,
+    INVENTORY_MARKERS_PRESENT,
+    VIEWER_NO_IDENTITY_MARKER,
+    VIEWER_NO_IMAGE_CONTAINER,
+    VIEWER_NO_IMAGE_URL_MARKER,
+    VIEWER_MARKERS_PRESENT,
+}
+
 enum class ProviderWebcomicsResponseShape {
     EMPTY,
     UTF8_BYTES_OVER_192K,
@@ -105,4 +117,5 @@ data class ProviderHttpDiagnostic(
     val mangaAllOperation: ProviderMangaAllHttpOperation? = null,
     val webtoonSearchShape: ProviderWebtoonSearchShape? = null,
     val webcomicsResponseShape: ProviderWebcomicsResponseShape? = null,
+    val webtoonDocumentShape: ProviderWebtoonDocumentShape? = null,
 )
