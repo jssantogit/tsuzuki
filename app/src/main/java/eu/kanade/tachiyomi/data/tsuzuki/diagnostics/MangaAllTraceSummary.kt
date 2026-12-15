@@ -225,6 +225,10 @@ internal class MangaAllTraceSummary(
     }
 
     private fun recordEvidence(name: String, event: JsonObject, attrs: JsonObject) {
+        val nativePage = name == "provider_reading_page_detail"
+        // Historical MangaFire detail events lack target correlation and have
+        // a different schema. Only project the new MangaDot structure rows.
+        if (nativePage && attrs.value("mangaall_network_source") != "MANGADOT") return
         val provider = attrs.value("provider_id")
         // Absence of attribution is an instrumentation gap, not proof of source or query absence.
         if (provider == null) {
@@ -236,6 +240,12 @@ internal class MangaAllTraceSummary(
         val session = event.text("sessionId")
         val operation = event.text("operationId")
         if (title == null || session == null || operation == null) {
+            hostEvidenceWithoutCorrelation++
+            return
+        }
+        if (nativePage && (attrs.value("catalog_item_ref").isNullOrBlank() ||
+                attrs.value("requested_language").isNullOrBlank())
+        ) {
             hostEvidenceWithoutCorrelation++
             return
         }
@@ -268,6 +278,12 @@ internal class MangaAllTraceSummary(
         for (counter in EVIDENCE_COUNTERS) {
             val count = attrs.value(counter)?.toLongOrNull()?.takeIf { it >= 0 } ?: continue
             item.maxima[counter] = maxOf(item.maxima[counter] ?: 0L, count)
+        }
+        if (nativePage) {
+            for (counter in NATIVE_PAGE_COUNTERS) {
+                val count = attrs.value(counter)?.toLongOrNull()?.takeIf { it in 0..256L } ?: continue
+                item.maxima[counter] = maxOf(item.maxima[counter] ?: 0L, count)
+            }
         }
         event.text("durationMillis")?.toLongOrNull()?.takeIf { it >= 0 }?.let {
             item.maxDurationMillis = maxOf(item.maxDurationMillis ?: 0L, it)
@@ -664,6 +680,7 @@ internal class MangaAllTraceSummary(
             "provider_reading_cursor_state",
             "provider_reading_cursor_persistence",
             "provider_reading_page_evidence",
+            "provider_reading_page_detail",
             "provider_reading_source_association",
         )
         val READER_NAMES = setOf("reader_page_load", "reader_page_presentation")
@@ -673,6 +690,16 @@ internal class MangaAllTraceSummary(
             "mangaall_router_progress",
             "provider_http_request",
             "provider_browser_request",
+        )
+        // Page maxima are not unique inventory counts: a page may be retried.
+        val NATIVE_PAGE_COUNTERS = listOf(
+            "provider_page_missing_number_count",
+            "provider_page_unknown_identity_count",
+            "provider_page_low_confidence_count",
+            "provider_page_hint_conflict_count",
+            "provider_page_unsafe_shape_count",
+            "provider_page_reliable_identity_count",
+            "provider_page_volume_count",
         )
         val EVIDENCE_COUNTERS = listOf(
             "page_index",

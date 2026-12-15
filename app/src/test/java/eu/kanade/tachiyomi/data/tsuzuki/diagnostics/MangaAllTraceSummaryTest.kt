@@ -500,6 +500,43 @@ class MangaAllTraceSummaryTest {
     }
 
     @Test
+    fun `native page structure remains source and facet scoped and is never summed across retries`() {
+        val summary = MangaAllTraceSummary()
+        fun page(source: String, work: String, language: String, count: String) = event(
+            "provider_reading_page_detail",
+            "session",
+            "target",
+            "partial",
+            buildJsonObject {
+                put("provider_id", value("app.tsuzuki.mangaall"))
+                put("canonical_title_ref", value("opaque-title"))
+                put("catalog_item_ref", value(work))
+                put("mangaall_network_source", value(source))
+                put("requested_language", value(language))
+                put("provider_page_unknown_identity_count", value(count))
+                put("provider_page_low_confidence_count", value("257"))
+            },
+        )
+        summary.record(page("MANGADOT", "one", "en", "125"))
+        summary.record(page("MANGADOT", "one", "en", "100"))
+        summary.record(page("MANGADOT", "two", "pt-br", "30"))
+        summary.record(page("MANGAFIRE", "three", "en", "200"))
+        val rows = Json.parseToJsonElement(summary.encode("export_complete=true")).jsonObject
+            .getValue("hostEvidence").jsonArray.map { it.jsonObject }
+        rows.size shouldBe 2
+        val first = rows.single { it.getValue("sourceWorkRef").jsonPrimitive.content == "one" }
+        first.getValue("language").jsonPrimitive.content shouldBe "en"
+        first.getValue("outcomes").jsonObject.getValue("partial").jsonPrimitive.content shouldBe "2"
+        val counters = first.getValue("maxObservedCounters").jsonObject
+        counters.getValue("provider_page_unknown_identity_count").jsonPrimitive.content shouldBe "125"
+        counters["provider_page_low_confidence_count"] shouldBe null
+        val second = rows.single { it.getValue("sourceWorkRef").jsonPrimitive.content == "two" }
+        second.getValue("language").jsonPrimitive.content shouldBe "pt-br"
+        second.getValue("maxObservedCounters").jsonObject
+            .getValue("provider_page_unknown_identity_count").jsonPrimitive.content shouldBe "30"
+    }
+
+    @Test
     fun `source association projection preserves rejection reason and exact pseudonymous facet`() {
         val summary = MangaAllTraceSummary()
         fun association(work: String, verification: String, count: String) = event(
