@@ -9,6 +9,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogIdentityEvidence
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogPage
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogQuery
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogScore
@@ -94,6 +95,9 @@ class ResolveCanonicalMetadataTest {
             kitsuAuthors: List<String> = emptyList(),
             reverseMapping: Map<String, String> = emptyMap(),
             recorder: StructuredDiagnosticRecorder = NoOpStructuredDiagnosticRecorder,
+            kitsuDate: String = "2024",
+            kitsuChapters: Int? = null,
+            muChapters: Int? = null,
         ): ResolvedMetadata {
             val repository = FakeCanonicalTitleRepository(
                 identities = listOf(identity("kitsu", "40740"), identity("mangaupdates", "145982")),
@@ -105,7 +109,9 @@ class ResolveCanonicalMetadataTest {
                     "40740",
                     "Verified title",
                     authors = kitsuAuthors,
-                    startDate = "2024",
+                    format = CatalogItemFormat.MANHUA,
+                    startDate = kitsuDate,
+                    chapterCount = kitsuChapters,
                     externalIds = kitsuMapping,
                 ),
             )
@@ -116,7 +122,9 @@ class ResolveCanonicalMetadataTest {
                     "145982",
                     muTitle,
                     authors = listOf("MU writer"),
+                    format = CatalogItemFormat.MANHUA,
                     startDate = muDate,
+                    chapterCount = muChapters,
                     externalIds = reverseMapping,
                 ),
             )
@@ -142,6 +150,24 @@ class ResolveCanonicalMetadataTest {
         val reverse = mapOf("kitsu" to "40740")
         resolve(emptyMap(), reverseMapping = reverse).authors?.value shouldBe listOf("MU writer")
         resolve(emptyMap(), includeKitsu = false, reverseMapping = reverse).authors shouldBe null
+
+        val adjacent = resolve(
+            mapping,
+            muDate = "2024-02-02",
+            kitsuDate = "2024-02-01",
+            kitsuChapters = 100,
+            muChapters = 100,
+        )
+        adjacent.authors?.providerId?.value shouldBe "mangaupdates"
+        for ((date, count) in listOf("2024-02-03" to 100, "2024-02-02" to 99, "2024-02-02" to null)) {
+            resolve(
+                mapping,
+                muDate = date,
+                kitsuDate = "2024-02-01",
+                kitsuChapters = 100,
+                muChapters = count,
+            ).authors shouldBe null
+        }
 
         val recorder = RecordingDiagnosticRecorder(detailedCaptureActive = true)
         resolve(mapping, muTitle = "Other title", kitsuAuthors = kitsuCredit, recorder = recorder)
