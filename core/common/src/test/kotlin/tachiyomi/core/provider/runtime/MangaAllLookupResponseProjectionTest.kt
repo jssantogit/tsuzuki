@@ -56,13 +56,16 @@ class MangaAllLookupResponseProjectionTest {
         for ((url, body, expected) in fixtures) {
             val shape = requireNotNull(MangaAllLookupResponseProjection.shape(ProviderHttpMethod.GET, url))
             val result = MangaAllLookupResponseProjection.project(
-                body, ProviderHttpProtocol.MAX_RESPONSE_BODY_CHARS, shape,
+                body,
+                ProviderHttpProtocol.MAX_RESPONSE_BODY_CHARS,
+                shape,
             )
             Json.parseToJsonElement(result) shouldBe Json.parseToJsonElement(expected)
             runCatching { MangaAllLookupResponseProjection.project(body.dropLast(1), 1024, shape) }
                 .isFailure shouldBe true
             MangaAllLookupResponseProjection.shape(
-                ProviderHttpMethod.GET, url.newBuilder().addQueryParameter("unexpected", "1").build(),
+                ProviderHttpMethod.GET,
+                url.newBuilder().addQueryParameter("unexpected", "1").build(),
             ) shouldBe null
             MangaAllLookupResponseProjection.shape(ProviderHttpMethod.POST, url) shouldBe null
         }
