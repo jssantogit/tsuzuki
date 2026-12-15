@@ -66,6 +66,8 @@ internal class MangaAllTraceSummary(
         val language: String?,
         val reason: String?,
         val sourceWorkRef: String?,
+        val verification: String?,
+        val editionQualification: String?,
     )
 
     private class Evidence {
@@ -244,6 +246,8 @@ internal class MangaAllTraceSummary(
             attrs.value("language") ?: attrs.value("requested_language"),
             attrs.value("source_schedule_reason"),
             attrs.value("catalog_item_ref"),
+            attrs.value("provider_work_verification").takeIf { name == "provider_reading_source_association" },
+            attrs.value("provider_edition_qualification").takeIf { name == "provider_reading_source_association" },
         )
         val item = evidence[key] ?: if (evidence.size < limit) {
             Evidence().also { evidence[key] = it }
@@ -463,6 +467,8 @@ internal class MangaAllTraceSummary(
             key.language?.let { put("language", it) }
             key.reason?.let { put("scheduleReason", it) }
             key.sourceWorkRef?.let { put("sourceWorkRef", it) }
+            key.verification?.let { put("workVerification", it) }
+            key.editionQualification?.let { put("editionQualification", it) }
             if (key.name == "provider_reading_cursor_state") {
                 put("terminalPageObserved", item.terminalPageObserved)
                 put("continuationPageObserved", item.continuationPageObserved)
@@ -639,6 +645,7 @@ internal class MangaAllTraceSummary(
             "provider_reading_cursor_state",
             "provider_reading_cursor_persistence",
             "provider_reading_page_evidence",
+            "provider_reading_source_association",
         )
         val READER_NAMES = setOf("reader_page_load", "reader_page_presentation")
         val READER_COUNTERS = listOf("page_count", "page_bytes", "http_status")
@@ -660,6 +667,8 @@ internal class MangaAllTraceSummary(
             "persisted_mapped_count",
             "persisted_unmapped_count",
             "persisted_detached_count",
+            "provider_source_creator_count",
+            "provider_verified_creator_count",
         )
         val COUNTERS = listOf(
             "candidate_count",
