@@ -1713,94 +1713,109 @@ class CollectProviderReadingEvidence private constructor(
                 )
             }
         }
-        withTimeoutOrNull(MAX_NATIVE_PREVIEW_MILLIS) {
-            for (assessment in selected) {
-                val ref = assessment.ref
-                val candidate = byId.getValue(ref.externalWorkId)
-                if (!nativeCoverageStillAuthorized(target, ref)) continue
-                try {
-                    val checkpoint = provisionalCursorRepository?.get(
+        suspend fun observeOne(assessment: ProviderWorkSourceAssessment) {
+            val ref = assessment.ref
+            val candidate = byId.getValue(ref.externalWorkId)
+            if (!nativeCoverageStillAuthorized(target, ref)) return
+            try {
+                val checkpoint = provisionalCursorRepository?.get(
+                    canonicalTitleId,
+                    ref,
+                    descriptor.version.code,
+                    target.registration.configurationFingerprint,
+                )
+                if (checkpoint != null && checkpoint.completedPages >= MAX_PROVISIONAL_CURSOR_PAGES) {
+                    // Match preferred inventory recovery: retire only the exhausted
+                    // checkpoint, not its persisted evidence or any newer generation.
+                    if (providerCollectionIdentityCurrent(canonicalTitleId) &&
+                        nativeCoverageStillAuthorized(target, ref)
+                    ) {
+                        provisionalCursorRepository?.discard(checkpoint, clock())
+                    }
+                    traceSourceSchedule(
                         canonicalTitleId,
                         ref,
-                        descriptor.version.code,
-                        target.registration.configurationFingerprint,
+                        DiagnosticSourceScheduleReason.CURSOR_PAGE_LIMIT,
+                        DiagnosticOutcome.PARTIAL,
+                        operationId = target.operationId,
                     )
-                    if (checkpoint != null && checkpoint.completedPages >= MAX_PROVISIONAL_CURSOR_PAGES) {
-                        // Match preferred inventory recovery: retire only the exhausted
-                        // checkpoint, not its persisted evidence or any newer generation.
-                        if (providerCollectionIdentityCurrent(canonicalTitleId) &&
-                            nativeCoverageStillAuthorized(target, ref)
-                        ) {
-                            provisionalCursorRepository?.discard(checkpoint, clock())
-                        }
-                        traceSourceSchedule(
+                    return
+                }
+                val initial = fetchNativePreview(canonicalTitleId, target, ref, checkpoint?.nextCursor)
+                // A native snapshot may expire between process launches. Only
+                // the unclassified continuation failure can restart the same
+                // authorized HID once; never retry a typed HTTP or policy error.
+                val restart = checkpoint != null &&
+                    initial is ProviderCallResult.Failure &&
+                    initial.error.code == ProviderErrorCode.SOURCE_READ_ERROR &&
+                    initial.error.httpStatus == null &&
+                    initial.error.sourceFailureCode == null &&
+                    initial.error.pageFailureStage == null &&
+                    initial.error.malformedStage == null
+                if (!nativeCoverageStillAuthorized(target, ref)) return
+                val result = if (restart) {
+                    fetchNativePreview(canonicalTitleId, target, ref, null)
+                } else {
+                    initial
+                }
+                val page = (result as? ProviderCallResult.Success)?.value ?: return
+                val projected = MangaAllNativeChapterCoverage.project(
+                    descriptor.version.code,
+                    ref,
+                    candidate,
+                    page,
+                ) ?: return
+                if (!nativeCoverageStillAuthorized(target, ref)) return
+                if (restart && checkpoint != null) {
+                    val cursors = provisionalCursorRepository ?: return
+                    // Clear only this obsolete generation, after the fresh
+                    // page passed identity and grant checks. Replay is safe if
+                    // the process stops here; no evidence has been detached.
+                    if (cursors.get(
                             canonicalTitleId,
                             ref,
-                            DiagnosticSourceScheduleReason.CURSOR_PAGE_LIMIT,
-                            DiagnosticOutcome.PARTIAL,
-                            operationId = target.operationId,
-                        )
-                        continue
+                            descriptor.version.code,
+                            target.registration.configurationFingerprint,
+                        ) != checkpoint
+                    ) {
+                        return
                     }
-                    val initial = fetchNativePreview(canonicalTitleId, target, ref, checkpoint?.nextCursor)
-                    // A native snapshot may expire between process launches. Only
-                    // the unclassified continuation failure can restart the same
-                    // authorized HID once; never retry a typed HTTP or policy error.
-                    val restart = checkpoint != null &&
-                        initial is ProviderCallResult.Failure &&
-                        initial.error.code == ProviderErrorCode.SOURCE_READ_ERROR &&
-                        initial.error.httpStatus == null &&
-                        initial.error.sourceFailureCode == null &&
-                        initial.error.pageFailureStage == null &&
-                        initial.error.malformedStage == null
-                    if (!nativeCoverageStillAuthorized(target, ref)) continue
-                    val result = if (restart) {
-                        fetchNativePreview(canonicalTitleId, target, ref, null)
-                    } else {
-                        initial
+                    cursors.discard(checkpoint, clock())
+                    if (cursors.get(
+                            canonicalTitleId,
+                            ref,
+                            descriptor.version.code,
+                            target.registration.configurationFingerprint,
+                        ) != null
+                    ) {
+                        return
                     }
-                    val page = (result as? ProviderCallResult.Success)?.value ?: continue
-                    val projected = MangaAllNativeChapterCoverage.project(
-                        descriptor.version.code,
-                        ref,
-                        candidate,
-                        page,
-                    ) ?: continue
-                    if (!nativeCoverageStillAuthorized(target, ref)) continue
-                    if (restart && checkpoint != null) {
-                        val cursors = provisionalCursorRepository ?: continue
-                        // Clear only this obsolete generation, after the fresh
-                        // page passed identity and grant checks. Replay is safe if
-                        // the process stops here; no evidence has been detached.
-                        if (cursors.get(
-                                canonicalTitleId,
-                                ref,
-                                descriptor.version.code,
-                                target.registration.configurationFingerprint,
-                            ) != checkpoint
-                        ) {
-                            continue
-                        }
-                        cursors.discard(checkpoint, clock())
-                        if (cursors.get(
-                                canonicalTitleId,
-                                ref,
-                                descriptor.version.code,
-                                target.registration.configurationFingerprint,
-                            ) != null
-                        ) {
-                            continue
-                        }
-                    }
-                    previews[ref] = NativePreview(candidate, page, checkpoint.takeUnless { restart })
-                    // Retain each exact source before another preview can suspend.
-                    onObserved(projected)
-                } catch (error: CancellationException) {
+                }
+                previews[ref] = NativePreview(candidate, page, checkpoint.takeUnless { restart })
+                // Retain each exact source before another preview can suspend.
+                onObserved(projected)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                if (error is ProviderCollectionIdentityChanged ||
+                    !providerCollectionIdentityCurrent(canonicalTitleId)
+                ) {
                     throw error
-                } catch (_: Exception) {
-                    // A local checkpoint or one source adapter failure must not
-                    // discard other verified HIDs in this lookup.
-                    traceChapterRequest(canonicalTitleId, target, ref, 1, DiagnosticOutcome.FAILED)
+                }
+                // A local checkpoint or one source adapter failure must not
+                // discard other verified HIDs in this lookup.
+                traceChapterRequest(canonicalTitleId, target, ref, 1, DiagnosticOutcome.FAILED)
+            }
+        }
+        withTimeoutOrNull(MAX_NATIVE_PREVIEW_MILLIS) {
+            for (assessment in selected) {
+                if (expanded) {
+                    // Preserve the existing total preview budget, but do not
+                    // let one stalled HID consume the share of every sibling.
+                    val perSourceBudget = MAX_NATIVE_PREVIEW_MILLIS / selected.size
+                    withTimeoutOrNull(perSourceBudget) { observeOne(assessment) }
+                } else {
+                    observeOne(assessment)
                 }
             }
         }
