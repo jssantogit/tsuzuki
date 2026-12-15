@@ -13,6 +13,7 @@ import tachiyomi.domain.tsuzuki.provider.reading.ProviderCursor
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderProvisionalCursorCheckpoint
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderProvisionalCursorProgress
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderProvisionalCursorRepository
+import tachiyomi.domain.tsuzuki.provider.reading.ProviderTechnicalInventoryReceipt
 import tachiyomi.domain.tsuzuki.provider.reading.requireProviderCollectionIdentityCurrent
 
 @Inject
@@ -54,6 +55,26 @@ class ProviderProvisionalCursorRepositoryImpl(
         ).awaitAsOneOrNull()
     }
 
+    override suspend fun getTechnicalInventory(
+        canonicalTitleId: String,
+        ref: ProviderBindingRef,
+        providerVersionCode: Long,
+        configurationFingerprint: String,
+    ): ProviderTechnicalInventoryReceipt? = database.transactionWithResult {
+        val fingerprint = storageFingerprint(canonicalTitleId, configurationFingerprint)
+        database.tsuzuki_provider_provisional_cursorsQueries.getTsuzukiProviderTechnicalInventory(
+            canonicalTitleId = canonicalTitleId,
+            providerId = ref.providerId.value,
+            facetId = ref.facetId.orEmpty(),
+            externalWorkId = ref.externalWorkId,
+            providerVersionCode = providerVersionCode,
+            configurationFingerprint = fingerprint,
+            mapper = { observedAt, pages, count ->
+                ProviderTechnicalInventoryReceipt(observedAt, pages.toInt(), count.toInt())
+            },
+        ).awaitAsOneOrNull()
+    }
+
     override suspend fun commit(progress: ProviderProvisionalCursorProgress) = database.transaction {
         requireProviderCollectionIdentityCurrent(progress.canonicalTitleId)
         val queries = database.tsuzuki_provider_provisional_cursorsQueries
@@ -61,9 +82,24 @@ class ProviderProvisionalCursorRepositoryImpl(
         val storageFingerprint = storageFingerprint(progress.canonicalTitleId, progress.configurationFingerprint)
         val next = progress.nextCursor
         if (next == null) {
-            // A newly scanned single-page source has no prior checkpoint to clear.
-            val expectedCursor = progress.expectedCursor?.value ?: return@transaction
-            queries.finishTsuzukiProviderProvisionalCursor(
+            // A full fresh scan may record an independent technical receipt
+            // without altering another refresh's cursor or editorial watermark.
+            progress.technicalInventory?.let { receipt ->
+                queries.upsertTsuzukiProviderTechnicalInventory(
+                    canonicalTitleId = progress.canonicalTitleId,
+                    providerId = progress.ref.providerId.value,
+                    facetId = progress.ref.facetId.orEmpty(),
+                    externalWorkId = progress.ref.externalWorkId,
+                    providerVersionCode = versionCode,
+                    configurationFingerprint = storageFingerprint,
+                    observedAt = receipt.observedAt,
+                    completedPages = receipt.completedPages.toLong(),
+                    chapterCount = receipt.chapterCount.toLong(),
+                )
+            }
+            // A newly scanned source has no prior checkpoint to clear.
+            val expectedCursor = progress.expectedCursor?.value
+            if (expectedCursor != null) queries.finishTsuzukiProviderProvisionalCursor(
                 canonicalTitleId = progress.canonicalTitleId,
                 providerId = progress.ref.providerId.value,
                 facetId = progress.ref.facetId.orEmpty(),
