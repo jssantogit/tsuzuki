@@ -512,6 +512,16 @@ internal class MangaAllTraceSummary(
                         val linkedEvidence = evidenceTitles[title].orEmpty()
                         put("retainedInvocationCount", linkedInvocations.size)
                         put("retainedHostEvidenceGroupCount", linkedEvidence.size)
+                        // Source receipts are title-level retained readbacks, not an
+                        // aggregate inventory verdict or a count of canonical chapters.
+                        val technicalSources = linkedEvidence.filter { key ->
+                            key.name == "provider_reading_cursor_persistence" &&
+                                key.reason == "TECHNICAL_INVENTORY_RECORDED" &&
+                                key.source in HTTP_OPERATION_SOURCES &&
+                                !key.language.isNullOrBlank() && !key.sourceWorkRef.isNullOrBlank() &&
+                                (evidence[key]?.outcomes?.get("succeeded") ?: 0) > 0
+                        }.distinctBy { Triple(it.source, it.language, it.sourceWorkRef) }
+                        put("retainedVerifiedTechnicalSourceCount", technicalSources.size)
                         put(
                             "hostInvocationsWithoutRouterTelemetry",
                             linkedInvocations.count { it.value.outcomes.isNotEmpty() && !it.value.routerObserved },
