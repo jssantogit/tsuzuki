@@ -11,13 +11,13 @@ internal object MangaAllHttpDiagnosticRoute {
     private val webtoonList = Regex("/(?:en|es)/[a-z0-9_-]{1,96}/[a-z0-9_-]{1,96}/list")
     private val webtoonViewer = Regex("/(?:en|es)/(?:[a-z0-9_-]{1,96}/){3}viewer")
     private val mangaDotId = "[1-9][0-9]{0,15}"
-    private val mangaDotDetail = Regex("/api/manga/\$mangaDotId")
-    private val mangaDotInventory = Regex("/api/manga/\$mangaDotId/chapters/list")
-    private val mangaDotReader = Regex("/api/(?:uploads|chapters)/\$mangaDotId/images")
+    private val mangaDotDetail = Regex("/api/manga/$mangaDotId")
+    private val mangaDotInventory = Regex("/api/manga/$mangaDotId/chapters/list")
+    private val mangaDotReader = Regex("/api/(?:uploads|chapters)/$mangaDotId/images")
     private val mangaFireSlug = "[a-zA-Z0-9_-]{1,128}"
-    private val mangaFireDetail = Regex("/api/titles/\$mangaFireSlug")
-    private val mangaFireInventory = Regex("/api/titles/\$mangaFireSlug/chapters")
-    private val mangaFireReader = Regex("/api/chapters/\$mangaFireSlug")
+    private val mangaFireDetail = Regex("/api/titles/$mangaFireSlug")
+    private val mangaFireInventory = Regex("/api/titles/$mangaFireSlug/chapters")
+    private val mangaFireReader = Regex("/api/chapters/$mangaFireSlug")
 
     fun operation(
         providerId: String,
