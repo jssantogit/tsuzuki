@@ -51,10 +51,17 @@ internal object WebcomicsResponseShape {
                 val name = (payload["name"] as? JsonPrimitive)
                     ?.takeIf { it.isString }?.content?.trim().orEmpty()
                 if (name.isEmpty()) return ProviderWebcomicsResponseShape.DETAIL_NAME_MISSING
+                if (name.length > 160) return ProviderWebcomicsResponseShape.DETAIL_NAME_TOO_LONG
                 if (requestedBookId != null && payload.hasMismatchedBookId(requestedBookId)) {
                     return ProviderWebcomicsResponseShape.DETAIL_BOOK_ID_MISMATCH
                 }
-                ProviderWebcomicsResponseShape.DETAIL_VALID
+                if (requestedBookId == null || payload["book_id"] == null || payload["book_id"] == JsonNull) {
+                    // The adapter may still accept an exact search-title match;
+                    // HTTP shape alone cannot corroborate the work in this case.
+                    ProviderWebcomicsResponseShape.DETAIL_IDENTITY_UNATTESTED
+                } else {
+                    ProviderWebcomicsResponseShape.DETAIL_VALID
+                }
             }
             ProviderMangaAllHttpOperation.INVENTORY -> {
                 val list = payload["list"] as? JsonArray
@@ -62,6 +69,16 @@ internal object WebcomicsResponseShape {
                 if (list.size > 200) return ProviderWebcomicsResponseShape.INVENTORY_LIST_TOO_LARGE
                 if (requestedBookId != null && payload.hasMismatchedBookId(requestedBookId)) {
                     return ProviderWebcomicsResponseShape.INVENTORY_BOOK_ID_MISMATCH
+                }
+                // Code18 accepts absent/null next on inventory (unlike search).
+                // A short page is terminal; a full page requires another request.
+                val nextValue = (payload["pagination"] as? JsonObject)?.get("next")
+                if (nextValue == null || nextValue == JsonNull) {
+                    return if (list.size < 200) {
+                        ProviderWebcomicsResponseShape.INVENTORY_IMPLICIT_TERMINAL
+                    } else {
+                        ProviderWebcomicsResponseShape.INVENTORY_IMPLICIT_CONTINUATION
+                    }
                 }
                 val next = payload.paginationNext()
                     ?: return ProviderWebcomicsResponseShape.INVENTORY_PAGINATION_INVALID

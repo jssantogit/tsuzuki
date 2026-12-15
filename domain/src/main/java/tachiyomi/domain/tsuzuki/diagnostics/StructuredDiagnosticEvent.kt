@@ -840,11 +840,15 @@ enum class DiagnosticWebcomicsResponseShape : DiagnosticSafeCode {
     SEARCH_VALID,
     SEARCH_EMPTY_TERMINAL,
     DETAIL_NAME_MISSING,
+    DETAIL_NAME_TOO_LONG,
+    DETAIL_IDENTITY_UNATTESTED,
     DETAIL_BOOK_ID_MISMATCH,
     DETAIL_VALID,
     INVENTORY_LIST_MISSING,
     INVENTORY_LIST_TOO_LARGE,
     INVENTORY_PAGINATION_INVALID,
+    INVENTORY_IMPLICIT_TERMINAL,
+    INVENTORY_IMPLICIT_CONTINUATION,
     INVENTORY_BOOK_ID_MISMATCH,
     INVENTORY_VALID,
     INVENTORY_EMPTY_TERMINAL,
@@ -1198,14 +1202,25 @@ object StructuredDiagnosticSanitizer {
                     return@mapNotNull null
                 }
             }
-            if (attribute == DiagnosticAttribute.WEBCOMICS_RESPONSE_SHAPE &&
-                !(
-                    validHttpOperation && httpSource == DiagnosticMangaAllNetworkSource.WEBCOMICS &&
-                        event.outcome == DiagnosticOutcome.SUCCEEDED &&
-                        event.attributes["http_status"] == DiagnosticAttributeValue.Number(200)
-                    )
-            ) {
-                return@mapNotNull null
+            if (attribute == DiagnosticAttribute.WEBCOMICS_RESPONSE_SHAPE) {
+                val shape = (value as? DiagnosticAttributeValue.Code)?.value as? DiagnosticWebcomicsResponseShape
+                val prefix = when (httpOperation) {
+                    DiagnosticRouterHttpOperation.SEARCH -> "SEARCH_"
+                    DiagnosticRouterHttpOperation.DETAIL -> "DETAIL_"
+                    DiagnosticRouterHttpOperation.INVENTORY -> "INVENTORY_"
+                    DiagnosticRouterHttpOperation.READER_ACCESS -> "READER_"
+                    else -> null
+                }
+                val matchingOperation = prefix != null && shape?.name?.startsWith(prefix) == true
+                val commonShape = shape != null && listOf("SEARCH_", "DETAIL_", "INVENTORY_", "READER_")
+                    .none { shape.name.startsWith(it) }
+                if (!validHttpOperation || httpSource != DiagnosticMangaAllNetworkSource.WEBCOMICS ||
+                    event.outcome != DiagnosticOutcome.SUCCEEDED ||
+                    event.attributes["http_status"] != DiagnosticAttributeValue.Number(200) ||
+                    (!matchingOperation && !commonShape)
+                ) {
+                    return@mapNotNull null
+                }
             }
             if (attribute.name.startsWith("WEBCOMICS_") &&
                 attribute != DiagnosticAttribute.WEBCOMICS_RESPONSE_SHAPE &&

@@ -23,7 +23,7 @@ class WebcomicsResponseShapeTest {
             """{"code":1000,"data":{"book_id":null,"name":"Example"}}""",
             ProviderMangaAllHttpOperation.DETAIL,
             """{"book_id":"1"}""",
-        ) shouldBe ProviderWebcomicsResponseShape.DETAIL_VALID
+        ) shouldBe ProviderWebcomicsResponseShape.DETAIL_IDENTITY_UNATTESTED
 
         val inventory = """{"code":1000,"data":{"book_id":"1","list":[{"id":"1"}],"pagination":{"next":false}}}"""
         WebcomicsResponseShape.inspect(
@@ -81,7 +81,7 @@ class WebcomicsResponseShapeTest {
             """{"code":1000,"data":{"list":[]}}""",
             ProviderMangaAllHttpOperation.INVENTORY,
             null,
-        ) shouldBe ProviderWebcomicsResponseShape.INVENTORY_PAGINATION_INVALID
+        ) shouldBe ProviderWebcomicsResponseShape.INVENTORY_IMPLICIT_TERMINAL
         WebcomicsResponseShape.inspect(
             """{"code":1000,"data":{"images":[]}}""",
             ProviderMangaAllHttpOperation.READER_ACCESS,
@@ -118,7 +118,9 @@ class WebcomicsResponseShapeTest {
             } else {
                 ProviderWebcomicsResponseShape.INVENTORY_PAGINATION_INVALID
             }
-            for (next in listOf("\"false\"", "\"true\"", "null", "0", "1")) {
+            val invalidNextValues = listOf("\"false\"", "\"true\"", "0", "1") +
+                listOf("null").takeIf { operation == search }.orEmpty()
+            for (next in invalidNextValues) {
                 val body = """{"code":1000,"data":{"list":[],"pagination":{"next":$next}}}"""
                 WebcomicsResponseShape.inspect(body, operation, null) shouldBe expected
             }
@@ -128,6 +130,21 @@ class WebcomicsResponseShapeTest {
             ProviderMangaAllHttpOperation.READER_ACCESS,
             null,
         ) shouldBe ProviderWebcomicsResponseShape.MISSING_INTEGER_CODE
+    }
+
+    @Test
+    fun `matches Code18 implicit inventory page termination and unattested detail identity`() {
+        val inventory = ProviderMangaAllHttpOperation.INVENTORY
+        val short = """{"code":1000,"data":{"list":[{}],"pagination":{"next":null}}}"""
+        WebcomicsResponseShape.inspect(short, inventory, null) shouldBe
+            ProviderWebcomicsResponseShape.INVENTORY_IMPLICIT_TERMINAL
+        val full = """{"code":1000,"data":{"list":""" +
+            List(200) { "{}" }.joinToString(",", "[", "]") + "}}"
+        WebcomicsResponseShape.inspect(full, inventory, null) shouldBe
+            ProviderWebcomicsResponseShape.INVENTORY_IMPLICIT_CONTINUATION
+        val oversizedName = "{\"code\":1000,\"data\":{\"name\":\"" + "a".repeat(161) + "\"}}"
+        WebcomicsResponseShape.inspect(oversizedName, ProviderMangaAllHttpOperation.DETAIL, null) shouldBe
+            ProviderWebcomicsResponseShape.DETAIL_NAME_TOO_LONG
     }
 
     @Test

@@ -41,6 +41,17 @@ internal class MangaAllTraceSummary(
         val maxima = sortedMapOf<String, Long>()
     }
 
+    private data class WebcomicsSampleKey(
+        val invocation: InvocationKey,
+        val language: String,
+        val page: Long,
+    )
+
+    private class WebcomicsSamples {
+        var queryRows = 0
+        val candidateRowsByReasonAndDetail = sortedMapOf<String, Int>()
+    }
+
     private class Transport(
         val kind: String,
     ) {
@@ -96,6 +107,7 @@ internal class MangaAllTraceSummary(
     private val transport = linkedMapOf<InvocationKey, Transport>()
     private val invocations = linkedMapOf<InvocationKey, Invocation>()
     private val facets = linkedMapOf<FacetKey, Facet>()
+    private val webcomicsSamples = linkedMapOf<WebcomicsSampleKey, WebcomicsSamples>()
     private var parsedRows = 0L
     private var projectionBudgetSkippedRows = 0L
     private var excludedRows = 0L
@@ -148,6 +160,10 @@ internal class MangaAllTraceSummary(
                 requireNotNull(event.text("operationId")),
             )
             val outcome = requireNotNull(event.text("outcome"))
+            if (name == "mangaall_webcomics_title_sample") {
+                recordWebcomicsSample(key, event, attrs, outcome)
+                return
+            }
             if (name == "provider_http_request" || name == "provider_browser_request") {
                 recordTransport(key, name, event, attrs, outcome)
                 return
@@ -195,6 +211,49 @@ internal class MangaAllTraceSummary(
             }
         } catch (_: Exception) {
             malformedRows++
+        }
+    }
+
+    /** Title samples describe router filtering, not admitted works or chapter authorization. */
+    private fun recordWebcomicsSample(
+        invocation: InvocationKey,
+        event: JsonObject,
+        attrs: JsonObject,
+        outcome: String,
+    ) {
+        if (event.text("stage") != "lookup" || attrs.value("mangaall_network_source") != "WEBCOMICS") return
+        val language = attrs.value("requested_language")?.takeIf { it in setOf("en", "pt", "es") }
+            ?: error("Missing sample language")
+        val page = attrs.value("webcomics_sample_page")?.toLongOrNull()?.takeIf { it in 1..64 }
+            ?: error("Invalid sample page")
+        val kind = attrs.value("webcomics_sample_kind")
+        val reasonAndDetail = when (kind) {
+            "query" -> {
+                require(outcome == "started")
+                null
+            }
+            "candidate" -> {
+                val reason = attrs.value("webcomics_title_match_reason")?.takeIf { it in WEBCOMICS_TITLE_REASONS }
+                    ?: error("Invalid sample reason")
+                val detail = attrs.value("webcomics_sample_detail_outcome")?.takeIf { it in WEBCOMICS_DETAIL_OUTCOMES }
+                    ?: error("Invalid sample detail outcome")
+                require(attrs.value("candidate_index")?.toLongOrNull()?.let { it in 1..20 } == true)
+                require(outcome == if (reason == "matched") "accepted" else "rejected")
+                "$reason:$detail"
+            }
+            else -> error("Invalid sample kind")
+        }
+        val key = WebcomicsSampleKey(invocation, language, page)
+        val samples = webcomicsSamples[key] ?: if (webcomicsSamples.size < limit) {
+            WebcomicsSamples().also { webcomicsSamples[key] = it }
+        } else {
+            excludedRows++
+            return
+        }
+        if (reasonAndDetail == null) {
+            samples.queryRows++
+        } else {
+            samples.candidateRowsByReasonAndDetail.increment(reasonAndDetail)
         }
     }
 
@@ -362,7 +421,10 @@ internal class MangaAllTraceSummary(
                     attrs.value("http_status") == "200"
                 ) {
                     item.shapeEligibleResponses++
-                    val shape = attrs.value("webcomics_response_shape")?.takeIf { it in WEBCOMICS_RESPONSE_SHAPES }
+                    val prefix = if (operation == "READER_ACCESS") "READER_" else "${operation}_"
+                    val shape = attrs.value("webcomics_response_shape")?.takeIf {
+                        it in WEBCOMICS_RESPONSE_SHAPES && (it in WEBCOMICS_COMMON_SHAPES || it.startsWith(prefix))
+                    }
                     if (shape == null) {
                         item.responsesWithoutKnownShape++
                     } else {
@@ -418,6 +480,7 @@ internal class MangaAllTraceSummary(
         writeRows(output, "invocations", invocationRows())
         writeRows(output, "transportOperations", transportRows())
         writeRows(output, "facets", facetRows())
+        writeRows(output, "webcomicsTitleSamples", webcomicsSampleRows())
         writeRows(output, "hostEvidence", evidenceRows())
         writeRows(output, "readerPresentationEvidence", readerEvidenceRows())
         report?.let { writeRows(output, "works", workRows(it).asSequence()) }
@@ -510,6 +573,25 @@ internal class MangaAllTraceSummary(
             put("codes", buildJsonArray { item.codes.forEach { add(JsonPrimitive(it)) } })
             // Progress counters can be cumulative or repeated. Never sum them as unique inventory.
             put("maxObservedCounters", buildJsonObject { item.maxima.forEach { (k, v) -> put(k, v) } })
+        }
+    }
+
+    private fun webcomicsSampleRows() = webcomicsSamples.asSequence().map { (key, item) ->
+        buildJsonObject {
+            put("sessionId", key.invocation.session)
+            put("operationId", key.invocation.operation)
+            put("language", key.language)
+            put("page", key.page)
+            put(
+                "hostInvocationCorrelated",
+                invocations[key.invocation]?.let { !it.conflicting && it.outcomes.isNotEmpty() } == true,
+            )
+            // Repeated rows are observations, never counts of distinct source works.
+            put("querySampleRows", item.queryRows)
+            put(
+                "candidateSampleRowsByReasonAndDetail",
+                buildJsonObject { item.candidateRowsByReasonAndDetail.forEach { (k, v) -> put(k, v) } },
+            )
         }
     }
 
@@ -698,15 +780,25 @@ internal class MangaAllTraceSummary(
             "VIEWER_NO_IMAGE_URL_MARKER",
             "VIEWER_MARKERS_PRESENT",
         )
-        val WEBCOMICS_RESPONSE_SHAPES = setOf(
+        val WEBCOMICS_TITLE_REASONS = setOf(
+            "matched", "rejectedPrefixUnqualified", "rejectedContainsNotPrefix",
+            "rejectedTokenOverlapOnly", "rejectedNoUsableTitle", "rejectedNoTokenOverlap",
+        )
+        val WEBCOMICS_DETAIL_OUTCOMES = setOf(
+            "NOT_QUERIED", "VERIFIED_WITH_ALIASES", "VERIFIED_NO_ALIASES", "DETAIL_FAILED",
+        )
+        val WEBCOMICS_COMMON_SHAPES = setOf(
             "EMPTY", "UTF8_BYTES_OVER_192K", "INVALID_JSON", "NON_OBJECT", "MISSING_INTEGER_CODE", "LOCKED_1208",
-            "OTHER_CODE", "SUCCESS_DATA_MISSING", "SUCCESS_DATA_NOT_OBJECT", "SEARCH_LIST_MISSING",
+            "OTHER_CODE", "SUCCESS_DATA_MISSING", "SUCCESS_DATA_NOT_OBJECT", "SUCCESS_OTHER_SHAPE",
+        )
+        val WEBCOMICS_RESPONSE_SHAPES = WEBCOMICS_COMMON_SHAPES + setOf(
+            "SEARCH_LIST_MISSING",
             "SEARCH_LIST_TOO_LARGE", "SEARCH_PAGINATION_INVALID", "SEARCH_VALID", "SEARCH_EMPTY_TERMINAL",
-            "DETAIL_NAME_MISSING",
+            "DETAIL_NAME_MISSING", "DETAIL_NAME_TOO_LONG", "DETAIL_IDENTITY_UNATTESTED",
             "DETAIL_BOOK_ID_MISMATCH", "DETAIL_VALID", "INVENTORY_LIST_MISSING", "INVENTORY_LIST_TOO_LARGE",
-            "INVENTORY_PAGINATION_INVALID", "INVENTORY_BOOK_ID_MISMATCH", "INVENTORY_VALID", "INVENTORY_EMPTY_TERMINAL",
+            "INVENTORY_PAGINATION_INVALID", "INVENTORY_IMPLICIT_TERMINAL", "INVENTORY_IMPLICIT_CONTINUATION",
+            "INVENTORY_BOOK_ID_MISMATCH", "INVENTORY_VALID", "INVENTORY_EMPTY_TERMINAL",
             "READER_IMAGES_MISSING", "READER_IMAGES_EMPTY", "READER_IMAGES_TOO_LARGE", "READER_VALID",
-            "SUCCESS_OTHER_SHAPE",
         )
         val EVIDENCE_NAMES = setOf(
             "provider_reading_reconciled_writes",
@@ -727,6 +819,7 @@ internal class MangaAllTraceSummary(
         val EVENT_NAMES = EVIDENCE_NAMES + READER_NAMES + setOf(
             "mangaall_router_invocation",
             "mangaall_router_progress",
+            "mangaall_webcomics_title_sample",
             "provider_http_request",
             "provider_browser_request",
         )

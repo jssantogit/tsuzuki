@@ -6,6 +6,44 @@ import org.junit.jupiter.api.Test
 class StructuredDiagnosticEventTest {
 
     @Test
+    fun `Webcomics HTTP shapes are retained only for the matching operation and observed success`() {
+        val event = StructuredDiagnosticEvent(
+            timestampMillis = 1_790_755_200_000L,
+            severity = DiagnosticSeverity.DEBUG,
+            subsystem = DiagnosticSubsystem.CHAPTER,
+            name = DiagnosticEventName.PROVIDER_HTTP_REQUEST,
+            sessionId = "d2719c3b-4518-4d6b-9b09-2834381a322c",
+            operationId = "13d6049a-67ab-4ef2-8d5d-253015ca9372",
+            stage = DiagnosticStage.READ,
+            outcome = DiagnosticOutcome.SUCCEEDED,
+            attributes = mapOf(
+                "provider_id" to DiagnosticAttributeValue.Text("app.tsuzuki.mangaall"),
+                "mangaall_network_source" to DiagnosticAttributeValue.Code(DiagnosticMangaAllNetworkSource.WEBCOMICS),
+                "provider_http_operation" to DiagnosticAttributeValue.Code(DiagnosticRouterHttpOperation.INVENTORY),
+                "http_status" to DiagnosticAttributeValue.Number(200),
+                "webcomics_response_shape" to DiagnosticAttributeValue.Code(
+                    DiagnosticWebcomicsResponseShape.INVENTORY_IMPLICIT_TERMINAL,
+                ),
+            ),
+        )
+        fun shape(event: StructuredDiagnosticEvent) = requireNotNull(StructuredDiagnosticSanitizer.sanitize(event))
+            .attributes[DiagnosticAttribute.WEBCOMICS_RESPONSE_SHAPE]
+
+        shape(event) shouldBe DiagnosticAttributeValue.Code(
+            DiagnosticWebcomicsResponseShape.INVENTORY_IMPLICIT_TERMINAL,
+        )
+        val wrong = event.copy(
+            attributes = event.attributes + (
+                "provider_http_operation" to DiagnosticAttributeValue.Code(DiagnosticRouterHttpOperation.DETAIL)
+                ),
+        )
+        shape(wrong) shouldBe null
+        shape(event.copy(outcome = DiagnosticOutcome.FAILED)) shouldBe null
+        val common = DiagnosticAttributeValue.Code(DiagnosticWebcomicsResponseShape.INVALID_JSON)
+        shape(wrong.copy(attributes = wrong.attributes + ("webcomics_response_shape" to common))) shouldBe common
+    }
+
+    @Test
     fun `native page structure diagnostics are bounded and scoped to MangaDot chapter reads`() {
         val event = StructuredDiagnosticEvent(
             timestampMillis = 1_790_755_200_000L,

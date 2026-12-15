@@ -168,6 +168,12 @@ class MangaAllTraceSummaryTest {
         summary.record(
             row("comicsInventory", "WEBCOMICS", "INVENTORY", "500", webcomicsShape = "INVENTORY_EMPTY_TERMINAL"),
         )
+        summary.record(
+            row("comicsUnattested", "WEBCOMICS", "DETAIL", "500", webcomicsShape = "DETAIL_IDENTITY_UNATTESTED"),
+        )
+        summary.record(
+            row("comicsWrongShape", "WEBCOMICS", "DETAIL", "500", webcomicsShape = "INVENTORY_IMPLICIT_TERMINAL"),
+        )
         summary.record(row("comicsMissing", "WEBCOMICS", "DETAIL", "500"))
         summary.record(row("webReader", "WEBTOON", "READER_ACCESS", "500"))
         summary.record(
@@ -214,6 +220,11 @@ class MangaAllTraceSummaryTest {
             .jsonPrimitive.content shouldBe "SEARCH_EMPTY_TERMINAL"
         operations.getValue("comicsInventory").getValue("webcomicsResponseShapes").jsonArray.single()
             .jsonPrimitive.content shouldBe "INVENTORY_EMPTY_TERMINAL"
+        operations.getValue("comicsUnattested").getValue("webcomicsResponseShapes").jsonArray.single()
+            .jsonPrimitive.content shouldBe "DETAIL_IDENTITY_UNATTESTED"
+        operations.getValue("comicsWrongShape").containsKey("webcomicsResponseShapes") shouldBe false
+        operations.getValue("comicsWrongShape").getValue("responseRowsWithoutKnownShape")
+            .jsonPrimitive.content shouldBe "1"
         operations.getValue("comicsMissing").getValue("responseRowsWithoutKnownShape")
             .jsonPrimitive.content shouldBe "1"
         operations.getValue("webReader").getValue("shapeEligibleResponseRows").jsonPrimitive.content shouldBe "1"
@@ -592,6 +603,63 @@ class MangaAllTraceSummaryTest {
         first.getValue("editionQualification").jsonPrimitive.content shouldBe "UNRESOLVED"
         first.getValue("maxObservedCounters").jsonObject
             .getValue("provider_source_creator_count").jsonPrimitive.content shouldBe "2"
+    }
+
+    @Test
+    fun `Webcomics title samples retain closed filter outcomes separately from progress and raw titles`() {
+        val summary = MangaAllTraceSummary()
+        fun sample(
+            session: String,
+            page: Int,
+            reason: String? = null,
+            detail: String = "VERIFIED_NO_ALIASES",
+            source: String = "WEBCOMICS",
+        ) = event(
+            "mangaall_webcomics_title_sample",
+            session,
+            "invocation",
+            if (reason == null) "started" else if (reason == "matched") "accepted" else "rejected",
+            buildJsonObject {
+                put("provider_id", value("app.tsuzuki.mangaall"))
+                put("mangaall_network_source", value(source))
+                put("requested_language", value("en"))
+                put("webcomics_sample_page", value(page.toString()))
+                put("webcomics_sample_kind", value(if (reason == null) "query" else "candidate"))
+                put("webcomics_search_title", value("unprojected public title"))
+                reason?.let {
+                    put("candidate_index", value("1"))
+                    put("webcomics_title_match_reason", value(it))
+                    put("webcomics_sample_detail_outcome", value(detail))
+                }
+            },
+        )
+        listOf(
+            sample("one", 1),
+            sample("one", 1, "rejectedTokenOverlapOnly"),
+            sample("one", 1, "rejectedTokenOverlapOnly"),
+            sample("one", 1, "matched", "DETAIL_FAILED"),
+            sample("one", 2, "matched"),
+            sample("two", 1, "matched"),
+            sample("one", 1, "matched", source = "MANGADOT"),
+            sample("one", 1, "arbitrary reason"),
+            host("one", "invocation"),
+        ).forEach(summary::record)
+        val encoded = summary.encode("export_complete=true")
+        encoded.contains("unprojected public title") shouldBe false
+        encoded.contains("arbitrary reason") shouldBe false
+        val report = Json.parseToJsonElement(encoded).jsonObject
+        report.getValue("malformedRows").jsonPrimitive.content shouldBe "1"
+        report.getValue("facets").jsonArray.isEmpty() shouldBe true
+        report.getValue("hostInvocationsWithoutRetainedRouterTelemetry").jsonPrimitive.content shouldBe "1"
+        val rows = report.getValue("webcomicsTitleSamples").jsonArray.map { it.jsonObject }
+        rows.size shouldBe 3
+        val first = rows.first()
+        first.getValue("hostInvocationCorrelated").jsonPrimitive.content shouldBe "true"
+        first.getValue("querySampleRows").jsonPrimitive.content shouldBe "1"
+        val counts = first.getValue("candidateSampleRowsByReasonAndDetail").jsonObject
+        counts.getValue("rejectedTokenOverlapOnly:VERIFIED_NO_ALIASES").jsonPrimitive.content shouldBe "2"
+        counts.getValue("matched:DETAIL_FAILED").jsonPrimitive.content shouldBe "1"
+        rows.last().getValue("hostInvocationCorrelated").jsonPrimitive.content shouldBe "false"
     }
 
     private fun http(session: String, id: String, parent: String, outcome: String, status: Int) =
