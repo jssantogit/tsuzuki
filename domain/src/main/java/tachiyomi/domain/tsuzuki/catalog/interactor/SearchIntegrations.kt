@@ -34,8 +34,8 @@ import tachiyomi.domain.tsuzuki.catalog.model.mergeSearchCatalogItemsByVerifiedI
 import tachiyomi.domain.tsuzuki.catalog.model.mergeVerifiedNativeBibliographyMetadata
 import tachiyomi.domain.tsuzuki.catalog.model.mergeVerifiedNativeRatingMetadata
 import tachiyomi.domain.tsuzuki.catalog.model.prioritizeCatalogSearchResults
-import tachiyomi.domain.tsuzuki.catalog.model.recoverVerifiedCatalogIdentity
 import tachiyomi.domain.tsuzuki.catalog.model.reconcileSearchIdentityGroupsAfterDetails
+import tachiyomi.domain.tsuzuki.catalog.model.recoverVerifiedCatalogIdentity
 import tachiyomi.domain.tsuzuki.catalog.model.safeExternalIdsOrNull
 import tachiyomi.domain.tsuzuki.catalog.model.safeScores
 import tachiyomi.domain.tsuzuki.catalog.model.searchDuplicateCandidateGroups

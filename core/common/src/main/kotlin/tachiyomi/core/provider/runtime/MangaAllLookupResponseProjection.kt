@@ -107,11 +107,13 @@ internal object MangaAllLookupResponseProjection {
         val hit = value as? JsonObject ?: return value
         val document = hit["document"] ?: return JsonObject(emptyMap())
         return JsonObject(
-            mapOf("document" to if (document is JsonObject) {
-                JsonObject(document.filterKeys { it in atsumaruSearchFields })
-            } else {
-                document
-            }),
+            mapOf(
+                "document" to if (document is JsonObject) {
+                    JsonObject(document.filterKeys { it in atsumaruSearchFields })
+                } else {
+                    document
+                },
+            ),
         )
     }
 

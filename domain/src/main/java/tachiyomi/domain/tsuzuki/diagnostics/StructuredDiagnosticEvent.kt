@@ -997,8 +997,10 @@ object StructuredDiagnosticSanitizer {
             event.attributes["provider_id"] == DiagnosticAttributeValue.Text("app.tsuzuki.mangaall") &&
             httpSource in httpOperationSources && httpOperation in httpOperations
         val validHttpSize = validHttpOperation &&
-            (httpSource != DiagnosticMangaAllNetworkSource.MANGABALL ||
-                httpOperation == DiagnosticRouterHttpOperation.INVENTORY)
+            (
+                httpSource != DiagnosticMangaAllNetworkSource.MANGABALL ||
+                    httpOperation == DiagnosticRouterHttpOperation.INVENTORY
+                )
         val attributes = event.attributes.mapNotNull { (key, value) ->
             val attribute = attributesByKey[key]
                 ?: return@mapNotNull null
@@ -1029,17 +1031,21 @@ object StructuredDiagnosticSanitizer {
                 return@mapNotNull null
             }
             if (attribute == DiagnosticAttribute.WEBTOON_SEARCH_SHAPE &&
-                !(validHttpOperation && httpSource == DiagnosticMangaAllNetworkSource.WEBTOON &&
-                    httpOperation == DiagnosticRouterHttpOperation.SEARCH &&
-                    event.outcome == DiagnosticOutcome.SUCCEEDED &&
-                    event.attributes["http_status"] == DiagnosticAttributeValue.Number(200))
+                !(
+                    validHttpOperation && httpSource == DiagnosticMangaAllNetworkSource.WEBTOON &&
+                        httpOperation == DiagnosticRouterHttpOperation.SEARCH &&
+                        event.outcome == DiagnosticOutcome.SUCCEEDED &&
+                        event.attributes["http_status"] == DiagnosticAttributeValue.Number(200)
+                    )
             ) {
                 return@mapNotNull null
             }
             if (attribute == DiagnosticAttribute.WEBCOMICS_RESPONSE_SHAPE &&
-                !(validHttpOperation && httpSource == DiagnosticMangaAllNetworkSource.WEBCOMICS &&
-                    event.outcome == DiagnosticOutcome.SUCCEEDED &&
-                    event.attributes["http_status"] == DiagnosticAttributeValue.Number(200))
+                !(
+                    validHttpOperation && httpSource == DiagnosticMangaAllNetworkSource.WEBCOMICS &&
+                        event.outcome == DiagnosticOutcome.SUCCEEDED &&
+                        event.attributes["http_status"] == DiagnosticAttributeValue.Number(200)
+                    )
             ) {
                 return@mapNotNull null
             }

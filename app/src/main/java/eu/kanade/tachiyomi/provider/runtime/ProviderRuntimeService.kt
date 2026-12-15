@@ -360,6 +360,7 @@ private fun IProviderHostBridge?.toHostServices(
 ): ProviderHostServices {
     if (this == null) return ProviderHostServices()
     val bridge = this
+
     // Binder methods block their calling thread even in a JS async function.
     // Preserve the router's existing fan-out (up to seven sources in Smoke6)
     // and move HTTP waits off the CPU dispatcher. The host still independently
