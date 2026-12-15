@@ -96,6 +96,11 @@ class WebcomicsResponseShapeTest {
             ProviderWebcomicsResponseShape.SEARCH_EMPTY_TERMINAL
         WebcomicsResponseShape.inspect(body, ProviderMangaAllHttpOperation.INVENTORY, null) shouldBe
             ProviderWebcomicsResponseShape.INVENTORY_EMPTY_TERMINAL
+        val inconsistent = body.replace("false", "true")
+        WebcomicsResponseShape.inspect(inconsistent, ProviderMangaAllHttpOperation.SEARCH, null) shouldBe
+            ProviderWebcomicsResponseShape.SEARCH_PAGINATION_INVALID
+        WebcomicsResponseShape.inspect(inconsistent, ProviderMangaAllHttpOperation.INVENTORY, null) shouldBe
+            ProviderWebcomicsResponseShape.INVENTORY_PAGINATION_INVALID
     }
 
     @Test
