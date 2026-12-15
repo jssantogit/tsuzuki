@@ -2059,7 +2059,7 @@ class CollectProviderReadingEvidence private constructor(
             // grant check covers a revocation while another source was busy.
             val refs = (accepted.map { it.first } + ready.map { it.ref }).distinct()
             val allowed = refs.filter { ref ->
-                provisionalAssociationAuthorized(canonicalTitleId, ref) &&
+                provisionalSourceStillAuthorized(canonicalTitleId, target, ref) &&
                     (
                         !MangaAllNativeChapterCoverage.supports(descriptor.version.code, ref) ||
                             nativeCoverageStillAuthorized(target, ref)
@@ -2153,7 +2153,7 @@ class CollectProviderReadingEvidence private constructor(
             }
             val refs = (accepted.map { it.first } + ready.map { it.ref }).distinct()
             val authorized = refs.filter { ref ->
-                provisionalAssociationAuthorized(canonicalTitleId, ref) &&
+                provisionalSourceStillAuthorized(canonicalTitleId, target, ref) &&
                     (
                         !MangaAllNativeChapterCoverage.supports(descriptor.version.code, ref) ||
                             nativeCoverageStillAuthorized(target, ref)
@@ -2545,6 +2545,33 @@ class CollectProviderReadingEvidence private constructor(
         return matchingBinding?.needsBibliographicRevalidation(association) != true
     }
 
+    private suspend fun provisionalSourceStillAuthorized(
+        canonicalTitleId: String,
+        target: ReadingTarget,
+        ref: ProviderBindingRef,
+    ): Boolean = try {
+        provisionalAssociationAuthorized(canonicalTitleId, ref)
+    } catch (error: CancellationException) {
+        throw error
+    } catch (error: Exception) {
+        if (target.registration.descriptor.version.code !in 17L..18L ||
+            error is ProviderCollectionIdentityChanged ||
+            !providerCollectionIdentityCurrent(canonicalTitleId)
+        ) {
+            throw error
+        }
+        // An unreadable grant is never an authorization. Retain independent
+        // source contributions, but do not collect or publish this HID.
+        traceSourceSchedule(
+            canonicalTitleId,
+            ref,
+            DiagnosticSourceScheduleReason.AUTHORIZATION_CHECK_FAILED,
+            DiagnosticOutcome.THREW,
+            operationId = target.operationId,
+        )
+        false
+    }
+
     private suspend fun collectUnresolvedWorkSources(
         canonicalTitleId: String,
         target: ReadingTarget,
@@ -2583,7 +2610,7 @@ class CollectProviderReadingEvidence private constructor(
             collectSourceLanes(selected, parallelism) { source ->
                 synchronized(remaining) { remaining.remove(source.ref) }
                 if (!source.canCollectProvisionalChapters ||
-                    !provisionalAssociationAuthorized(canonicalTitleId, source.ref)
+                    !provisionalSourceStillAuthorized(canonicalTitleId, target, source.ref)
                 ) {
                     traceSourceSchedule(
                         canonicalTitleId,
@@ -2647,7 +2674,7 @@ class CollectProviderReadingEvidence private constructor(
                 }
                 if (saved != null && saved.completedPages >= MAX_PROVISIONAL_CURSOR_PAGES) {
                     if (providerRegistry.registration(source.ref.providerId) == target.registration &&
-                        provisionalAssociationAuthorized(canonicalTitleId, source.ref)
+                        provisionalSourceStillAuthorized(canonicalTitleId, target, source.ref)
                     ) {
                         provisionalCursorRepository?.discard(saved, clock())
                     }
@@ -2755,7 +2782,7 @@ class CollectProviderReadingEvidence private constructor(
                     // Revoked identity may not advance the cursor or leak evidence.
                     if (providerRegistry.registration(source.ref.providerId) != target.registration ||
                         (requiresNativeGrant && !nativeCoverageStillAuthorized(target, source.ref)) ||
-                        !provisionalAssociationAuthorized(canonicalTitleId, source.ref)
+                        !provisionalSourceStillAuthorized(canonicalTitleId, target, source.ref)
                     ) {
                         traceSourceSchedule(
                             canonicalTitleId,
