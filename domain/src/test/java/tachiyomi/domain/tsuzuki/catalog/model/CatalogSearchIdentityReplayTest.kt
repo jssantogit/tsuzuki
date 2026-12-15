@@ -939,7 +939,15 @@ class CatalogSearchIdentityReplayTest {
             ),
         )
         val validRows = listOf(mal, kitsu, onePerson)
-        mergeSearchCatalogItemsByVerifiedIdentity(validRows, aliases).single().hasIdentityConflict shouldBe false
+        for (first in validRows.indices) {
+            val remaining = validRows.filterIndexed { index, _ -> index != first }
+            for (tail in listOf(remaining, remaining.reversed())) {
+                val merged = mergeSearchCatalogItemsByVerifiedIdentity(listOf(validRows[first]) + tail, aliases)
+                    .single()
+                merged.hasIdentityConflict shouldBe false
+                merged.externalIds shouldBe mapOf("mal" to "101", "kitsu" to "303", "anilist" to "202")
+            }
+        }
         mergeSearchCatalogItemsByVerifiedIdentity(validRows + alternative, aliases).singleOrNull() shouldBe null
         val contradictoryKitsu = kitsu.copy(externalIds = kitsu.externalIds + ("mal" to "999"))
         mergeSearchCatalogItemsByVerifiedIdentity(listOf(mal, contradictoryKitsu, onePerson), aliases)
