@@ -897,6 +897,46 @@ class CatalogSearchIdentityReplayTest {
     }
 
     @Test
+    fun `multi creator bridge cannot treat two different people as aliases`() {
+        val mal = CatalogItem(
+            provider = "mal",
+            providerId = "101",
+            title = "Fixture work",
+            format = CatalogItemFormat.MANGA,
+            authors = listOf("Original Writer"),
+            artists = listOf("Shared Artist"),
+            externalIds = mapOf("anilist" to "202"),
+        )
+        val kitsu = mal.copy(
+            provider = "kitsu",
+            providerId = "303",
+            authors = listOf("Adaptation Writer"),
+            externalIds = mapOf("mal" to "101", "anilist" to "202"),
+        )
+        val bridge = mal.copy(
+            provider = "anilist",
+            providerId = "202",
+            authors = listOf("Original Writer", "Adaptation Writer"),
+            externalIds = mapOf("mal" to "101"),
+        )
+        val rows = listOf(mal, kitsu, bridge)
+        creatorConflictInVerifiedIdentityGroup(mal, kitsu, rows, ::contradictsCreatorRoles) shouldBe true
+        creatorConflictInVerifiedIdentityGroup(kitsu, mal, rows, ::contradictsCreatorRoles) shouldBe true
+        mergeSearchCatalogItemsByVerifiedIdentity(rows).singleOrNull() shouldBe null
+
+        // A published alias group for one actual person can still corroborate
+        // both spellings; a shared illustrator cannot cover an author conflict.
+        val onePerson = bridge.copy(authors = listOf("Original Writer"))
+        val aliases = mapOf(
+            ("anilist" to "202") to listOf(
+                SearchCreatorAliasGroup(CreatorCreditRole.AUTHOR, setOf("Original Writer", "Adaptation Writer")),
+            ),
+        )
+        mergeSearchCatalogItemsByVerifiedIdentity(listOf(mal, kitsu, onePerson), aliases)
+            .single().hasIdentityConflict shouldBe false
+    }
+
+    @Test
     fun `discover normalizes repeated snapshots that differ only in rating`() {
         val first = original.copy(externalIds = emptyMap())
         val second = peer.copy(externalIds = emptyMap())
