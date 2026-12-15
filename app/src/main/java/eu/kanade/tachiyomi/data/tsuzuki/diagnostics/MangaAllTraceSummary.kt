@@ -54,6 +54,8 @@ internal class MangaAllTraceSummary(
         val httpOperations = sortedSetOf<String>()
         val webtoonSearchShapes = sortedSetOf<String>()
         val webcomicsResponseShapes = sortedSetOf<String>()
+        var shapeEligibleResponses = 0
+        var responsesWithoutKnownShape = 0
         val responseSizeMaxima = sortedMapOf<String, Long>()
     }
 
@@ -314,14 +316,24 @@ internal class MangaAllTraceSummary(
                 if (source == "WEBTOON" && operation == "SEARCH" && outcome == "succeeded" &&
                     attrs.value("http_status") == "200"
                 ) {
-                    attrs.value("webtoon_search_shape")?.takeIf { it in WEBTOON_SEARCH_SHAPES }
-                        ?.let(item.webtoonSearchShapes::add)
+                    item.shapeEligibleResponses++
+                    val shape = attrs.value("webtoon_search_shape")?.takeIf { it in WEBTOON_SEARCH_SHAPES }
+                    if (shape == null) {
+                        item.responsesWithoutKnownShape++
+                    } else {
+                        item.webtoonSearchShapes.add(shape)
+                    }
                 }
                 if (source == "WEBCOMICS" && outcome == "succeeded" &&
                     attrs.value("http_status") == "200"
                 ) {
-                    attrs.value("webcomics_response_shape")?.takeIf { it in WEBCOMICS_RESPONSE_SHAPES }
-                        ?.let(item.webcomicsResponseShapes::add)
+                    item.shapeEligibleResponses++
+                    val shape = attrs.value("webcomics_response_shape")?.takeIf { it in WEBCOMICS_RESPONSE_SHAPES }
+                    if (shape == null) {
+                        item.responsesWithoutKnownShape++
+                    } else {
+                        item.webcomicsResponseShapes.add(shape)
+                    }
                 }
             }
         }
@@ -427,6 +439,10 @@ internal class MangaAllTraceSummary(
                     "maxObservedResponseSizes",
                     buildJsonObject { item.responseSizeMaxima.forEach { (k, v) -> put(k, v) } },
                 )
+            }
+            if (item.shapeEligibleResponses > 0) {
+                put("shapeEligibleResponseRows", item.shapeEligibleResponses)
+                put("responseRowsWithoutKnownShape", item.responsesWithoutKnownShape)
             }
             if (item.webtoonSearchShapes.isNotEmpty()) {
                 put(

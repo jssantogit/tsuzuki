@@ -160,6 +160,14 @@ class MangaAllTraceSummaryTest {
         summary.record(row("dot", "MANGADOT", "INVENTORY", "450000"))
         summary.record(row("fire", "MANGAFIRE", "DETAIL", "650000"))
         summary.record(row("comics", "WEBCOMICS", "SEARCH", "90000", webcomicsShape = "SEARCH_VALID"))
+        summary.record(row("webEmpty", "WEBTOON", "SEARCH", "500", "NO_RESULT_MARKERS"))
+        summary.record(row("webMixed", "WEBTOON", "SEARCH", "500", "MIXED_RESULT_MARKERS"))
+        summary.record(row("comicsEmpty", "WEBCOMICS", "SEARCH", "500", webcomicsShape = "SEARCH_EMPTY_TERMINAL"))
+        summary.record(
+            row("comicsInventory", "WEBCOMICS", "INVENTORY", "500", webcomicsShape = "INVENTORY_EMPTY_TERMINAL"),
+        )
+        summary.record(row("comicsMissing", "WEBCOMICS", "DETAIL", "500"))
+        summary.record(row("webReader", "WEBTOON", "READER_ACCESS", "500"))
         summary.record(row("ball", "MANGABALL", "SEARCH", "120000", "EXPECTED_MARKERS"))
         summary.record(row("ballInventory", "MANGABALL", "INVENTORY", "2100000"))
         summary.record(row("unknown", "OTHER", "SEARCH", "120000", "EXPECTED_MARKERS"))
@@ -182,6 +190,19 @@ class MangaAllTraceSummaryTest {
             .jsonPrimitive.content shouldBe "SEARCH_VALID"
         operations.getValue("comics").getValue("maxObservedResponseSizes").jsonObject
             .getValue("http_response_chars_observed").jsonPrimitive.content shouldBe "90000"
+        web.getValue("shapeEligibleResponseRows").jsonPrimitive.content shouldBe "2"
+        web.getValue("responseRowsWithoutKnownShape").jsonPrimitive.content shouldBe "1"
+        operations.getValue("webEmpty").getValue("webtoonSearchShapes").jsonArray.single()
+            .jsonPrimitive.content shouldBe "NO_RESULT_MARKERS"
+        operations.getValue("webMixed").getValue("webtoonSearchShapes").jsonArray.single()
+            .jsonPrimitive.content shouldBe "MIXED_RESULT_MARKERS"
+        operations.getValue("comicsEmpty").getValue("webcomicsResponseShapes").jsonArray.single()
+            .jsonPrimitive.content shouldBe "SEARCH_EMPTY_TERMINAL"
+        operations.getValue("comicsInventory").getValue("webcomicsResponseShapes").jsonArray.single()
+            .jsonPrimitive.content shouldBe "INVENTORY_EMPTY_TERMINAL"
+        operations.getValue("comicsMissing").getValue("responseRowsWithoutKnownShape")
+            .jsonPrimitive.content shouldBe "1"
+        operations.getValue("webReader").containsKey("shapeEligibleResponseRows") shouldBe false
         operations.getValue("dex").containsKey("webtoonSearchShapes") shouldBe false
         operations.getValue("ball").containsKey("maxObservedResponseSizes") shouldBe false
         operations.getValue("ballInventory").getValue("maxObservedResponseSizes").jsonObject
