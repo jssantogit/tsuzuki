@@ -2564,12 +2564,32 @@ class CollectProviderReadingEvidence private constructor(
                 }
                 val versionCode = target.registration.descriptor.version.code
                 val fingerprint = target.registration.configurationFingerprint
-                val saved = provisionalCursorRepository?.get(
-                    canonicalTitleId,
-                    source.ref,
-                    versionCode,
-                    fingerprint,
-                )
+                val saved = try {
+                    provisionalCursorRepository?.get(
+                        canonicalTitleId,
+                        source.ref,
+                        versionCode,
+                        fingerprint,
+                    )
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    if (versionCode !in 17L..18L || error is ProviderCollectionIdentityChanged ||
+                        !providerCollectionIdentityCurrent(canonicalTitleId)
+                    ) {
+                        throw error
+                    }
+                    // An unreadable checkpoint is not an absent checkpoint. Do not
+                    // restart this HID or cancel independent, authorized siblings.
+                    traceSourceSchedule(
+                        canonicalTitleId,
+                        source.ref,
+                        DiagnosticSourceScheduleReason.COLLECTION_FAILED,
+                        DiagnosticOutcome.THREW,
+                        operationId = target.operationId,
+                    )
+                    return@collectSourceLanes
+                }
                 if (saved != null) {
                     // Content-free evidence that a previous refresh resumed this HID;
                     // no raw cursor, title or chapter identifier is exported.
