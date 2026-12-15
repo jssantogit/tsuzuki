@@ -224,7 +224,18 @@ internal fun mergeCatalogItemsByVerifiedIdentity(
     items: List<CatalogItem>,
     rejectPublicationConflicts: Boolean,
     creatorConflict: (CatalogItem, CatalogItem) -> Boolean = ::contradictsCreatorRoles,
-    preferRichestCoverageRepresentative: Boolean = false,
+): List<CatalogItem> = mergeCatalogItemsByVerifiedIdentity(
+    items,
+    rejectPublicationConflicts,
+    creatorConflict,
+    preferRichestCoverageRepresentative = false,
+)
+
+internal fun mergeCatalogItemsByVerifiedIdentity(
+    items: List<CatalogItem>,
+    rejectPublicationConflicts: Boolean,
+    creatorConflict: (CatalogItem, CatalogItem) -> Boolean,
+    preferRichestCoverageRepresentative: Boolean,
 ): List<CatalogItem> {
     val groups = linkedMapOf<Int, MutableList<CatalogItem>>()
     val owners = mutableMapOf<Pair<String, String>, Int>()
