@@ -23,6 +23,10 @@ import tachiyomi.domain.tsuzuki.chapter.model.ChapterVariant
 import tachiyomi.domain.tsuzuki.chapter.model.SourceChapterInventory
 import tachiyomi.domain.tsuzuki.chapter.model.SourceChapterSnapshot
 import tachiyomi.domain.tsuzuki.chapter.repository.CanonicalChapterRepository
+import tachiyomi.domain.tsuzuki.provider.ProviderId
+import tachiyomi.domain.tsuzuki.provider.reading.ProviderBindingRef
+import tachiyomi.domain.tsuzuki.provider.reading.ProviderChapterEvidenceAdapter
+import tachiyomi.domain.tsuzuki.provider.reading.ProviderChapterObservation
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderCollectionIdentityChanged
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderCollectionIdentityGuard
 
@@ -987,6 +991,53 @@ class ReconcileChapterEvidenceTest {
             producerId = "addon",
             externalChapterKey = "source-volume-2-chapter-4",
         )?.mappedCanonicalChapterId shouldBe "chapter-volume-2"
+    }
+
+    @Test
+    fun `verified source inventories union actual chapters and preserve every independent release`() = runTest {
+        val fixture = fixture()
+        val adapter = ProviderChapterEvidenceAdapter()
+        val provider = ProviderId("app.tsuzuki.mangaall")
+        val first = ProviderBindingRef(provider, "en", "mangafire:fixture-a")
+        val second = ProviderBindingRef(provider, "en", "mangafire:fixture-b")
+        fun observations(numbers: IntRange) = numbers.map { number ->
+            ProviderChapterObservation(
+                providerChapterId = "mangafire:chapter-$number",
+                rawLabel = "Chapter $number",
+                rawNumber = number.toDouble(),
+                language = "en",
+            )
+        }
+        val smaller = adapter.toEvidence("title", first, observations(1..400), 10L)
+        val larger = adapter.toEvidence("title", second, observations(201..1000), 20L)
+        fixture.reconciler.execute("title", smaller)
+        val originalIds = fixture.chapterRepository.getByCanonicalTitleId("title")
+            .associate { it.displayNumber to it.id }
+        originalIds.size shouldBe 400
+
+        fixture.reconciler.execute("title", larger)
+        val merged = fixture.chapterRepository.getByCanonicalTitleId("title")
+        merged.size shouldBe 1000
+        merged.map { it.displayNumber }.toSet() shouldBe (1..1000).map(Int::toString).toSet()
+        merged.filter { it.displayNumber in originalIds }.all { originalIds[it.displayNumber] == it.id } shouldBe true
+        merged.all { it.confirmation == CanonicalChapterConfirmation.PROVISIONAL } shouldBe true
+
+        val evidence = fixture.evidenceRepository.getByCanonicalTitleId("title")
+        evidence.size shouldBe 1200
+        val sourcesByChapter = evidence.groupBy { it.mappedCanonicalChapterId }
+        merged.forEach { chapter ->
+            val number = chapter.displayNumber.toInt()
+            val expected = when (number) {
+                in 1..200 -> setOf(first.evidenceProducerId())
+                in 201..400 -> setOf(first.evidenceProducerId(), second.evidenceProducerId())
+                else -> setOf(second.evidenceProducerId())
+            }
+            sourcesByChapter[chapter.id].orEmpty().map { it.evidence.producerId }.toSet() shouldBe expected
+        }
+        fixture.reconciler.execute("title", smaller + larger)
+        fixture.chapterRepository.getByCanonicalTitleId("title").map { it.id }.toSet() shouldBe
+            merged.map { it.id }.toSet()
+        fixture.evidenceRepository.getByCanonicalTitleId("title").size shouldBe 1200
     }
 
     @Test
