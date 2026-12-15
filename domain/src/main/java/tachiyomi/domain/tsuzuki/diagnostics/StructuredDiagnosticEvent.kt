@@ -1051,19 +1051,19 @@ object StructuredDiagnosticSanitizer {
             }
             if (attribute == DiagnosticAttribute.CREATOR_ALIAS_CANDIDATE_COUNT &&
                 (!validCreatorAliasBatch ||
-                    (value as? DiagnosticAttributeValue.Number)?.value !in 0..4)
+                    (value as? DiagnosticAttributeValue.Number)?.value?.let { it !in 0L..4L } != false)
             ) {
                 return@mapNotNull null
             }
             if (attribute == DiagnosticAttribute.CREATOR_ALIAS_GROUP_COUNT &&
                 (!validCreatorAliasResult ||
-                    (value as? DiagnosticAttributeValue.Number)?.value !in 0..64)
+                    (value as? DiagnosticAttributeValue.Number)?.value?.let { it !in 0L..64L } != false)
             ) {
                 return@mapNotNull null
             }
             if (attribute == DiagnosticAttribute.CREATOR_ALIAS_NAME_COUNT &&
                 (!validCreatorAliasResult ||
-                    (value as? DiagnosticAttributeValue.Number)?.value !in 0..256)
+                    (value as? DiagnosticAttributeValue.Number)?.value?.let { it !in 0L..256L } != false)
             ) {
                 return@mapNotNull null
             }
