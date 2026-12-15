@@ -548,7 +548,12 @@ class RefreshChapterEvidence private constructor(
                             it.ref in rejectedCheckpoints || it.ref.evidenceProducerId() in rejectedInventories
                         }
                         if (progress.isNotEmpty()) {
-                            providerReadingEvidence?.commitProvisionalCursors(progress)
+                            val verifiedTechnicalInventories = reconcileChapterEvidence.verifyTechnicalInventoryReceipts(
+                                canonicalTitleId,
+                                progress,
+                                collected.partialEvidence,
+                            )
+                            providerReadingEvidence?.commitProvisionalCursors(progress, verifiedTechnicalInventories)
                         }
                         collected.copy(
                             snapshots = reconciledSnapshots,
