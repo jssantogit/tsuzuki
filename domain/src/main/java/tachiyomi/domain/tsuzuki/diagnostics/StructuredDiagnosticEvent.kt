@@ -1044,6 +1044,7 @@ object StructuredDiagnosticSanitizer {
                 return@mapNotNull null
             }
             if (attribute.name.startsWith("WEBCOMICS_") &&
+                attribute != DiagnosticAttribute.WEBCOMICS_RESPONSE_SHAPE &&
                 (
                     event.name != DiagnosticEventName.MANGAALL_WEBCOMICS_TITLE_SAMPLE ||
                         event.attributes["provider_id"] != DiagnosticAttributeValue.Text("app.tsuzuki.mangaall") ||
