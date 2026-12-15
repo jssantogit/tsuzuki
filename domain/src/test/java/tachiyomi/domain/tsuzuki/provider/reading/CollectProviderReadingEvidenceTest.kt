@@ -4716,6 +4716,79 @@ class CollectProviderReadingEvidenceTest {
     }
 
     @Test
+    fun `code18 stalled first native preview cannot starve another corroborated HID`() = runTest {
+        val mangaAll = ProviderId("app.tsuzuki.mangaall")
+        val metadataId = IntegrationId("mal")
+        val metadata = mockk<CanonicalMetadataSnapshotRepository>()
+        coEvery { metadata.get(canonicalTitle.id) } returns CanonicalMetadataSnapshot(
+            canonicalTitleId = canonicalTitle.id,
+            configurationFingerprint = "current",
+            metadata = ResolvedMetadata(
+                authors = ProvenancedMetadata(listOf("Hiromu Arakawa"), metadataId, externalId = "verified"),
+                externalIds = mapOf(metadataId to "verified"),
+            ),
+            refreshedAt = 42L,
+        )
+        val reads = mutableListOf<String>()
+        val candidates = listOf("317", "318").map { id ->
+            ProviderWorkCandidate(
+                externalWorkId = "mangadot:$id",
+                title = "Dandadan",
+                url = "https://mangadot.net/manga/$id",
+                authors = listOf("Arakawa Hiromu"),
+                detailOutcome = ProviderWorkDetailOutcome.VERIFIED_NO_ALIASES,
+            )
+        }
+        val bindings = MemoryBindingRepository()
+        val recorder = CapturingProviderDiagnostics(captureActive = true)
+        val collector = CollectProviderReadingEvidence(
+            canonicalTitleRepository = titleRepository(canonicalTitle),
+            providerRegistry = registry(provider = mangaAll, versionCode = 18L),
+            gateway = gateway(
+                lookupHandler = { ProviderCallResult.Success(ProviderPage(candidates, null)) },
+                chaptersHandler = { request ->
+                    reads += request.binding.externalWorkId
+                    if (request.binding.externalWorkId == "mangadot:317") {
+                        kotlinx.coroutines.delay(60_000L)
+                        error("First preview must time out")
+                    }
+                    ProviderCallResult.Success(
+                        ProviderPage(
+                            listOf(
+                                ProviderChapterObservation("mangadot:uploads:7", "Chapter 1", 1.0, language = "en"),
+                            ),
+                            null,
+                        ),
+                    )
+                },
+                expectedProviderId = mangaAll,
+                nativeCoverage = { _, _ -> true },
+            ),
+            bindingRepository = bindings,
+            evidenceAdapter = ProviderChapterEvidenceAdapter(),
+            clock = { 42L },
+            canonicalMetadataSnapshotRepository = metadata,
+            workSourceAssociationRepository = MemoryWorkSourceAssociationRepository(),
+            diagnostics = recorder,
+        )
+
+        val result = collector.execute(canonicalTitle.id)
+
+        reads shouldBe listOf("mangadot:317", "mangadot:318")
+        result.partialEvidence.single().producerId shouldBe
+            ProviderBindingRef(mangaAll, "en", "mangadot:318").evidenceProducerId()
+        result.snapshots shouldBe emptyList()
+        result.complete shouldBe false
+        bindings.getByTitle(canonicalTitle.id) shouldBe emptyList()
+        val attempts = recorder.events.filter {
+            it.name == DiagnosticEventName.PROVIDER_READING_CHAPTER_ATTEMPT
+        }
+        attempts.count { it.outcome == DiagnosticOutcome.STARTED } shouldBe 2
+        attempts.count { it.outcome == DiagnosticOutcome.TIMEOUT } shouldBe 1
+        attempts.count { it.outcome == DiagnosticOutcome.SUCCEEDED } shouldBe 1
+    }
+
+    @Test
     fun `code18 spends unused family reservations on verified complementary sources`() = runTest {
         val mangaAll = ProviderId("app.tsuzuki.mangaall")
         val metadataId = IntegrationId("mal")
