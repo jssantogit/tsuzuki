@@ -647,6 +647,7 @@ enum class DiagnosticSourceScheduleReason : DiagnosticSafeCode {
     COLLECTION_PARTIAL,
     COLLECTION_FAILED,
     COLLECTION_TIMEOUT,
+    COLLECTION_CANCELLED,
 }
 
 enum class DiagnosticMangaAllNetworkSource : DiagnosticSafeCode {

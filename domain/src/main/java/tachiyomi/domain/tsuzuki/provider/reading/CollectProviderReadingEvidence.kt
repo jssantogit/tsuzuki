@@ -2748,9 +2748,35 @@ class CollectProviderReadingEvidence private constructor(
                     // The enclosing facet deadline can expire before the per-source deadline.
                     // Salvage only already validated pages into the caller's in-memory buffer.
                     // Recheck authorization and bound cleanup; never publish a complete snapshot here.
+                    traceSourceSchedule(
+                        canonicalTitleId,
+                        source.ref,
+                        DiagnosticSourceScheduleReason.COLLECTION_TIMEOUT,
+                        DiagnosticOutcome.TIMEOUT,
+                        observed = trustedPages.sumOf { it.first.size },
+                        operationId = target.operationId,
+                    )
                     withContext(NonCancellable) {
                         withTimeoutOrNull(MAX_TIMEOUT_SALVAGE_MILLIS) { publishAcceptedPages() }
                     }
+                    throw error
+                } catch (error: CancellationException) {
+                    traceSourceSchedule(
+                        canonicalTitleId,
+                        source.ref,
+                        DiagnosticSourceScheduleReason.COLLECTION_CANCELLED,
+                        DiagnosticOutcome.CANCELLED,
+                        operationId = target.operationId,
+                    )
+                    throw error
+                } catch (error: Exception) {
+                    traceSourceSchedule(
+                        canonicalTitleId,
+                        source.ref,
+                        DiagnosticSourceScheduleReason.COLLECTION_FAILED,
+                        DiagnosticOutcome.THREW,
+                        operationId = target.operationId,
+                    )
                     throw error
                 }
                 if (result is ProviderCallResult.Failure &&
