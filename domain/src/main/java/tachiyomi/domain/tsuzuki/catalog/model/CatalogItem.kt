@@ -285,9 +285,14 @@ private fun groupHasPublicationConflict(
     val formats = group.map(CatalogItem::format).filter { it != CatalogItemFormat.UNKNOWN }.distinct()
     val conflictingPairs = group.indices.any { left ->
         (left + 1 until group.size).any { right ->
-            conflictsVerifiedPublicationDateInIdentityGroup(group[left], group[right], group) ||
+            conflictsVerifiedPublicationDateInIdentityGroup(
+                group[left],
+                group[right],
+                group,
+                creatorConflict,
+            ) ||
                 hasDistinctPrimaryEdition(group[left], group[right]) ||
-                creatorConflict(group[left], group[right])
+                creatorConflictInVerifiedIdentityGroup(group[left], group[right], group, creatorConflict)
         }
     }
     return formats.size > 1 || conflictingPairs

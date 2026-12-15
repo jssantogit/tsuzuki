@@ -506,6 +506,12 @@ internal fun contradictsCreatorRoles(left: CatalogItem, right: CatalogItem): Boo
         (leftArtists.isNotEmpty() && rightArtists.isNotEmpty() && leftArtists.intersect(rightArtists).isEmpty())
 }
 
+private fun hasSharedRoleCreatorEvidence(left: CatalogItem, right: CatalogItem): Boolean =
+    (left.searchCreatorKeys(CreatorCreditRole.AUTHOR).isNotEmpty() &&
+        right.searchCreatorKeys(CreatorCreditRole.AUTHOR).isNotEmpty()) ||
+        (left.searchCreatorKeys(CreatorCreditRole.ARTIST).isNotEmpty() &&
+            right.searchCreatorKeys(CreatorCreditRole.ARTIST).isNotEmpty())
+
 /**
  * Work-local, role-local aliases corroborate an already published crosswalk.
  * Never donate aliases from another work or persist them as displayed credits.
@@ -559,7 +565,7 @@ private fun contradictsSearchDuplicate(
     if (left.provider == right.provider || left.format != right.format) return true
     if (conflictsCatalogOrigin(left, right)) return true
     if (hasDistinctPrimaryEdition(left, right)) return true
-    if (conflictsVerifiedPublicationDate(left, right)) return true
+    if (conflictsVerifiedPublicationDate(left, right, creatorConflict)) return true
     val leftIds = left.externalIds + (left.provider to left.providerId)
     val rightIds = right.externalIds + (right.provider to right.providerId)
     if (leftIds.any { (provider, id) -> rightIds[provider]?.let { it != id } == true }) return true
@@ -598,7 +604,11 @@ private fun compatiblePublicationIdentity(left: CatalogItem, right: CatalogItem)
  * same-role creator. The Smoke6 Witch and Beast / Business Proposal rows expose
  * this exact discrepancy; missing extent is not a contradiction.
  */
-internal fun conflictsVerifiedPublicationDate(left: CatalogItem, right: CatalogItem): Boolean {
+internal fun conflictsVerifiedPublicationDate(
+    left: CatalogItem,
+    right: CatalogItem,
+    creatorConflict: (CatalogItem, CatalogItem) -> Boolean = ::contradictsCreatorRoles,
+): Boolean {
     if (!conflictsSearchPublicationDate(left, right)) return false
     if (left.provider == right.provider || !compatiblePublicationIdentity(left, right)) return true
     val source = when {
@@ -629,7 +639,9 @@ internal fun conflictsVerifiedPublicationDate(left: CatalogItem, right: CatalogI
     if (anilistMalPair) {
         val publishedMalId = source.externalIds["mal"]?.takeIf(String::isNotBlank) ?: return true
         if (peer.provider !in setOf("mal", "shikimori") ||
-            peerIds["mal"] != publishedMalId || !sharesSameRoleCreator(source, peer)
+            peerIds["mal"] != publishedMalId ||
+            creatorConflict(source, peer) ||
+            !hasSharedRoleCreatorEvidence(source, peer)
         ) {
             return true
         }
@@ -642,7 +654,7 @@ internal fun conflictsVerifiedPublicationDate(left: CatalogItem, right: CatalogI
         return true
     }
     if (!sharesCorroboratableSearchName(source, peer)) return true
-    if (contradictsCreatorRoles(source, peer)) return true
+    if (creatorConflict(source, peer)) return true
     val conflictingChapters = source.chapterCount?.let { count ->
         count > 0 && peer.chapterCount?.let { it > 0 && it != count } == true
     } == true
@@ -659,6 +671,54 @@ internal fun conflictsVerifiedPublicationDate(left: CatalogItem, right: CatalogI
 }
 
 /**
+ * A native AniList work can resolve a creator-name conflict between two other
+ * providers only when both publish that exact AniList ID and both independently
+ * corroborate the same role-specific creator through the work-local alias set.
+ * This never transfers IDs or aliases between works.
+ */
+internal fun creatorConflictInVerifiedIdentityGroup(
+    left: CatalogItem,
+    right: CatalogItem,
+    group: List<CatalogItem>,
+    creatorConflict: (CatalogItem, CatalogItem) -> Boolean,
+): Boolean {
+    if (!creatorConflict(left, right)) return false
+    if (left.provider == right.provider || left.hasIdentityConflict || right.hasIdentityConflict ||
+        left.identityConflict || right.identityConflict
+    ) {
+        return true
+    }
+    val sharedAniListIds = left.identityKeys().intersect(right.identityKeys())
+        .filter { it.first == "anilist" }
+        .map { it.second }
+        .distinct()
+    if (sharedAniListIds.size != 1) return true
+    val aniListId = sharedAniListIds.single()
+    val bridge = group.filter { it.provider == "anilist" && it.providerId == aniListId }
+        .distinctBy { it.provider to it.providerId }
+        .singleOrNull() ?: return true
+    if (bridge.hasIdentityConflict || bridge.identityConflict ||
+        bridge.format == CatalogItemFormat.UNKNOWN ||
+        bridge.format != left.format || bridge.format != right.format ||
+        !compatiblePublicationIdentity(left, bridge) ||
+        !compatiblePublicationIdentity(right, bridge) ||
+        !sharesCorroboratableSearchName(left, bridge) ||
+        !sharesCorroboratableSearchName(right, bridge) ||
+        conflictsCatalogOrigin(left, bridge) ||
+        conflictsCatalogOrigin(right, bridge) ||
+        hasDistinctPrimaryEdition(left, bridge) ||
+        hasDistinctPrimaryEdition(right, bridge) ||
+        creatorConflict(left, bridge) ||
+        creatorConflict(right, bridge) ||
+        !hasSharedRoleCreatorEvidence(left, bridge) ||
+        !hasSharedRoleCreatorEvidence(right, bridge)
+    ) {
+        return true
+    }
+    return false
+}
+
+/**
  * Pairwise comparison is deliberately strict before identity grouping. Inside
  * a conflict-free exact-ID component only, a native AniList record can attest
  * the Kitsu -> AniList -> MAL chain observed for The Crown Princess Scandal.
@@ -669,8 +729,9 @@ internal fun conflictsVerifiedPublicationDateInIdentityGroup(
     left: CatalogItem,
     right: CatalogItem,
     group: List<CatalogItem>,
+    creatorConflict: (CatalogItem, CatalogItem) -> Boolean = ::contradictsCreatorRoles,
 ): Boolean {
-    if (!conflictsVerifiedPublicationDate(left, right)) return false
+    if (!conflictsVerifiedPublicationDate(left, right, creatorConflict)) return false
     val kitsu = when {
         left.provider == "kitsu" -> left
         right.provider == "kitsu" -> right
@@ -681,7 +742,8 @@ internal fun conflictsVerifiedPublicationDateInIdentityGroup(
         !compatiblePublicationIdentity(kitsu, peer) ||
         kitsu.format == CatalogItemFormat.UNKNOWN || kitsu.format != peer.format ||
         !sharesCorroboratableSearchName(kitsu, peer) ||
-        contradictsCreatorRoles(kitsu, peer) || conflictsCatalogOrigin(kitsu, peer) ||
+        creatorConflictInVerifiedIdentityGroup(kitsu, peer, group, creatorConflict) ||
+        conflictsCatalogOrigin(kitsu, peer) ||
         hasDistinctPrimaryEdition(kitsu, peer)
     ) {
         return true
@@ -718,21 +780,23 @@ internal fun conflictsVerifiedPublicationDateInIdentityGroup(
         !sharesCorroboratableSearchName(kitsu, bridge) ||
         !sharesCorroboratableSearchName(malAnchor, bridge) ||
         !sharesCorroboratableSearchName(peer, bridge) ||
-        !sharesSameRoleCreator(malAnchor, bridge) ||
+        !hasSharedRoleCreatorEvidence(malAnchor, bridge) ||
+        !hasSharedRoleCreatorEvidence(kitsu, bridge) ||
+        !hasSharedRoleCreatorEvidence(peer, bridge) ||
         conflictsCatalogOrigin(kitsu, bridge) || conflictsCatalogOrigin(malAnchor, bridge) ||
         conflictsCatalogOrigin(peer, bridge) || hasDistinctPrimaryEdition(kitsu, bridge) ||
         hasDistinctPrimaryEdition(malAnchor, bridge) || hasDistinctPrimaryEdition(peer, bridge) ||
-        contradictsCreatorRoles(kitsu, bridge) || contradictsCreatorRoles(malAnchor, bridge) ||
-        contradictsCreatorRoles(peer, bridge)
+        creatorConflict(kitsu, bridge) || creatorConflict(malAnchor, bridge) ||
+        creatorConflict(peer, bridge)
     ) {
         return true
     }
     val volumes = listOf(kitsu, malAnchor, peer, bridge)
         .mapNotNull { it.volumeCount?.takeIf { n -> n > 0 } }.distinct()
     if (volumes.size > 1) return true
-    return conflictsVerifiedPublicationDate(kitsu, bridge) ||
-        conflictsVerifiedPublicationDate(malAnchor, bridge) ||
-        conflictsVerifiedPublicationDate(peer, bridge)
+    return conflictsVerifiedPublicationDate(kitsu, bridge, creatorConflict) ||
+        conflictsVerifiedPublicationDate(malAnchor, bridge, creatorConflict) ||
+        conflictsVerifiedPublicationDate(peer, bridge, creatorConflict)
 }
 
 /**
