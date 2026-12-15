@@ -52,6 +52,35 @@ enum class ProviderWebtoonSearchShape {
     OTHER_WITHOUT_MARKERS,
 }
 
+enum class ProviderWebcomicsResponseShape {
+    EMPTY,
+    UTF8_BYTES_OVER_192K,
+    INVALID_JSON,
+    NON_OBJECT,
+    MISSING_INTEGER_CODE,
+    LOCKED_1208,
+    OTHER_CODE,
+    SUCCESS_DATA_MISSING,
+    SUCCESS_DATA_NOT_OBJECT,
+    SEARCH_LIST_MISSING,
+    SEARCH_LIST_TOO_LARGE,
+    SEARCH_PAGINATION_INVALID,
+    SEARCH_VALID,
+    DETAIL_NAME_MISSING,
+    DETAIL_BOOK_ID_MISMATCH,
+    DETAIL_VALID,
+    INVENTORY_LIST_MISSING,
+    INVENTORY_LIST_TOO_LARGE,
+    INVENTORY_PAGINATION_INVALID,
+    INVENTORY_BOOK_ID_MISMATCH,
+    INVENTORY_VALID,
+    READER_IMAGES_MISSING,
+    READER_IMAGES_EMPTY,
+    READER_IMAGES_TOO_LARGE,
+    READER_VALID,
+    SUCCESS_OTHER_SHAPE,
+}
+
 data class ProviderHttpDiagnostic(
     val phase: ProviderHttpDiagnosticPhase,
     val host: String,
@@ -71,4 +100,5 @@ data class ProviderHttpDiagnostic(
     val responseCharsObserved: Long? = null,
     val mangaAllOperation: ProviderMangaAllHttpOperation? = null,
     val webtoonSearchShape: ProviderWebtoonSearchShape? = null,
+    val webcomicsResponseShape: ProviderWebcomicsResponseShape? = null,
 )

@@ -289,6 +289,7 @@ class DefaultProviderHttpHostService(
             var responseContentLengthBytes: Long? = null
             var responseCharsObserved: Long? = null
             var webtoonSearchShape: ProviderWebtoonSearchShape? = null
+            var webcomicsResponseShape: ProviderWebcomicsResponseShape? = null
             var redirectFailure: ProviderHttpFailureFamily? = null
             var redirectPolicyReason: ProviderRedirectPolicyReason? = null
             try {
@@ -367,6 +368,16 @@ class DefaultProviderHttpHostService(
                         ) {
                             webtoonSearchShape = WebtoonSearchResponseShape.inspect(text)
                         }
+                        if (received.code == 200 &&
+                            received.request.url.host == "official-website-api.webcomicsapp.com" &&
+                            mangaAllOperation != null
+                        ) {
+                            webcomicsResponseShape = WebcomicsResponseShape.inspect(
+                                text,
+                                mangaAllOperation,
+                                request.body,
+                            )
+                        }
                     },
                 )
                 emitTerminalDiagnostic(
@@ -381,6 +392,7 @@ class DefaultProviderHttpHostService(
                     responseContentLengthBytes = responseContentLengthBytes,
                     responseCharsObserved = responseCharsObserved,
                     webtoonSearchShape = webtoonSearchShape,
+                    webcomicsResponseShape = webcomicsResponseShape,
                 )
                 return result
             } catch (error: Exception) {
@@ -425,6 +437,7 @@ class DefaultProviderHttpHostService(
         responseContentLengthBytes: Long? = null,
         responseCharsObserved: Long? = null,
         webtoonSearchShape: ProviderWebtoonSearchShape? = null,
+        webcomicsResponseShape: ProviderWebcomicsResponseShape? = null,
     ) {
         emitDiagnostic(
             ProviderHttpDiagnostic(
@@ -444,6 +457,7 @@ class DefaultProviderHttpHostService(
                 responseContentLengthBytes = responseContentLengthBytes,
                 responseCharsObserved = responseCharsObserved,
                 webtoonSearchShape = webtoonSearchShape,
+                webcomicsResponseShape = webcomicsResponseShape,
             ),
         )
     }
