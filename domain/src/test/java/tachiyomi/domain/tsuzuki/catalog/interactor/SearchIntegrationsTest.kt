@@ -22,6 +22,7 @@ import tachiyomi.domain.tsuzuki.catalog.model.collapseCorroboratedSearchDuplicat
 import tachiyomi.domain.tsuzuki.catalog.model.verifiesNativeCatalogDetail
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttribute
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttributeValue
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticCreatorAliasQueryOutcome
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticEventName
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticOutcome
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticStage
@@ -2220,9 +2221,25 @@ class SearchIntegrationsTest {
                 }
             },
         )
-        val search = SearchIntegrations(registry(metadataProviders = providers))
-        val evidence = search.fetchSearchDuplicateEvidence(rows)
+        val recorder = RecordingStructuredDiagnosticRecorder()
+        val search = SearchIntegrations(registry(metadataProviders = providers), recorder)
+        val trace = DiagnosticTrace.start(
+            recorder = recorder,
+            workflow = DiagnosticWorkflow.CATALOG_SEARCH,
+            subsystem = DiagnosticSubsystem.CATALOG,
+        )
+        val evidence = search.fetchSearchDuplicateEvidence(rows, trace = trace)
         aliasCalls shouldBe listOf("77")
+        val batch = recorder.events.single { it.name == DiagnosticEventName.CATALOG_CREATOR_ALIAS_BATCH }
+        batch.attributes["creator_alias_candidate_count"] shouldBe DiagnosticAttributeValue.Number(1L)
+        val aliasResult = recorder.events.single { it.name == DiagnosticEventName.CATALOG_CREATOR_ALIAS_RESULT }
+        aliasResult.attributes["creator_alias_query_outcome"] shouldBe
+            DiagnosticAttributeValue.Code(DiagnosticCreatorAliasQueryOutcome.SUCCEEDED)
+        aliasResult.attributes["creator_alias_group_count"] shouldBe DiagnosticAttributeValue.Number(1L)
+        aliasResult.attributes["creator_alias_name_count"] shouldBe DiagnosticAttributeValue.Number(2L)
+        val safeAliasResult = requireNotNull(StructuredDiagnosticSanitizer.sanitize(aliasResult))
+        safeAliasResult.attributes[DiagnosticAttribute.CREATOR_ALIAS_QUERY_OUTCOME] shouldBe
+            DiagnosticAttributeValue.Code(DiagnosticCreatorAliasQueryOutcome.SUCCEEDED)
         search.consolidateEnrichedResults(rows, evidence.details).size shouldBe 2
         val recovered = search.consolidateEnrichedResults(rows, evidence.details, evidence.creatorAliases).single()
         recovered.externalIds shouldBe mapOf("mal" to "42", "anilist" to "77")
