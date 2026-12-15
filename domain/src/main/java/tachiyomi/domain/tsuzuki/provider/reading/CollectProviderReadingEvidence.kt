@@ -2922,7 +2922,15 @@ class CollectProviderReadingEvidence private constructor(
                         DiagnosticOutcome.THREW,
                         operationId = target.operationId,
                     )
-                    throw error
+                    if (versionCode !in 17L..18L || error is ProviderCollectionIdentityChanged ||
+                        !providerCollectionIdentityCurrent(canonicalTitleId)
+                    ) {
+                        throw error
+                    }
+                    // Discard the failed HID generation, not independently
+                    // authorized sibling collections or their cursor progress.
+                    trustedPages.clear()
+                    return@collectSourceLanes
                 }
                 if (result is ProviderCallResult.Failure &&
                     !isRecoverableTransportFailure(result.error)

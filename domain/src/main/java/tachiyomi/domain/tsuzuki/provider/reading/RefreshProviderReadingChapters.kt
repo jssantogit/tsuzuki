@@ -105,6 +105,16 @@ class RefreshProviderReadingChapters internal constructor(
                     onPageInterrupted(pageIndex, error, (System.nanoTime() - startedNanos) / 1_000_000L)
                 }
                 throw error
+            } catch (error: Exception) {
+                // Close the started page attempt even for an unexpected
+                // transport exception; the collector retains the failure.
+                onPageFinished(
+                    pageIndex,
+                    null,
+                    ProviderErrorCode.SOURCE_READ_ERROR,
+                    (System.nanoTime() - startedNanos) / 1_000_000L,
+                )
+                throw error
             }
             val elapsedMillis = (System.nanoTime() - startedNanos) / 1_000_000L
             val page = when (result) {
