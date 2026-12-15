@@ -2584,7 +2584,7 @@ class CollectProviderReadingEvidence private constructor(
                     traceSourceSchedule(
                         canonicalTitleId,
                         source.ref,
-                        DiagnosticSourceScheduleReason.COLLECTION_FAILED,
+                        DiagnosticSourceScheduleReason.CURSOR_READ_FAILED,
                         DiagnosticOutcome.THREW,
                         operationId = target.operationId,
                     )
