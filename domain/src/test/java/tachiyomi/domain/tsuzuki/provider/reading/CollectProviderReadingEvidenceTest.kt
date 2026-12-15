@@ -6129,11 +6129,26 @@ class CollectProviderReadingEvidenceTest {
         result.snapshots shouldBe emptyList()
         result.partialEvidence shouldHaveSize 2
         result.partialEvidence.all { it.authority == ChapterEvidenceAuthority.PROVIDER_PROVISIONAL } shouldBe true
-        recorder.events.filter {
-            it.name == DiagnosticEventName.PROVIDER_READING_SOURCE_SCHEDULE &&
-                it.attributes["source_schedule_reason"] ==
+        val lifecycle = recorder.events.filter {
+            it.name in setOf(
+                DiagnosticEventName.PROVIDER_READING_SOURCE_SCHEDULE,
+                DiagnosticEventName.PROVIDER_READING_CURSOR_STATE,
+                DiagnosticEventName.PROVIDER_READING_PAGE_EVIDENCE,
+            )
+        }
+        val started = lifecycle.filter {
+            it.attributes["source_schedule_reason"] ==
                 DiagnosticAttributeValue.Code(DiagnosticSourceScheduleReason.COLLECTION_STARTED)
-        }.shouldHaveSize(2)
+        }
+        started.shouldHaveSize(2)
+        val operation = checkNotNull(started.first().operationId)
+        lifecycle.all { it.operationId == operation } shouldBe true
+        lifecycle.count {
+            it.attributes["source_schedule_reason"] ==
+                DiagnosticAttributeValue.Code(DiagnosticSourceScheduleReason.COLLECTION_FINISHED)
+        } shouldBe 2
+        lifecycle.count { it.name == DiagnosticEventName.PROVIDER_READING_CURSOR_STATE } shouldBe 2
+        lifecycle.count { it.name == DiagnosticEventName.PROVIDER_READING_PAGE_EVIDENCE } shouldBe 2
     }
 
     @Test
