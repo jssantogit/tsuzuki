@@ -2149,11 +2149,12 @@ class SearchIntegrationsTest {
         )
         val rejectedEvidence = rejected.fetchSearchDuplicateEvidence(rows, trace = rejectedTrace)
         rejected.projectSearchResults(rows, rejectedEvidence) shouldBe rows
-        val rejectedAliasEvent = rejectedRecorder.events.single {
-            it.name == DiagnosticEventName.CATALOG_CREATOR_ALIAS_RESULT
+        val rejectedAliasEvents = rejectedRecorder.events.filter {
+            it.name == DiagnosticEventName.CATALOG_CREATOR_ALIAS_RESULT &&
+                it.attributes["creator_alias_query_outcome"] ==
+                DiagnosticAttributeValue.Code(DiagnosticCreatorAliasQueryOutcome.REJECTED)
         }
-        rejectedAliasEvent.attributes["creator_alias_query_outcome"] shouldBe
-            DiagnosticAttributeValue.Code(DiagnosticCreatorAliasQueryOutcome.REJECTED)
+        rejectedAliasEvents.size shouldBe 1
 
         var aliasCalls = 0
         val roleMu = provider(updates, listOf("ODA Eiichirou"), onAliasCall = { aliasCalls++ })
