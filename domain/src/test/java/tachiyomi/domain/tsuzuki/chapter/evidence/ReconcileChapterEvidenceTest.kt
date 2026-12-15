@@ -302,7 +302,10 @@ class ReconcileChapterEvidenceTest {
             "Episode 5 - Chapter 7" to 5.0,
             "Season 2 Episode 1" to 1.0,
             "Episode 6 - 7" to 6.0,
-            "The return" to 8.0,
+            "Episode 7 (Season 2)" to 7.0,
+            "Episode 8 - Extra" to 8.0,
+            "Episode 9 - Prologue" to 9.0,
+            "The return" to 10.0,
         )
         val evidence = ProviderChapterEvidenceAdapter().toEvidence(
             "title",
