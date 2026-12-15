@@ -907,6 +907,56 @@ class StructuredDiagnosticEventTest {
     }
 
     @Test
+    fun `source creator diagnostics retain bounded counts but never names`() {
+        val event = StructuredDiagnosticEvent(
+            timestampMillis = 1_790_755_200_000L,
+            severity = DiagnosticSeverity.DEBUG,
+            subsystem = DiagnosticSubsystem.CHAPTER,
+            name = DiagnosticEventName.PROVIDER_READING_SOURCE_ASSOCIATION,
+            sessionId = "d2719c3b-4518-4d6b-9b09-2834381a322c",
+            operationId = null,
+            stage = DiagnosticStage.BINDING,
+            outcome = DiagnosticOutcome.ACCEPTED,
+            attributes = mapOf(
+                "provider_id" to DiagnosticAttributeValue.Text("app.tsuzuki.mangaall"),
+                "provider_work_verification" to DiagnosticAttributeValue.Code(
+                    DiagnosticProviderWorkVerification.AUTHOR_CONFLICT,
+                ),
+                "provider_source_creator_count" to DiagnosticAttributeValue.Number(2L),
+                "provider_verified_creator_count" to DiagnosticAttributeValue.Number(1L),
+                "provider_source_creator_names" to DiagnosticAttributeValue.Text("untrusted raw text"),
+                "provider_verified_creator_names" to DiagnosticAttributeValue.Text("private raw text"),
+            ),
+        )
+        val counts = setOf(
+            DiagnosticAttribute.PROVIDER_SOURCE_CREATOR_COUNT,
+            DiagnosticAttribute.PROVIDER_VERIFIED_CREATOR_COUNT,
+        )
+        fun sanitizedCounts(value: StructuredDiagnosticEvent) =
+            requireNotNull(StructuredDiagnosticSanitizer.sanitize(value)).attributes.filterKeys { it in counts }
+        sanitizedCounts(event) shouldBe mapOf(
+            DiagnosticAttribute.PROVIDER_SOURCE_CREATOR_COUNT to DiagnosticAttributeValue.Number(2L),
+            DiagnosticAttribute.PROVIDER_VERIFIED_CREATOR_COUNT to DiagnosticAttributeValue.Number(1L),
+        )
+        requireNotNull(StructuredDiagnosticSanitizer.sanitize(event)).attributes.size shouldBe 4
+        sanitizedCounts(event.copy(stage = DiagnosticStage.SUMMARY)) shouldBe emptyMap()
+        sanitizedCounts(event.copy(name = DiagnosticEventName.PROVIDER_READING_EVIDENCE)) shouldBe emptyMap()
+        sanitizedCounts(
+            event.copy(
+                attributes = event.attributes + ("provider_id" to DiagnosticAttributeValue.Text("other.provider")),
+            ),
+        ) shouldBe emptyMap()
+        sanitizedCounts(
+            event.copy(
+                attributes = event.attributes + mapOf(
+                    "provider_source_creator_count" to DiagnosticAttributeValue.Number(9L),
+                    "provider_verified_creator_count" to DiagnosticAttributeValue.Text("1"),
+                ),
+            ),
+        ) shouldBe emptyMap()
+    }
+
+    @Test
     fun `MangaAll source rejection summaries preserve only bounded reason counts`() {
         val event = StructuredDiagnosticEvent(
             timestampMillis = 1_790_755_200_000L,
