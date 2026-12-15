@@ -3380,6 +3380,19 @@ class CollectProviderReadingEvidence private constructor(
                 put("provider_id", DiagnosticAttributeValue.Text(target.registration.descriptor.id.value))
                 put("provider_work_id", DiagnosticAttributeValue.Text(assessment.ref.externalWorkId))
                 put(
+                    "provider_version_code",
+                    DiagnosticAttributeValue.Number(target.registration.descriptor.version.code),
+                )
+                if (assessment.ref.providerId.value == "app.tsuzuki.mangaall") {
+                    val facet = ReaderCandidateFacet.from(assessment.ref)
+                    put("mangaall_network_source", DiagnosticAttributeValue.Code(facet.source))
+                    facet.language?.let { put("requested_language", DiagnosticAttributeValue.Text(it)) }
+                    diagnostics.catalogItemReference(
+                        assessment.ref.providerId.value,
+                        assessment.ref.externalWorkId,
+                    )?.let { put("catalog_item_ref", DiagnosticAttributeValue.Text(it)) }
+                }
+                put(
                     "provider_work_verification",
                     DiagnosticAttributeValue.Code(
                         DiagnosticProviderWorkVerification.valueOf(assessment.workVerification.name),
@@ -3397,18 +3410,14 @@ class CollectProviderReadingEvidence private constructor(
                         ProviderWorkVerification.CANONICAL_METADATA_UNVERIFIED,
                     )
                 ) {
-                    if (assessment.sourceCreatorNames.isNotEmpty()) {
-                        put(
-                            "provider_source_creator_names",
-                            DiagnosticAttributeValue.Text(assessment.sourceCreatorNames.joinToString(" | ")),
-                        )
-                    }
-                    if (assessment.verifiedCreatorNames.isNotEmpty()) {
-                        put(
-                            "provider_verified_creator_names",
-                            DiagnosticAttributeValue.Text(assessment.verifiedCreatorNames.joinToString(" | ")),
-                        )
-                    }
+                    put(
+                        "provider_source_creator_count",
+                        DiagnosticAttributeValue.Number(assessment.sourceCreatorNames.size.toLong()),
+                    )
+                    put(
+                        "provider_verified_creator_count",
+                        DiagnosticAttributeValue.Number(assessment.verifiedCreatorNames.size.toLong()),
+                    )
                 }
                 diagnostics.canonicalTitleReference(titleId)?.let {
                     put("canonical_title_ref", DiagnosticAttributeValue.Text(it))
