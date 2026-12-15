@@ -2140,6 +2140,54 @@ class CollectProviderReadingEvidence private constructor(
         val supportedFamilies = supportedCollectionFamilies(target)
         val preferredFamily = MangaAllReadingIdentity.sourceId(preferredRef)
         val sourceLimit = maxOf(MAX_COVERAGE_CONTENDERS, supportedFamilies.size)
+        val retainUnscheduled = target.registration.descriptor.version.code in 17L..18L
+        val pendingAlternatives = linkedMapOf<ProviderBindingRef, ProviderWorkSourceAssessment>()
+        val pendingPreviews = mutableMapOf<ProviderBindingRef, NativePreview>()
+        fun remember(
+            sources: List<ProviderWorkSourceAssessment>,
+            previews: Map<ProviderBindingRef, NativePreview>,
+        ) {
+            if (!retainUnscheduled) return
+            sources.forEach { source ->
+                if (source.ref !in attemptedRefs && source.ref != preferredRef) {
+                    pendingAlternatives[source.ref] = source
+                    previews[source.ref]?.let { pendingPreviews[source.ref] = it }
+                }
+            }
+        }
+        fun markAttempted(sources: List<ProviderWorkSourceAssessment>) {
+            sources.forEach { source ->
+                attemptedRefs += source.ref
+                pendingAlternatives.remove(source.ref)
+                pendingPreviews.remove(source.ref)
+            }
+        }
+        suspend fun collectRemainingKnownSources(): ProviderReadingEvidenceCollection {
+            // The reservation protects still-undiscovered families during lookup.
+            // Once lookup is exhausted, spend unused slots on already corroborated
+            // HIDs instead of discarding their potentially complementary chapters.
+            val pending = pendingAlternatives.values.filter { it.ref !in attemptedRefs }
+            val rotation = sourceFamilyRotationIndex(canonicalTitleId, pending, clock() / 1_000L)
+            val remaining = balanceWorkSources(pending, startFamilyIndex = rotation)
+                .filter { MangaAllReadingIdentity.sourceId(it.ref) in supportedFamilies }
+                .take((sourceLimit - attemptedRefs.size).coerceAtLeast(0))
+            if (remaining.isNotEmpty()) {
+                val previews = pendingPreviews.toMap()
+                markAttempted(remaining)
+                val collected = collectUnresolvedWorkSources(
+                    canonicalTitleId = canonicalTitleId,
+                    target = target,
+                    sources = remaining,
+                    nativePreviews = previews,
+                    onPageCollected = onPageCollected,
+                    onProvisionalCursorReady = onProvisionalCursorReady,
+                )
+                accumulatedEvidence += collected.partialEvidence
+                accumulatedProgress += collected.cursorProgress
+                allLookupsComplete = false
+            }
+            return partialResult()
+        }
         // Fresh work-level evidence from discovery is already scoped to this
         // target and was recorded in the association repository. Collect it
         // before repeating lookup, while keeping the preferred binding intact.
@@ -2147,6 +2195,7 @@ class CollectProviderReadingEvidence private constructor(
             assessment.ref != preferredRef && assessment.canCollectProvisionalChapters &&
                 (!nativeOnly || MangaAllReadingIdentity.sourceId(assessment.ref) == "mangadot")
         }
+        remember(discoveredAlternatives, discovery?.nativePreviews.orEmpty())
         val retained = reserveSourceFamilySlots(
             discoveredAlternatives,
             attemptedRefs,
@@ -2156,7 +2205,7 @@ class CollectProviderReadingEvidence private constructor(
             startFamilyIndex = sourceFamilyRotationIndex(canonicalTitleId, discoveredAlternatives, clock() / 1_000L),
         )
         if (retained.isNotEmpty()) {
-            attemptedRefs += retained.map { it.ref }
+            markAttempted(retained)
             val collected = collectUnresolvedWorkSources(
                 canonicalTitleId = canonicalTitleId,
                 target = target,
@@ -2171,7 +2220,7 @@ class CollectProviderReadingEvidence private constructor(
             val visited = attemptedRefs.mapNotNull(MangaAllReadingIdentity::sourceId).toSet() +
                 listOfNotNull(preferredFamily)
             if (attemptedRefs.size >= sourceLimit || visited.containsAll(supportedFamilies)) {
-                return partialResult()
+                return collectRemainingKnownSources()
             }
         }
         for ((queryIndex, title) in titles.take(MAX_EMPTY_BINDING_FALLBACK_QUERIES).withIndex()) {
@@ -2186,6 +2235,7 @@ class CollectProviderReadingEvidence private constructor(
                     title = title,
                     requestedLanguage = target.facetId,
                     maxPages = if (fullSupplementation) MAX_LOOKUP_PAGES else MAX_EMPTY_BINDING_FALLBACK_LOOKUP_PAGES,
+                    timeoutMillis = MAX_CODE14_LOOKUP_MILLIS.takeIf { retainUnscheduled },
                     stopWhen = if (fullSupplementation) {
                         null
                     } else {
@@ -2232,6 +2282,11 @@ class CollectProviderReadingEvidence private constructor(
                         httpStatus = lookupResult.error.httpStatus,
                     )
                     allLookupsComplete = false
+                    if (retainUnscheduled && lookupResult.error.code == ProviderErrorCode.TIMEOUT &&
+                        pendingAlternatives.isNotEmpty()
+                    ) {
+                        break
+                    }
                     continue
                 }
                 is ProviderCallResult.Success -> lookupResult.value
@@ -2275,6 +2330,7 @@ class CollectProviderReadingEvidence private constructor(
             ).filter { assessment ->
                 assessment.ref != preferredRef && assessment.canCollectProvisionalChapters
             }
+            remember(eligible, nativePreviews)
             val verified = if (target.registration.descriptor.version.code in 12L..18L) {
                 reserveSourceFamilySlots(
                     eligible,
@@ -2332,7 +2388,7 @@ class CollectProviderReadingEvidence private constructor(
                     exactMatches = matches.size,
                     bindings = 0,
                 )
-                attemptedRefs += verified.map { it.ref }
+                markAttempted(verified)
                 val collected = collectUnresolvedWorkSources(
                     canonicalTitleId = canonicalTitleId,
                     target = target,
@@ -2346,16 +2402,20 @@ class CollectProviderReadingEvidence private constructor(
                 accumulatedProgress += collected.cursorProgress
                 val visitedFamilies = attemptedRefs.mapNotNull(MangaAllReadingIdentity::sourceId).toSet() +
                     listOfNotNull(preferredFamily)
-                if (attemptedRefs.size >= maxOf(MAX_COVERAGE_CONTENDERS, supportedFamilies.size) ||
-                    visitedFamilies.containsAll(supportedFamilies)
-                ) {
-                    return partialResult()
+                if (attemptedRefs.size >= sourceLimit || visitedFamilies.containsAll(supportedFamilies)) {
+                    return collectRemainingKnownSources()
                 }
                 // Another independently attested title may expose the missing
                 // source. Already collected HIDs are not read again in this round.
                 allLookupsComplete = false
             }
+            if (retainUnscheduled && lookup.partialErrorCode == ProviderErrorCode.TIMEOUT &&
+                pendingAlternatives.isNotEmpty()
+            ) {
+                break
+            }
         }
+        if (pendingAlternatives.isNotEmpty()) return collectRemainingKnownSources()
         // Only an exhaustively checked set of alternative queries can affirm
         // that the previously completed preferred-empty snapshot is complete.
         // Failed or bounded lookups remain partial and are retried later.
