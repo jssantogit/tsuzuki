@@ -648,7 +648,12 @@ class CollectProviderReadingEvidence private constructor(
             val receipt = advance.technicalInventory.takeIf { advance in verifiedTechnicalInventories }
             report(DiagnosticSourceScheduleReason.CURSOR_COMMIT_REQUESTED, DiagnosticOutcome.STARTED)
             try {
-                repository.commit(advance.copy(technicalInventory = receipt))
+                repository.commit(
+                    advance.copy(
+                        technicalInventory = receipt,
+                        technicalInventoryPrefix = advance.technicalInventoryPrefix.takeIf { receipt != null },
+                    ),
+                )
             } catch (error: CancellationException) {
                 report(DiagnosticSourceScheduleReason.CURSOR_COMMIT_FAILED, DiagnosticOutcome.CANCELLED)
                 throw error
@@ -2587,6 +2592,17 @@ class CollectProviderReadingEvidence private constructor(
                         val pageCount = (saved?.completedPages ?: 0) + acceptedPages
                         if (pageCount <= MAX_PROVISIONAL_CURSOR_PAGES) {
                             val recordedAt = clock()
+                            val prefix = initialPrefix.takeIf { requiresNativeGrant }
+                            val chapterCount = trustedPages.sumOf { it.first.size } + (prefix?.chapterKeys?.size ?: 0)
+                            val receipt = if (source.ref.providerId.value == "app.tsuzuki.mangaall" &&
+                                terminalScan && (saved == null || prefix != null) && lastAcceptedCursor == null &&
+                                recordedAt >= observedAt && acceptedPages == trustedPages.size && allRowsAccepted &&
+                                chapterCount in 1..16_000 && trustedPages.all { it.second == observedAt }
+                            ) {
+                                ProviderTechnicalInventoryReceipt(observedAt, pageCount, chapterCount)
+                            } else {
+                                null
+                            }
                             val advance = ProviderProvisionalCursorProgress(
                                 canonicalTitleId = canonicalTitleId,
                                 ref = source.ref,
@@ -2597,20 +2613,8 @@ class CollectProviderReadingEvidence private constructor(
                                 completedPages = pageCount,
                                 recordedAt = recordedAt,
                                 nativePrefix = nativePrefix.takeIf { proofActive },
-                                technicalInventory = if (source.ref.providerId.value == "app.tsuzuki.mangaall" &&
-                                    terminalScan && saved == null && lastAcceptedCursor == null &&
-                                    recordedAt >= observedAt && acceptedPages == trustedPages.size && allRowsAccepted &&
-                                    trustedPages.sumOf { it.first.size } in 1..16_000 &&
-                                    trustedPages.all { it.second == observedAt }
-                                ) {
-                                    ProviderTechnicalInventoryReceipt(
-                                        observedAt,
-                                        pageCount,
-                                        trustedPages.sumOf { it.first.size },
-                                    )
-                                } else {
-                                    null
-                                },
+                                technicalInventory = receipt,
+                                technicalInventoryPrefix = prefix.takeIf { receipt != null },
                             )
                             progress += advance
                             // Safe for the outer deadline: the validated source pages have
