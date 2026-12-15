@@ -20,10 +20,11 @@ internal object WebcomicsResponseShape {
         if (text.encodeToByteArray().size > ProviderHttpProtocol.MAX_RESPONSE_BODY_CHARS) {
             return ProviderWebcomicsResponseShape.UTF8_BYTES_OVER_192K
         }
+        if (!MangaAllFutureStrictJson.accepts(text)) return ProviderWebcomicsResponseShape.INVALID_JSON
         val root = runCatching { Json.parseToJsonElement(text) }.getOrNull()
             ?: return ProviderWebcomicsResponseShape.INVALID_JSON
         val envelope = root as? JsonObject ?: return ProviderWebcomicsResponseShape.NON_OBJECT
-        val code = (envelope["code"] as? JsonPrimitive)?.intOrNull
+        val code = (envelope["code"] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull
             ?: return ProviderWebcomicsResponseShape.MISSING_INTEGER_CODE
         if (code == 1208) return ProviderWebcomicsResponseShape.LOCKED_1208
         if (code != 1000) return ProviderWebcomicsResponseShape.OTHER_CODE
@@ -82,7 +83,7 @@ internal object WebcomicsResponseShape {
 
     private fun JsonObject.paginationNext(): Boolean? =
         (this["pagination"] as? JsonObject)?.get("next")?.let {
-            (it as? JsonPrimitive)?.booleanOrNull
+            (it as? JsonPrimitive)?.takeUnless { primitive -> primitive.isString }?.booleanOrNull
         }
 
     private fun JsonObject.hasMismatchedBookId(requestedBookId: String): Boolean {
@@ -94,6 +95,7 @@ internal object WebcomicsResponseShape {
 
     private fun String?.bookIdOrNull(): String? {
         val body = this ?: return null
+        if (!MangaAllFutureStrictJson.accepts(body)) return null
         val objectValue = runCatching { Json.parseToJsonElement(body) as? JsonObject }.getOrNull()
             ?: return null
         return (objectValue["book_id"] as? JsonPrimitive)
