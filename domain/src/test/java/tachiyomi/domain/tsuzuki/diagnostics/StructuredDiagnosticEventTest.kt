@@ -879,8 +879,10 @@ class StructuredDiagnosticEventTest {
         )
         requireNotNull(StructuredDiagnosticSanitizer.sanitize(rejected)).attributes shouldBe emptyMap()
         val wrongEvent = result.copy(name = DiagnosticEventName.CATALOG_DETAIL_RESULT)
-        requireNotNull(StructuredDiagnosticSanitizer.sanitize(wrongEvent)).attributes shouldBe
-            mapOf(DiagnosticAttribute.PROVIDER_ID to DiagnosticAttributeValue.Text("anilist"))
+        requireNotNull(StructuredDiagnosticSanitizer.sanitize(wrongEvent)).attributes shouldBe mapOf(
+            DiagnosticAttribute.PROVIDER_ID to DiagnosticAttributeValue.Text("anilist"),
+            DiagnosticAttribute.CATALOG_ITEM_REF to DiagnosticAttributeValue.Text("a".repeat(32)),
+        )
     }
 
     @Test
