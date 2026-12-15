@@ -5792,6 +5792,79 @@ class CollectProviderReadingEvidenceTest {
     }
 
     @Test
+    fun `code18 unreadable source checkpoint does not restart the HID or cancel a healthy sibling`() = runTest {
+        val mangaAll = ProviderId("app.tsuzuki.mangaall")
+        val metadataId = IntegrationId("mal")
+        val metadata = mockk<CanonicalMetadataSnapshotRepository>()
+        coEvery { metadata.get(canonicalTitle.id) } returns CanonicalMetadataSnapshot(
+            canonicalTitleId = canonicalTitle.id,
+            configurationFingerprint = "current",
+            metadata = ResolvedMetadata(
+                authors = ProvenancedMetadata(listOf("Hiromu Arakawa"), metadataId, externalId = "verified"),
+                externalIds = mapOf(metadataId to "verified"),
+            ),
+            refreshedAt = 42L,
+        )
+        val failing = ProviderWorkCandidate(
+            externalWorkId = "mangafire:failing",
+            title = canonicalTitle.displayTitle,
+            language = "en",
+            authors = listOf("Hiromu Arakawa"),
+            detailOutcome = ProviderWorkDetailOutcome.VERIFIED_NO_ALIASES,
+            coverageOutcome = ProviderCoverageOutcome.OBSERVED,
+            coverageObservedCount = 1,
+        )
+        val healthy = failing.copy(externalWorkId = "mangafire:healthy")
+        val bindings = MemoryBindingRepository()
+        val reads = mutableListOf<ProviderBindingRef>()
+        val cursors = mockk<ProviderProvisionalCursorRepository>()
+        coEvery { cursors.get(any(), any(), any(), any()) } returns null
+        coEvery {
+            cursors.get(any(), ProviderBindingRef(mangaAll, "en", failing.externalWorkId), any(), any())
+        } throws IllegalStateException("Unreadable checkpoint fixture")
+        val collector = CollectProviderReadingEvidence(
+            canonicalTitleRepository = titleRepository(canonicalTitle),
+            providerRegistry = registry(provider = mangaAll, versionCode = 18L),
+            gateway = gateway(
+                lookupHandler = {
+                    ProviderCallResult.Success(ProviderPage(listOf(failing, healthy), null))
+                },
+                chaptersHandler = { request ->
+                    reads += request.binding
+                    check(request.binding.externalWorkId == healthy.externalWorkId)
+                    ProviderCallResult.Success(
+                        ProviderPage(
+                            listOf(
+                                ProviderChapterObservation(
+                                    "mangafire:healthy-2", "Chapter 2", 2.0, language = "en",
+                                ),
+                            ),
+                            null,
+                        ),
+                    )
+                },
+                expectedProviderId = mangaAll,
+            ),
+            bindingRepository = bindings,
+            evidenceAdapter = ProviderChapterEvidenceAdapter(),
+            clock = { 42L },
+            canonicalMetadataSnapshotRepository = metadata,
+            workSourceAssociationRepository = MemoryWorkSourceAssociationRepository(),
+            provisionalCursorRepository = cursors,
+        )
+        val result = collector.execute(canonicalTitle.id)
+        val healthyRef = ProviderBindingRef(mangaAll, "en", healthy.externalWorkId)
+        result.partialEvidence.single().producerId shouldBe healthyRef.evidenceProducerId()
+        result.partialEvidence.single().externalChapterKey shouldBe "mangafire:healthy-2"
+        result.snapshots shouldBe emptyList()
+        result.complete shouldBe false
+        result.cursorProgress.all { it.ref == healthyRef } shouldBe true
+        reads.count { it.externalWorkId == failing.externalWorkId } shouldBe 0
+        reads.count { it == healthyRef } shouldBe 1
+        bindings.getByTitle(canonicalTitle.id) shouldBe emptyList()
+    }
+
+    @Test
     fun `MangaAll incomplete lookup retains provisional chapters without binding`() = runBlocking<Unit> {
         val mangaAll = ProviderId("app.tsuzuki.mangaall")
         val metadataId = IntegrationId("mal")
