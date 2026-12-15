@@ -370,7 +370,14 @@ class DefaultProviderHttpHostService(
                             webtoonSearchShape = WebtoonSearchResponseShape.inspect(text)
                         }
                         if (received.code == 200 && received.request.url.host == "www.webtoons.com") {
-                            webtoonDocumentShape = WebtoonDocumentResponseShape.inspect(text, mangaAllOperation)
+                            val url = received.request.url
+                            webtoonDocumentShape = WebtoonDocumentResponseShape.inspect(
+                                text = text,
+                                operation = mangaAllOperation,
+                                requestedPath = url.encodedPath,
+                                requestedTitleNo = url.queryParameterValues("title_no").singleOrNull(),
+                                requestedEpisodeNo = url.queryParameterValues("episode_no").singleOrNull(),
+                            )
                         }
                         if (received.code == 200 &&
                             received.request.url.host == "official-website-api.webcomicsapp.com" &&

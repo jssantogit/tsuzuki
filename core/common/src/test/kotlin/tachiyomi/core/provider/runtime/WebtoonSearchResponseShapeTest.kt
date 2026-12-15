@@ -31,6 +31,41 @@ class WebtoonSearchResponseShapeTest {
     }
 
     @Test
+    fun `exact public identity diagnostics distinguish regional-only references from wrong work and episode`() {
+        val inventory = ProviderMangaAllHttpOperation.INVENTORY
+        val viewer = ProviderMangaAllHttpOperation.READER_ACCESS
+        val work = "/en/fantasy/fixture"
+        val list = "$work/list?title_no=3349"
+        val regional = "https://usw.webtoons.com"
+        val desktop = "https://www.webtoons.com"
+        fun canonical(url: String) = "<link rel='canonical' href='$url'>"
+        fun listShape(html: String) = WebtoonDocumentResponseShape.inspect(html, inventory, "$work/list", "3349")
+        val rows = "<li data-episode-no='1'>"
+        listShape(canonical(regional + list) + rows) shouldBe
+            ProviderWebtoonDocumentShape.INVENTORY_REGIONAL_REFERENCE_ONLY
+        listShape(canonical(desktop + list) + rows) shouldBe ProviderWebtoonDocumentShape.INVENTORY_MARKERS_PRESENT
+        listShape(canonical(list) + rows) shouldBe ProviderWebtoonDocumentShape.INVENTORY_MARKERS_PRESENT
+        listShape(canonical(regional + list) + canonical(desktop + list) + rows) shouldBe
+            ProviderWebtoonDocumentShape.INVENTORY_MARKERS_PRESENT
+        listShape(canonical(regional + list.replace("3349", "3350")) + rows) shouldBe
+            ProviderWebtoonDocumentShape.INVENTORY_IDENTITY_MISMATCH
+        listShape(canonical("https://usw.webtoons.com.evil.invalid" + list) + rows) shouldBe
+            ProviderWebtoonDocumentShape.INVENTORY_IDENTITY_MISMATCH
+        val path = "$work/episode-one/viewer"
+        val query = "?title_no=3349&amp;episode_no=1"
+        val images = "<div id='_imageList'><img data-url='x'>"
+        fun viewerShape(html: String) = WebtoonDocumentResponseShape.inspect(html, viewer, path, "3349", "1")
+        viewerShape(canonical(regional + path + query) + images) shouldBe
+            ProviderWebtoonDocumentShape.VIEWER_REGIONAL_REFERENCE_ONLY
+        viewerShape(canonical(desktop + path + query) + images) shouldBe
+            ProviderWebtoonDocumentShape.VIEWER_MARKERS_PRESENT
+        viewerShape(canonical(desktop + path + query.replace("episode_no=1", "episode_no=2")) + images) shouldBe
+            ProviderWebtoonDocumentShape.VIEWER_IDENTITY_MISMATCH
+        viewerShape(canonical(regional + path + query + "&amp;episode_no=2") + images) shouldBe
+            ProviderWebtoonDocumentShape.VIEWER_IDENTITY_MISMATCH
+    }
+
+    @Test
     fun `classifies parser prerequisites without keeping HTML or URLs`() {
         WebtoonSearchResponseShape.inspect("") shouldBe ProviderWebtoonSearchShape.EMPTY
         WebtoonSearchResponseShape.inspect("<HTML><body>unrecognized</body></HTML>") shouldBe
