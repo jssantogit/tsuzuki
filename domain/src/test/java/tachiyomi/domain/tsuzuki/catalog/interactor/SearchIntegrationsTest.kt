@@ -2140,8 +2140,20 @@ class SearchIntegrationsTest {
         search.projectSearchResults(rows, evidence) shouldBe listOf(kitsu)
 
         val wrong = provider(bangumi, listOf("Oda Eiichirou"), workId = "other")
-        val rejected = SearchIntegrations(registry(metadataProviders = listOf(mu, wrong)))
-        rejected.projectSearchResults(rows, rejected.fetchSearchDuplicateEvidence(rows)) shouldBe rows
+        val rejectedRecorder = RecordingStructuredDiagnosticRecorder()
+        val rejected = SearchIntegrations(registry(metadataProviders = listOf(mu, wrong)), rejectedRecorder)
+        val rejectedTrace = DiagnosticTrace.start(
+            recorder = rejectedRecorder,
+            workflow = DiagnosticWorkflow.CATALOG_SEARCH,
+            subsystem = DiagnosticSubsystem.CATALOG,
+        )
+        val rejectedEvidence = rejected.fetchSearchDuplicateEvidence(rows, trace = rejectedTrace)
+        rejected.projectSearchResults(rows, rejectedEvidence) shouldBe rows
+        val rejectedAliasEvent = rejectedRecorder.events.single {
+            it.name == DiagnosticEventName.CATALOG_CREATOR_ALIAS_RESULT
+        }
+        rejectedAliasEvent.attributes["creator_alias_query_outcome"] shouldBe
+            DiagnosticAttributeValue.Code(DiagnosticCreatorAliasQueryOutcome.REJECTED)
 
         var aliasCalls = 0
         val roleMu = provider(updates, listOf("ODA Eiichirou"), onAliasCall = { aliasCalls++ })
