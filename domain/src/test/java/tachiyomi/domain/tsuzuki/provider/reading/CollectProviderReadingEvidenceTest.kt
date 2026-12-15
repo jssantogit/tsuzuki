@@ -5817,6 +5817,7 @@ class CollectProviderReadingEvidenceTest {
         val healthy = failing.copy(externalWorkId = "mangafire:healthy")
         val bindings = MemoryBindingRepository()
         val reads = mutableListOf<ProviderBindingRef>()
+        val recorder = CapturingProviderDiagnostics(captureActive = true)
         val cursors = mockk<ProviderProvisionalCursorRepository>()
         coEvery { cursors.get(any(), any(), any(), any()) } returns null
         coEvery {
@@ -5851,6 +5852,7 @@ class CollectProviderReadingEvidenceTest {
             canonicalMetadataSnapshotRepository = metadata,
             workSourceAssociationRepository = MemoryWorkSourceAssociationRepository(),
             provisionalCursorRepository = cursors,
+            diagnostics = recorder,
         )
         val result = collector.execute(canonicalTitle.id)
         val healthyRef = ProviderBindingRef(mangaAll, "en", healthy.externalWorkId)
@@ -5858,10 +5860,17 @@ class CollectProviderReadingEvidenceTest {
         result.partialEvidence.single().externalChapterKey shouldBe "mangafire:healthy-2"
         result.snapshots shouldBe emptyList()
         result.complete shouldBe false
-        result.cursorProgress.all { it.ref == healthyRef } shouldBe true
+        result.cursorProgress.single().ref shouldBe healthyRef
         reads.count { it.externalWorkId == failing.externalWorkId } shouldBe 0
         reads.count { it == healthyRef } shouldBe 1
         bindings.getByTitle(canonicalTitle.id) shouldBe emptyList()
+        val failure = recorder.events.single {
+            it.name == DiagnosticEventName.PROVIDER_READING_SOURCE_SCHEDULE &&
+                it.attributes["source_schedule_reason"] ==
+                DiagnosticAttributeValue.Code(DiagnosticSourceScheduleReason.CURSOR_READ_FAILED)
+        }
+        failure.outcome shouldBe DiagnosticOutcome.THREW
+        checkNotNull(failure.operationId)
     }
 
     @Test
