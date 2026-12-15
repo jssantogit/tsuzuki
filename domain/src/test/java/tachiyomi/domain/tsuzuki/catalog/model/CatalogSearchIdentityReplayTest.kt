@@ -851,9 +851,20 @@ class CatalogSearchIdentityReplayTest {
             ),
         )
 
-        mergeSearchCatalogItemsByVerifiedIdentity(rows).let { quarantined ->
-            quarantined.size shouldBe 3
-            quarantined.all(CatalogItem::hasIdentityConflict) shouldBe true
+        // The exact Kitsu -> AniList edge is independently corroborated.
+        // Without verified aliases, only the conflicting MAL claim is quarantined;
+        // the clean Kitsu/AniList pair must not inherit that disputed MAL identity.
+        mergeSearchCatalogItemsByVerifiedIdentity(rows).let { withoutAliases ->
+            withoutAliases.size shouldBe 2
+            val isolatedMal = withoutAliases.single { it.provider == "mal" }
+            isolatedMal.hasIdentityConflict shouldBe true
+            isolatedMal.externalIds shouldBe mapOf("mal" to "166841")
+            val independentAniListGroup = withoutAliases.single { it.externalIds["kitsu"] == "77206" }
+            independentAniListGroup.hasIdentityConflict shouldBe false
+            independentAniListGroup.externalIds shouldBe mapOf(
+                "kitsu" to "77206",
+                "anilist" to "150059",
+            )
         }
         val merged = mergeSearchCatalogItemsByVerifiedIdentity(rows, aliases).single()
         merged.hasIdentityConflict shouldBe false
