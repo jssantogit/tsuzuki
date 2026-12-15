@@ -81,7 +81,7 @@ class RefreshChapterEvidenceProviderReadingTest {
         )
         val resumed = progress.copy(
             expectedCursor = ProviderCursor("m1:317:en:0123456789abcdef:1"),
-            technicalInventoryPrefix = prefix,
+            terminalNativePrefix = prefix,
         )
         verifiesTechnicalInventory(titleId, resumed, rows.drop(1), rows) shouldBe true
         verifiesTechnicalInventory(titleId, resumed, rows.drop(1), rows.drop(1)) shouldBe false

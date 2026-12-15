@@ -1070,7 +1070,7 @@ internal fun verifiesFreshTechnicalInventory(
     persisted: List<ChapterEvidence>,
 ): Boolean {
     val receipt = advance.technicalInventory ?: return false
-    val prefix = advance.technicalInventoryPrefix
+    val prefix = advance.terminalNativePrefix
     val priorKeys = prefix?.chapterKeys.orEmpty()
     val cursor = advance.expectedCursor
     if (advance.canonicalTitleId != canonicalTitleId ||

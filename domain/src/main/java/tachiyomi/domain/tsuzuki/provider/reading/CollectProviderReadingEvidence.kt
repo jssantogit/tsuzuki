@@ -648,12 +648,7 @@ class CollectProviderReadingEvidence private constructor(
             val receipt = advance.technicalInventory.takeIf { advance in verifiedTechnicalInventories }
             report(DiagnosticSourceScheduleReason.CURSOR_COMMIT_REQUESTED, DiagnosticOutcome.STARTED)
             try {
-                repository.commit(
-                    advance.copy(
-                        technicalInventory = receipt,
-                        technicalInventoryPrefix = advance.technicalInventoryPrefix.takeIf { receipt != null },
-                    ),
-                )
+                repository.commit(advance.copy(technicalInventory = receipt))
             } catch (error: CancellationException) {
                 report(DiagnosticSourceScheduleReason.CURSOR_COMMIT_FAILED, DiagnosticOutcome.CANCELLED)
                 throw error
@@ -2614,7 +2609,7 @@ class CollectProviderReadingEvidence private constructor(
                                 recordedAt = recordedAt,
                                 nativePrefix = nativePrefix.takeIf { proofActive },
                                 technicalInventory = receipt,
-                                technicalInventoryPrefix = prefix.takeIf { receipt != null },
+                                terminalNativePrefix = prefix.takeIf { terminalScan && lastAcceptedCursor == null },
                             )
                             progress += advance
                             // Safe for the outer deadline: the validated source pages have

@@ -85,7 +85,7 @@ class ProviderProvisionalCursorRepositoryImpl(
         if (next == null) {
             // A full fresh scan may record an independent technical receipt
             // without altering another refresh's cursor or editorial watermark.
-            val prefix = progress.technicalInventoryPrefix
+            val prefix = progress.terminalNativePrefix
             val expectedCursor = progress.expectedCursor?.value
             val receiptAuthorized = if (prefix == null) {
                 expectedCursor == null

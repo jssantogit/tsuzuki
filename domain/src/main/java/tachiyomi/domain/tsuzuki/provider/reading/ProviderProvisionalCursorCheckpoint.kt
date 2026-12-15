@@ -60,7 +60,7 @@ data class ProviderProvisionalCursorProgress(
     val recordedAt: Long,
     val nativePrefix: NativeMangaDotInventoryPrefix? = null,
     val technicalInventory: ProviderTechnicalInventoryReceipt? = null,
-    val technicalInventoryPrefix: NativeMangaDotInventoryPrefix? = null,
+    val terminalNativePrefix: NativeMangaDotInventoryPrefix? = null,
 ) {
     init {
         require(canonicalTitleId.isNotBlank())
@@ -68,7 +68,14 @@ data class ProviderProvisionalCursorProgress(
         require(completedPages in 1..MAX_PROVISIONAL_CURSOR_PAGES)
         require(recordedAt >= 0)
         require(expectedCursor != nextCursor || nextCursor == null)
-        require(technicalInventoryPrefix == null || technicalInventory != null)
+        require(
+            terminalNativePrefix == null ||
+                (
+                    expectedCursor != null && nextCursor == null &&
+                        MangaAllNativeChapterCoverage.supports(providerVersionCode, ref) &&
+                        terminalNativePrefix.matches(ref, expectedCursor)
+                    ),
+        )
         require(
             technicalInventory == null ||
                 (
@@ -76,12 +83,12 @@ data class ProviderProvisionalCursorProgress(
                         technicalInventory.completedPages == completedPages &&
                         technicalInventory.observedAt <= recordedAt &&
                         (
-                            expectedCursor == null && technicalInventoryPrefix == null ||
-                                expectedCursor != null && technicalInventoryPrefix != null &&
+                            expectedCursor == null && terminalNativePrefix == null ||
+                                expectedCursor != null && terminalNativePrefix != null &&
                                 MangaAllNativeChapterCoverage.supports(providerVersionCode, ref) &&
-                                technicalInventoryPrefix.matches(ref, expectedCursor) &&
-                                technicalInventoryPrefix.observedAt == technicalInventory.observedAt &&
-                                technicalInventoryPrefix.chapterKeys.size <= technicalInventory.chapterCount
+                                terminalNativePrefix.matches(ref, expectedCursor) &&
+                                terminalNativePrefix.observedAt == technicalInventory.observedAt &&
+                                terminalNativePrefix.chapterKeys.size <= technicalInventory.chapterCount
                             )
                     ),
         )
@@ -135,6 +142,7 @@ interface ProviderProvisionalCursorRepository {
                 nextCursor = null,
                 completedPages = checkpoint.completedPages,
                 recordedAt = recordedAt,
+                terminalNativePrefix = checkpoint.nativePrefix,
             ),
         )
     }
