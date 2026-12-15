@@ -5947,6 +5947,98 @@ class CollectProviderReadingEvidenceTest {
     }
 
     @Test
+    fun `code18 unreadable final source authorization cannot erase healthy sibling evidence`() = runTest {
+        val mangaAll = ProviderId("app.tsuzuki.mangaall")
+        val metadataId = IntegrationId("mal")
+        val metadata = mockk<CanonicalMetadataSnapshotRepository>()
+        coEvery { metadata.get(canonicalTitle.id) } returns CanonicalMetadataSnapshot(
+            canonicalTitleId = canonicalTitle.id,
+            configurationFingerprint = "current",
+            metadata = ResolvedMetadata(
+                authors = ProvenancedMetadata(listOf("Hiromu Arakawa"), metadataId, externalId = "verified"),
+                externalIds = mapOf(metadataId to "verified"),
+            ),
+            refreshedAt = 42L,
+        )
+        val failing = ProviderWorkCandidate(
+            externalWorkId = "mangafire:failing",
+            title = canonicalTitle.displayTitle,
+            language = "en",
+            authors = listOf("Hiromu Arakawa"),
+            detailOutcome = ProviderWorkDetailOutcome.VERIFIED_NO_ALIASES,
+            coverageOutcome = ProviderCoverageOutcome.OBSERVED,
+            coverageObservedCount = 1,
+        )
+        val healthy = failing.copy(externalWorkId = "mangafire:healthy")
+        val bindings = MemoryBindingRepository()
+        val reads = mutableListOf<ProviderBindingRef>()
+        val recorder = CapturingProviderDiagnostics(captureActive = true)
+        val failingRef = ProviderBindingRef(mangaAll, "en", failing.externalWorkId)
+        var failingRead = false
+        var authorizationChecksAfterRead = 0
+        val stored = MemoryWorkSourceAssociationRepository()
+        val associations = object : ProviderWorkSourceAssociationRepository by stored {
+            override suspend fun get(ref: ProviderBindingRef): ProviderWorkSourceAssociation? {
+                if (ref == failingRef && failingRead && ++authorizationChecksAfterRead >= 2) {
+                    error("Unreadable association fixture")
+                }
+                return stored.get(ref)
+            }
+        }
+        val collector = CollectProviderReadingEvidence(
+            canonicalTitleRepository = titleRepository(canonicalTitle),
+            providerRegistry = registry(provider = mangaAll, versionCode = 18L),
+            gateway = gateway(
+                lookupHandler = {
+                    ProviderCallResult.Success(ProviderPage(listOf(failing, healthy), null))
+                },
+                chaptersHandler = { request ->
+                    reads += request.binding
+                    val failingSource = request.binding == failingRef
+                    if (failingSource) failingRead = true
+                    ProviderCallResult.Success(
+                        ProviderPage(
+                            listOf(
+                                ProviderChapterObservation(
+                                    if (failingSource) "mangafire:failed-2" else "mangafire:healthy-2",
+                                    "Chapter 2",
+                                    2.0,
+                                    language = "en",
+                                ),
+                            ),
+                            null,
+                        ),
+                    )
+                },
+                expectedProviderId = mangaAll,
+            ),
+            bindingRepository = bindings,
+            evidenceAdapter = ProviderChapterEvidenceAdapter(),
+            clock = { 42L },
+            canonicalMetadataSnapshotRepository = metadata,
+            workSourceAssociationRepository = associations,
+            diagnostics = recorder,
+        )
+        val result = collector.execute(canonicalTitle.id)
+        val healthyRef = ProviderBindingRef(mangaAll, "en", healthy.externalWorkId)
+        result.partialEvidence.single().producerId shouldBe healthyRef.evidenceProducerId()
+        result.partialEvidence.single().externalChapterKey shouldBe "mangafire:healthy-2"
+        result.snapshots shouldBe emptyList()
+        result.complete shouldBe false
+        result.cursorProgress.single().ref shouldBe healthyRef
+        reads.count { it == failingRef } shouldBe 1
+        reads.count { it == healthyRef } shouldBe 1
+        bindings.getByTitle(canonicalTitle.id) shouldBe emptyList()
+        val failure = recorder.events.single {
+            it.name == DiagnosticEventName.PROVIDER_READING_SOURCE_SCHEDULE &&
+                it.attributes["source_schedule_reason"] ==
+                DiagnosticAttributeValue.Code(DiagnosticSourceScheduleReason.AUTHORIZATION_CHECK_FAILED)
+        }
+        failure.outcome shouldBe DiagnosticOutcome.THREW
+        checkNotNull(failure.operationId)
+    }
+
+    @Test
     fun `MangaAll incomplete lookup retains provisional chapters without binding`() = runBlocking<Unit> {
         val mangaAll = ProviderId("app.tsuzuki.mangaall")
         val metadataId = IntegrationId("mal")
