@@ -212,6 +212,43 @@ class KitsuRestCreatorCreditsTest {
     }
 
     @Test
+    fun `public REST legacy include is attempted only after an explicit modern contract rejection`() = runTest {
+        val modern = Json.decodeFromString<KitsuRestCreatorDocument>(fixture)
+        val legacy = Json.decodeFromString<KitsuRestCreatorDocument>(
+            fixture.replace("\"staff\"", "\"mangaStaff\"").replace("mediaStaff", "mangaStaff"),
+        )
+        val calls = mutableListOf<String>()
+        val recovered = fetchKitsuRestCreatorCredits("35") { include ->
+            calls += include
+            when (include) {
+                "staff.person" -> KitsuRestCreatorAttempt.UnsupportedInclude
+                "mangaStaff.person" -> KitsuRestCreatorAttempt.Document(legacy)
+                else -> error("Unexpected include")
+            }
+        }
+        recovered shouldBe legacy.toPublicCredits("35")
+        calls shouldBe listOf("staff.person", "mangaStaff.person")
+
+        for (attempt in listOf(
+            KitsuRestCreatorAttempt.Document(modern),
+            KitsuRestCreatorAttempt.Document(modern.copy(data = modern.data.copy(id = "99"))),
+            KitsuRestCreatorAttempt.Failed,
+        )) {
+            calls.clear()
+            val result = fetchKitsuRestCreatorCredits("35") {
+                calls += it
+                attempt
+            }
+            result shouldBe if (attempt == KitsuRestCreatorAttempt.Document(modern)) {
+                modern.toPublicCredits("35")
+            } else {
+                null
+            }
+            calls shouldBe listOf("staff.person")
+        }
+    }
+
+    @Test
     fun `caller cancellation never starts the REST fallback`() = runTest {
         var restCalls = 0
         val lookup = async {
