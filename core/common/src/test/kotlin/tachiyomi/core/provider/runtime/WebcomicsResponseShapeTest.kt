@@ -14,8 +14,16 @@ class WebcomicsResponseShapeTest {
         val detail = """{"code":1000,"data":{"book_id":"1","name":"Example"}}"""
         WebcomicsResponseShape.inspect(detail, ProviderMangaAllHttpOperation.DETAIL, """{"book_id":"1"}""") shouldBe
             ProviderWebcomicsResponseShape.DETAIL_VALID
-        WebcomicsResponseShape.inspect(detail, ProviderMangaAllHttpOperation.DETAIL, """{"book_id":"2"}""") shouldBe
-            ProviderWebcomicsResponseShape.DETAIL_BOOK_ID_MISMATCH
+        WebcomicsResponseShape.inspect(
+            detail,
+            ProviderMangaAllHttpOperation.DETAIL,
+            """{"book_id":"2"}""",
+        ) shouldBe ProviderWebcomicsResponseShape.DETAIL_BOOK_ID_MISMATCH
+        WebcomicsResponseShape.inspect(
+            """{"code":1000,"data":{"book_id":null,"name":"Example"}}""",
+            ProviderMangaAllHttpOperation.DETAIL,
+            """{"book_id":"1"}""",
+        ) shouldBe ProviderWebcomicsResponseShape.DETAIL_VALID
 
         val inventory = """{"code":1000,"data":{"book_id":"1","list":[{"id":"1"}],"pagination":{"next":false}}}"""
         WebcomicsResponseShape.inspect(
@@ -37,16 +45,33 @@ class WebcomicsResponseShapeTest {
             ProviderWebcomicsResponseShape.INVALID_JSON
         WebcomicsResponseShape.inspect("[]", ProviderMangaAllHttpOperation.SEARCH, null) shouldBe
             ProviderWebcomicsResponseShape.NON_OBJECT
-        WebcomicsResponseShape.inspect("""{"code":"1000","data":{}}""", ProviderMangaAllHttpOperation.SEARCH, null) shouldBe
-            ProviderWebcomicsResponseShape.MISSING_INTEGER_CODE
+        WebcomicsResponseShape.inspect(
+            """{"code":"1000","data":{}}""",
+            ProviderMangaAllHttpOperation.SEARCH,
+            null,
+        ) shouldBe ProviderWebcomicsResponseShape.MISSING_INTEGER_CODE
         WebcomicsResponseShape.inspect("""{"code":1208}""", ProviderMangaAllHttpOperation.READER_ACCESS, null) shouldBe
             ProviderWebcomicsResponseShape.LOCKED_1208
-        WebcomicsResponseShape.inspect("""{"code":5000,"data":{}}""", ProviderMangaAllHttpOperation.SEARCH, null) shouldBe
-            ProviderWebcomicsResponseShape.OTHER_CODE
-        WebcomicsResponseShape.inspect("""{"code":1000}""", ProviderMangaAllHttpOperation.SEARCH, null) shouldBe
-            ProviderWebcomicsResponseShape.SUCCESS_DATA_MISSING
-        WebcomicsResponseShape.inspect("""{"code":1000,"data":[]}""", ProviderMangaAllHttpOperation.SEARCH, null) shouldBe
-            ProviderWebcomicsResponseShape.SUCCESS_DATA_NOT_OBJECT
+        WebcomicsResponseShape.inspect(
+            """{"code":5000,"data":{}}""",
+            ProviderMangaAllHttpOperation.SEARCH,
+            null,
+        ) shouldBe ProviderWebcomicsResponseShape.OTHER_CODE
+        WebcomicsResponseShape.inspect(
+            """{"code":1000}""",
+            ProviderMangaAllHttpOperation.SEARCH,
+            null,
+        ) shouldBe ProviderWebcomicsResponseShape.SUCCESS_DATA_MISSING
+        WebcomicsResponseShape.inspect(
+            """{"code":1000,"data":null}""",
+            ProviderMangaAllHttpOperation.SEARCH,
+            null,
+        ) shouldBe ProviderWebcomicsResponseShape.SUCCESS_DATA_MISSING
+        WebcomicsResponseShape.inspect(
+            """{"code":1000,"data":[]}""",
+            ProviderMangaAllHttpOperation.SEARCH,
+            null,
+        ) shouldBe ProviderWebcomicsResponseShape.SUCCESS_DATA_NOT_OBJECT
         WebcomicsResponseShape.inspect(
             """{"code":1000,"data":{"list":[],"pagination":{"next":true}}}""",
             ProviderMangaAllHttpOperation.SEARCH,
