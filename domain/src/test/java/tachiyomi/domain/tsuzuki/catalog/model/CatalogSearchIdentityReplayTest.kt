@@ -851,21 +851,35 @@ class CatalogSearchIdentityReplayTest {
             ),
         )
 
-        // The exact Kitsu -> AniList edge is independently corroborated.
-        // Without verified aliases, only the conflicting MAL claim is quarantined;
-        // the clean Kitsu/AniList pair must not inherit that disputed MAL identity.
-        mergeSearchCatalogItemsByVerifiedIdentity(rows).let { withoutAliases ->
-            withoutAliases.size shouldBe 2
-            val isolatedMal = withoutAliases.single { it.provider == "mal" }
+        fun assertKitsuAniOnly(items: List<CatalogItem>) {
+            items.size shouldBe 2
+            val isolatedMal = items.single { it.provider == "mal" }
             isolatedMal.hasIdentityConflict shouldBe true
             isolatedMal.externalIds shouldBe mapOf("mal" to "166841")
-            val independentAniListGroup = withoutAliases.single { it.externalIds["kitsu"] == "77206" }
+            val independentAniListGroup = items.single { it.externalIds["kitsu"] == "77206" }
             independentAniListGroup.hasIdentityConflict shouldBe false
             independentAniListGroup.externalIds shouldBe mapOf(
                 "kitsu" to "77206",
                 "anilist" to "150059",
             )
         }
+        fun assertMalAniOnly(items: List<CatalogItem>) {
+            items.size shouldBe 2
+            val isolatedKitsu = items.single { it.provider == "kitsu" }
+            isolatedKitsu.hasIdentityConflict shouldBe true
+            isolatedKitsu.externalIds shouldBe mapOf("kitsu" to "77206")
+            val independentMalAniGroup = items.single { it.provider == "mal" }
+            independentMalAniGroup.hasIdentityConflict shouldBe false
+            independentMalAniGroup.externalIds shouldBe mapOf(
+                "mal" to "166841",
+                "anilist" to "150059",
+            )
+        }
+
+        // The exact Kitsu -> AniList edge is independently corroborated.
+        // Without verified aliases, only the conflicting MAL claim is quarantined;
+        // the clean Kitsu/AniList pair must not inherit that disputed MAL identity.
+        assertKitsuAniOnly(mergeSearchCatalogItemsByVerifiedIdentity(rows))
         val merged = mergeSearchCatalogItemsByVerifiedIdentity(rows, aliases).single()
         merged.hasIdentityConflict shouldBe false
         merged.externalIds shouldBe mapOf(
@@ -883,11 +897,11 @@ class CatalogSearchIdentityReplayTest {
         val twoDayConflict = adjacentRows.map { item ->
             item.copy(startDate = if (item.provider == "mal") "2021-09-28" else item.startDate)
         }
-        mergeSearchCatalogItemsByVerifiedIdentity(twoDayConflict, aliases).size shouldBe 3
+        assertKitsuAniOnly(mergeSearchCatalogItemsByVerifiedIdentity(twoDayConflict, aliases))
         val conflictingExtent = rows.map { item ->
             item.copy(chapterCount = if (item.provider == "kitsu") 171 else item.chapterCount)
         }
-        mergeSearchCatalogItemsByVerifiedIdentity(conflictingExtent, aliases).size shouldBe 3
+        assertMalAniOnly(mergeSearchCatalogItemsByVerifiedIdentity(conflictingExtent, aliases))
 
         val wrongRole = mapOf(
             ani.provider to ani.providerId to listOf(
@@ -898,9 +912,9 @@ class CatalogSearchIdentityReplayTest {
                 SearchCreatorAliasGroup(CreatorCreditRole.AUTHOR, setOf("CreativeSUMM")),
             ),
         )
-        mergeSearchCatalogItemsByVerifiedIdentity(rows, wrongRole).size shouldBe 3
+        assertKitsuAniOnly(mergeSearchCatalogItemsByVerifiedIdentity(rows, wrongRole))
         val wrongWork = mapOf(("anilist" to "unrelated") to aliases.getValue(ani.provider to ani.providerId))
-        mergeSearchCatalogItemsByVerifiedIdentity(rows, wrongWork).size shouldBe 3
+        assertKitsuAniOnly(mergeSearchCatalogItemsByVerifiedIdentity(rows, wrongWork))
         val wrongCrosswalk = ani.copy(externalIds = mapOf("mal" to "999"))
         mergeSearchCatalogItemsByVerifiedIdentity(
             rows.map {
