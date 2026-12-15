@@ -61,7 +61,7 @@ class RefreshChapterEvidenceProviderReadingTest {
         )
         val rows = listOf(row("mangadot:uploads:1"), row("mangadot:uploads:2"))
         fun verifies(persisted: List<ChapterEvidence>, expected: List<ChapterEvidence> = rows) =
-            verifiesFreshTechnicalInventory(titleId, progress, expected, persisted)
+            verifiesTechnicalInventory(titleId, progress, expected, persisted)
 
         verifies(rows) shouldBe true
         verifies(rows + row("mangadot:uploads:3", 41L)) shouldBe true
@@ -72,7 +72,27 @@ class RefreshChapterEvidenceProviderReadingTest {
         verifies(rows, listOf(rows.first(), rows.first())) shouldBe false
         verifies(rows, rows.map { it.copy(providerMetadata = ProviderEvidenceMetadata(language = "es")) }) shouldBe false
         verifies(rows, rows.map { it.copy(producerId = "other") }) shouldBe false
-        verifiesFreshTechnicalInventory(
+        verifies(rows.map { it.copy(rawLabel = "Different label") }) shouldBe false
+
+        val prefix = NativeMangaDotInventoryPrefix(
+            "0123456789abcdef",
+            42L,
+            listOf("mangadot:uploads:1"),
+        )
+        val resumed = progress.copy(
+            expectedCursor = ProviderCursor("m1:317:en:0123456789abcdef:1"),
+            technicalInventoryPrefix = prefix,
+        )
+        verifiesTechnicalInventory(titleId, resumed, rows.drop(1), rows) shouldBe true
+        verifiesTechnicalInventory(titleId, resumed, rows.drop(1), rows.drop(1)) shouldBe false
+        verifiesTechnicalInventory(titleId, resumed, rows.take(1), rows) shouldBe false
+        verifiesTechnicalInventory(titleId, resumed, rows.drop(1), rows.map { it.copy(observedAt = 43L) }) shouldBe
+            false
+        val emptyTerminal = resumed.copy(
+            technicalInventory = ProviderTechnicalInventoryReceipt(42L, 2, 1),
+        )
+        verifiesTechnicalInventory(titleId, emptyTerminal, emptyList(), rows.take(1)) shouldBe true
+        verifiesTechnicalInventory(
             titleId,
             progress.copy(technicalInventory = null),
             rows,
