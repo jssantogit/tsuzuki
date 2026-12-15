@@ -1492,13 +1492,15 @@ class CollectProviderReadingEvidenceTest {
             coverageOutcome = ProviderCoverageOutcome.OBSERVED,
             coverageObservedCount = 1,
         )
-        for ((fresh, expected) in listOf(
-            cached.copy(authors = null, artists = freshArtist) to true,
-            cached.copy(artists = freshArtist) to true,
-            cached.copy(artists = freshArtist.copy(externalId = "foreign")) to false,
-            cached.copy(artists = freshArtist, externalIds = mapOf(mal to "foreign")) to false,
-            null to false,
+        for ((fresh, sourceCreator, expectArtist) in listOf(
+            Triple(cached.copy(authors = null, artists = freshArtist), "Verified Artist", true),
+            Triple(cached.copy(artists = freshArtist), "Verified Artist", true),
+            Triple(cached.copy(artists = freshArtist.copy(externalId = "foreign")), "Verified Artist", false),
+            Triple(cached.copy(artists = freshArtist, externalIds = mapOf(mal to "foreign")), "Verified Artist", false),
+            Triple(null, "Verified Artist", false),
+            Triple(null, "Verified Writer", false),
         )) {
+            val expected = expectArtist || sourceCreator == "Verified Writer"
             val resolver = mockk<ResolveCanonicalMetadata>()
             coEvery { resolver.cached(canonicalTitle.id) } returns cached
             coEvery { resolver.resolveReadingIdentity(canonicalTitle.id) } returns if (fresh != null) {
@@ -1513,7 +1515,7 @@ class CollectProviderReadingEvidenceTest {
                 providerRegistry = registry(provider = mangaAll, versionCode = 18L),
                 gateway = gateway(
                     lookupHandler = {
-                        ProviderCallResult.Success(ProviderPage(listOf(candidate), null))
+                        ProviderCallResult.Success(ProviderPage(listOf(candidate.copy(authors = listOf(sourceCreator))), null))
                     },
                     chaptersHandler = { request ->
                         reads += request.binding
@@ -1550,7 +1552,7 @@ class CollectProviderReadingEvidenceTest {
                     it.outcome == DiagnosticOutcome.STARTED
             }
             summary.attributes["provider_canonical_credit_basis"] shouldBe DiagnosticAttributeValue.Code(
-                if (expected) DiagnosticProviderCanonicalCreditBasis.AUTHOR_AND_ARTIST
+                if (expectArtist) DiagnosticProviderCanonicalCreditBasis.AUTHOR_AND_ARTIST
                 else DiagnosticProviderCanonicalCreditBasis.AUTHOR_ONLY,
             )
         }
