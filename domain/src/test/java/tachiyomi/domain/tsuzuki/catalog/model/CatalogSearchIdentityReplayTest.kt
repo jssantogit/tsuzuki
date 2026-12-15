@@ -878,6 +878,9 @@ class CatalogSearchIdentityReplayTest {
             merged.externalIds shouldBe mapOf("mal" to sparse.providerId, "anilist" to rich.providerId)
             merged.titleEvidence.map { it.provider to it.providerWorkId }.toSet() shouldBe
                 setOf(sparse.provider to sparse.providerId, rich.provider to rich.providerId)
+            merged.metadataEvidence.associate { it.provider to it.chapterCount } shouldBe
+                mapOf(sparse.provider to 800, rich.provider to 400)
+            merged.withQuarantinedIdentity().chapterCount shouldBe 400
             merged.hasIdentityConflict shouldBe false
         }
         val originalAnchor = mergeCatalogItemsByVerifiedIdentity(listOf(sparse, rich)).single()
@@ -886,6 +889,43 @@ class CatalogSearchIdentityReplayTest {
         consolidated.provider shouldBe originalAnchor.provider
         consolidated.providerId shouldBe originalAnchor.providerId
         consolidated.externalIds shouldBe originalAnchor.externalIds
+    }
+
+    @Test
+    fun `quarantine never borrows a foreign catalog chapter count and exact detail preserves observations`() {
+        val sparse = original.copy(
+            provider = "mal",
+            providerId = "fixture-extents",
+            externalIds = emptyMap(),
+            chapterCount = null,
+            volumeCount = null,
+        )
+        val peer = sparse.copy(
+            provider = "anilist",
+            providerId = "fixture-extents-ani",
+            externalIds = mapOf("mal" to sparse.providerId),
+            chapterCount = 800,
+            volumeCount = 40,
+        )
+        val merged = mergeCatalogItemsByVerifiedIdentity(listOf(sparse, peer)).single()
+        merged.chapterCount shouldBe 800
+        merged.volumeCount shouldBe 40
+        merged.withQuarantinedIdentity().chapterCount shouldBe null
+        merged.withQuarantinedIdentity().volumeCount shouldBe null
+        val detail = sparse.copy(chapterCount = 400, volumeCount = 20)
+        val enriched = reconcileNativeCatalogDetailIdentities(
+            listOf(sparse),
+            mapOf((sparse.provider to sparse.providerId) to detail),
+        ).single()
+        enriched.chapterCount shouldBe 400
+        enriched.metadataEvidence.mapNotNull { it.chapterCount }.distinct() shouldBe listOf(400)
+        val revised = detail.copy(chapterCount = 450)
+        val observed = reconcileNativeCatalogDetailIdentities(
+            listOf(enriched),
+            mapOf((sparse.provider to sparse.providerId) to revised),
+        ).single()
+        observed.chapterCount shouldBe 400
+        observed.metadataEvidence.mapNotNull { it.chapterCount }.toSet() shouldBe setOf(400, 450)
     }
 
     @Test
