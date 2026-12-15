@@ -560,6 +560,45 @@ private fun hasConflictingSearchExtent(left: CatalogItem, right: CatalogItem): B
         (leftVolumes != null && rightVolumes != null && leftVolumes != rightVolumes)
 }
 
+/**
+ * Completed AniList/MAL records can count a small number of extras differently.
+ * Only adjudicate a direct published mapping with matching complete publication
+ * dates, volume count and role-specific credits. Never infer an ID from extent,
+ * apply this to indirect claimants, or rewrite either catalog's chapter count.
+ */
+private fun allowsMinorPublishedChapterCountDifference(left: CatalogItem, right: CatalogItem): Boolean {
+    val ani = if (left.provider == "anilist") left else right
+    val mal = if (left.provider == "mal") left else right
+    if (ani.provider != "anilist" || mal.provider != "mal") return false
+    val aniIds = ani.safeExternalIdsOrNull() ?: return false
+    val malIds = mal.safeExternalIdsOrNull() ?: return false
+    if (aniIds["mal"] != mal.providerId) return false
+    val malClaims = malIds + ("mal" to mal.providerId)
+    val aniClaims = aniIds + ("anilist" to ani.providerId)
+    if (aniClaims.any { (provider, id) -> malClaims[provider]?.let { it != id } == true }) return false
+    if (ani.format != CatalogItemFormat.MANGA || mal.format != CatalogItemFormat.MANGA ||
+        ani.status != CatalogItemStatus.COMPLETED || mal.status != CatalogItemStatus.COMPLETED ||
+        conflictsCatalogOrigin(ani, mal) || !sharesCorroboratableSearchName(ani, mal)
+    ) {
+        return false
+    }
+    val start = runCatching { LocalDate.parse(ani.startDate.orEmpty()) }.getOrNull() ?: return false
+    val end = runCatching { LocalDate.parse(ani.endDate.orEmpty()) }.getOrNull() ?: return false
+    if (start.isAfter(end) || ani.startDate != mal.startDate || ani.endDate != mal.endDate) return false
+    if (ani.volumeCount?.let { it > 0 && it == mal.volumeCount } != true) return false
+    if (CreatorCreditRole.entries.any { role ->
+            val names = ani.searchCreatorKeys(role)
+            names.isEmpty() || names != mal.searchCreatorKeys(role)
+        }
+    ) {
+        return false
+    }
+    val aniCount = ani.chapterCount?.takeIf { it > 0 } ?: return false
+    val malCount = mal.chapterCount?.takeIf { it > 0 } ?: return false
+    val difference = kotlin.math.abs(aniCount.toLong() - malCount.toLong())
+    return difference in 1L..2L && difference * 100 <= minOf(aniCount, malCount).toLong()
+}
+
 private fun contradictsSearchDuplicate(
     left: CatalogItem,
     right: CatalogItem,
@@ -1453,7 +1492,7 @@ internal fun mergeSearchCatalogItemsByVerifiedIdentity(
         val formatConflict = item.format != CatalogItemFormat.UNKNOWN &&
             target.format != CatalogItemFormat.UNKNOWN && item.format != target.format
         return formatConflict || conflictsCatalogOrigin(item, target) ||
-            hasConflictingSearchExtent(item, target) ||
+            (hasConflictingSearchExtent(item, target) && !allowsMinorPublishedChapterCountDifference(item, target)) ||
             conflictsVerifiedPublicationDateInIdentityGroup(item, target, items, creatorConflict) ||
             hasDistinctPrimaryEdition(item, target) ||
             creatorConflictInVerifiedIdentityGroup(item, target, items, creatorConflict)
