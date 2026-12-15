@@ -468,7 +468,10 @@ class ParseCanonicalChapterLabel {
         val CHAPTER_PREFIX = Regex("^(?:ch(?:apter)?|capitulo)\\s*\\.?\\s*")
         val REPEATED_INTEGER_CHAPTER = Regex("^(\\d{1,7})\\s+(\\d{1,7})$")
         val PARENTHESIZED_CHAPTER_TITLE = Regex("^(\\d{1,7})\\s+\\(([^()]*)\\)$")
-        val PARENTHESIZED_UNSAFE_TITLE = Regex("\\b(?:one\\s*-?\\s*shot|deleted|volume|vol|tomo)\\b")
+        val PARENTHESIZED_UNSAFE_TITLE = Regex(
+            "\\b(?:one\\s*-?\\s*shot|deleted|bonus|omake|interlude|side\\s*story|" +
+                "notice|announcement|preview|volume|vol|tomo)\\b",
+        )
         val PARENTHESIZED_COMPACT_VARIANT = Regex("\\b(?:s|t|pt|part|parte|vol|volume|tomo)\\.?\\s*#?\\d")
         val VOLUME_MARKERS = Regex("\\bvol(?:ume)?\\.?\\s*(?:\\d+|none)\\b")
         val ZERO_PLACEHOLDER_SEMANTIC = Regex("^0(?:[.]0+)?\\s*[-:]\\s*(.+)$")
