@@ -688,13 +688,9 @@ internal fun creatorConflictInVerifiedIdentityGroup(
     ) {
         return true
     }
-    val sharedAniListIds = left.identityKeys().intersect(right.identityKeys())
-        .filter { it.first == "anilist" }
-        .map { it.second }
-        .distinct()
-    if (sharedAniListIds.size != 1) return true
-    val aniListId = sharedAniListIds.single()
-    val bridge = group.filter { it.provider == "anilist" && it.providerId == aniListId }
+    val sharedPublishedKeys = left.identityKeys().intersect(right.identityKeys())
+    if (sharedPublishedKeys.isEmpty()) return true
+    val bridge = group.filter { it.provider == "anilist" && it.identityKeys().intersect(sharedPublishedKeys).isNotEmpty() }
         .distinctBy { it.provider to it.providerId }
         .singleOrNull() ?: return true
     if (bridge.hasIdentityConflict || bridge.identityConflict ||
@@ -748,10 +744,11 @@ internal fun conflictsVerifiedPublicationDateInIdentityGroup(
     ) {
         return true
     }
-    val aniId = kitsu.externalIds["anilist"]?.takeIf(String::isNotBlank) ?: return true
     val malId = if (peer.provider == "mal") peer.providerId else peer.externalIds["mal"] ?: return true
     if (kitsu.externalIds["mal"]?.let { it != malId } == true) return true
     val malAnchor = group.singleOrNull { it.provider == "mal" && it.providerId == malId } ?: return true
+    val sharedPublishedKeys = kitsu.identityKeys().intersect(malAnchor.identityKeys())
+    if (sharedPublishedKeys.isEmpty()) return true
     if (!compatiblePublicationIdentity(malAnchor, kitsu) ||
         !compatiblePublicationIdentity(malAnchor, peer) || malAnchor.format != kitsu.format ||
         !sharesCorroboratableSearchName(malAnchor, kitsu) ||
@@ -772,7 +769,9 @@ internal fun conflictsVerifiedPublicationDateInIdentityGroup(
     ) {
         return true
     }
-    val bridge = group.singleOrNull { it.provider == "anilist" && it.providerId == aniId } ?: return true
+    val bridge = group.filter {
+        it.provider == "anilist" && it.identityKeys().intersect(sharedPublishedKeys).isNotEmpty()
+    }.distinctBy { it.provider to it.providerId }.singleOrNull() ?: return true
     if (!compatiblePublicationIdentity(bridge, kitsu) ||
         !compatiblePublicationIdentity(bridge, malAnchor) ||
         !compatiblePublicationIdentity(bridge, peer) || bridge.externalIds["mal"] != malId ||
