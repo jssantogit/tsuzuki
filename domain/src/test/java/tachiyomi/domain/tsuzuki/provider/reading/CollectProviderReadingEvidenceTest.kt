@@ -4716,6 +4716,81 @@ class CollectProviderReadingEvidenceTest {
     }
 
     @Test
+    fun `code18 spends unused family reservations on verified complementary sources`() = runTest {
+        val mangaAll = ProviderId("app.tsuzuki.mangaall")
+        val metadataId = IntegrationId("mal")
+        val metadata = mockk<CanonicalMetadataSnapshotRepository>()
+        coEvery { metadata.get(canonicalTitle.id) } returns CanonicalMetadataSnapshot(
+            canonicalTitleId = canonicalTitle.id,
+            configurationFingerprint = "current",
+            metadata = ResolvedMetadata(
+                authors = ProvenancedMetadata(listOf("Hiromu Arakawa"), metadataId, externalId = "verified"),
+                externalIds = mapOf(metadataId to "verified"),
+            ),
+            refreshedAt = 42L,
+        )
+        val preferred = ProviderReadingBinding(
+            id = "preferred",
+            canonicalTitleId = canonicalTitle.id,
+            ref = ProviderBindingRef(mangaAll, "en", "mangadex:11111111-2222-4333-8444-555555555555"),
+            verification = ProviderBindingVerification.USER_CONFIRMED,
+            availability = ProviderBindingAvailability.AVAILABLE,
+            createdAt = 3L,
+            updatedAt = 4L,
+        )
+        val candidates = (1..4).map { index ->
+            ProviderWorkCandidate(
+                externalWorkId = "mangafire:work-$index",
+                title = canonicalTitle.displayTitle,
+                language = "en",
+                authors = listOf("Arakawa Hiromu"),
+                detailOutcome = ProviderWorkDetailOutcome.VERIFIED_NO_ALIASES,
+                coverageOutcome = ProviderCoverageOutcome.OBSERVED,
+                coverageObservedCount = index,
+            )
+        }
+        val bindings = MemoryBindingRepository().apply { upsert(preferred) }
+        val reads = mutableListOf<ProviderBindingRef>()
+        val collector = CollectProviderReadingEvidence(
+            canonicalTitleRepository = titleRepository(canonicalTitle),
+            providerRegistry = registry(provider = mangaAll, versionCode = 18L),
+            gateway = gateway(
+                lookupHandler = {
+                    ProviderCallResult.Success(ProviderPage(candidates, null))
+                },
+                chaptersHandler = { request ->
+                    val ref = request.binding
+                    reads += ref
+                    val id = if (ref == preferred.ref) {
+                        "mangadex:aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"
+                    } else {
+                        "mangafire:chapter-${ref.externalWorkId.substringAfterLast('-')}"
+                    }
+                    ProviderCallResult.Success(
+                        ProviderPage(listOf(ProviderChapterObservation(id, "Chapter 1", 1.0, language = "en")), null),
+                    )
+                },
+                expectedProviderId = mangaAll,
+            ),
+            bindingRepository = bindings,
+            evidenceAdapter = ProviderChapterEvidenceAdapter(),
+            clock = { 42L },
+            canonicalMetadataSnapshotRepository = metadata,
+            workSourceAssociationRepository = MemoryWorkSourceAssociationRepository(),
+        )
+        val result = collector.execute(canonicalTitle.id)
+        val alternatives = candidates.map { ProviderBindingRef(mangaAll, "en", it.externalWorkId) }
+        result.snapshots.single().producerId shouldBe preferred.ref.evidenceProducerId()
+        result.partialEvidence.map { it.producerId }.toSet() shouldBe
+            alternatives.map { it.evidenceProducerId() }.toSet()
+        result.partialEvidence.size shouldBe alternatives.size
+        reads.toSet() shouldBe (alternatives + preferred.ref).toSet()
+        reads.size shouldBe alternatives.size + 1
+        result.complete shouldBe false
+        bindings.getByTitle(canonicalTitle.id) shouldBe listOf(preferred)
+    }
+
+    @Test
     fun `empty preferred EN inventory survives a stalled supplementary lookup`() = runTest {
         val mangaAll = ProviderId("app.tsuzuki.mangaall")
         val metadataId = IntegrationId("mal")
