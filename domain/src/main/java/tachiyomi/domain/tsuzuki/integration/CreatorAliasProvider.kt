@@ -54,53 +54,49 @@ suspend fun resolveVerifiedCreatorAliases(
             id != null && metadata.externalIds[field.providerId] == id &&
             verifiedWorkIds[field.providerId] == id
     }
-    // At most two independently proven staff field owners. Start both under
-    // the same bounded window; a stalled author lookup must not starve the
-    // independent illustrator lookup or discard its completed evidence.
+    // Query each proven owner once. The alternate AniList lane can reuse
+    // the exact native response when AniList already owns the other role.
     return coroutineScope {
+        val aniListId = IntegrationId("anilist")
+        val peerId = verifiedWorkIds[aniListId]
+        val peer = providers.singleOrNull { it.integrationId == aniListId } as? CreatorAliasProvider
+        val peerCredits = credits.filterNot { it.second.providerId == aniListId }
+        val alternateEnabled = peerCredits.isNotEmpty() &&
+            peer != null && peerId != null && metadata.externalIds[aniListId] == peerId
+        val sharedEvidence = if (alternateEnabled) {
+            async { loadCreatorAliasEvidence(checkNotNull(peer), checkNotNull(peerId)) }
+        } else {
+            null
+        }
         val direct = credits.groupBy { it.second.providerId }.mapNotNull { (providerId, fields) ->
             val provider = providers.singleOrNull { it.integrationId == providerId } as? CreatorAliasProvider
                 ?: return@mapNotNull null
             val workId = verifiedWorkIds[providerId] ?: return@mapNotNull null
             async {
-                withTimeoutOrNull(8_000L) {
-                    val result = try {
-                        provider.creatorAliases(workId)
-                    } catch (error: CancellationException) {
-                        throw error
-                    } catch (_: Exception) {
-                        return@withTimeoutOrNull emptySet<String>()
-                    }
-                    val failure = result.exceptionOrNull()
-                    if (failure is CancellationException) throw failure
-                    val evidence = result.getOrNull() ?: return@withTimeoutOrNull emptySet<String>()
-                    if (evidence.size > 32) return@withTimeoutOrNull emptySet<String>()
-                    val exactCredits = fields.flatMap { (role, field) ->
-                        field.value.map { role to it }
-                    }
-                    verifiedCatalogCreatorAliasGroups(workId, exactCredits, evidence)
-                        .flatMap { it.names }.toSet()
-                }.orEmpty()
+                val evidence = if (providerId == aniListId && sharedEvidence != null) {
+                    sharedEvidence.await()
+                } else {
+                    loadCreatorAliasEvidence(provider, workId)
+                } ?: return@async emptySet<String>()
+                val exactCredits = fields.flatMap { (role, field) ->
+                    field.value.map { role to it }
+                }
+                verifiedCatalogCreatorAliasGroups(workId, exactCredits, evidence)
+                    .flatMap { it.names }.toSet()
             }
         }
-        // Staff precedence may select MAL or MangaUpdates even when AniList is
-        // independently linked to this work. Its native staff groups can extend
-        // an existing credit, but only through an exact same-role name anchor.
-        val aniListId = IntegrationId("anilist")
-        val peerId = verifiedWorkIds[aniListId]
-        val peer = providers.singleOrNull { it.integrationId == aniListId } as? CreatorAliasProvider
-        val alternate = if (credits.isNotEmpty() &&
-            credits.none { it.second.providerId == aniListId } &&
-            peer != null && peerId != null && metadata.externalIds[aniListId] == peerId
-        ) {
+        // Staff precedence may select MAL or MangaUpdates for either role even
+        // when AniList is independently linked to this work.
+        val alternate = if (sharedEvidence != null) {
             async {
                 withTimeoutOrNull(8_000L) {
                     resolveAlternateAniListCredits(
                         metadata,
                         verifiedWorkIds,
-                        credits.flatMap { (role, field) -> field.value.map { role to it } },
-                        peer,
-                        peerId,
+                        peerCredits.flatMap { (role, field) -> field.value.map { role to it } },
+                        checkNotNull(peer),
+                        checkNotNull(peerId),
+                        loadEvidence = { sharedEvidence.await() },
                     )
                 }.orEmpty()
             }
@@ -111,12 +107,29 @@ suspend fun resolveVerifiedCreatorAliases(
     }
 }
 
+private suspend fun loadCreatorAliasEvidence(
+    provider: CreatorAliasProvider,
+    workId: String,
+): List<CatalogCreatorAliasEvidence>? = withTimeoutOrNull(8_000L) {
+    val result = try {
+        provider.creatorAliases(workId)
+    } catch (error: CancellationException) {
+        throw error
+    } catch (_: Exception) {
+        return@withTimeoutOrNull null
+    }
+    val failure = result.exceptionOrNull()
+    if (failure is CancellationException) throw failure
+    result.getOrNull()?.takeIf { it.size <= 32 }
+}
+
 private suspend fun resolveAlternateAniListCredits(
     metadata: ResolvedMetadata,
     verifiedWorkIds: Map<IntegrationId, String>,
     credits: List<Pair<CreatorCreditRole, String>>,
     provider: CreatorAliasProvider,
     workId: String,
+    loadEvidence: suspend () -> List<CatalogCreatorAliasEvidence>?,
 ): Set<String> {
     if (metadata.hasConflictingPublicationOrigins || credits.size > 32) return emptySet()
     return try {
@@ -136,9 +149,7 @@ private suspend fun resolveAlternateAniListCredits(
         if (origin != null && metadata.publicationOrigin?.let { it != origin } == true) return emptySet()
         val nativeCredits = detail.authors.map { CreatorCreditRole.AUTHOR to it } +
             detail.artists.map { CreatorCreditRole.ARTIST to it }
-        val result = provider.creatorAliases(workId)
-        (result.exceptionOrNull() as? CancellationException)?.let { throw it }
-        val evidence = result.getOrNull() ?: return emptySet()
+        val evidence = loadEvidence() ?: return emptySet()
         val groups = verifiedCatalogCreatorAliasGroups(workId, nativeCredits, evidence)
         val anchored = credits.map { (role, name) -> role to creditKey(name) }.toSet()
         groups.filter { group ->
