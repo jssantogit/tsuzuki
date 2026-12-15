@@ -292,7 +292,7 @@ class ReconcileChapterEvidenceTest {
     }
 
     @Test
-    fun `repeated chapter number reuses an existing identity and preserves each source row`() = runTest {
+    fun `numbered titles reuse an existing identity and preserve each source row`() = runTest {
         val fixture = fixture()
         val adapter = ProviderChapterEvidenceAdapter()
         val first = ProviderBindingRef(ProviderId("app.tsuzuki.mangaall"), "en", "mangadot:42")
@@ -302,6 +302,9 @@ class ReconcileChapterEvidenceTest {
             first,
             listOf(
                 ProviderChapterObservation("mangadot:uploads:42", "Ch. 42 42", 42.0, title = "42", language = "en"),
+                ProviderChapterObservation(
+                    "mangadot:chapters:42", "Ch. 42 (Opening)", 42.0, title = "(Opening)", language = "en",
+                ),
             ),
             10L,
         )
@@ -316,9 +319,9 @@ class ReconcileChapterEvidenceTest {
         chapter.baseNumber shouldBe 42
         chapter.confirmation shouldBe CanonicalChapterConfirmation.PROVISIONAL
         val rows = fixture.evidenceRepository.getByCanonicalTitleId("title")
-        rows.size shouldBe 2
+        rows.size shouldBe 3
         rows.all { it.mappedCanonicalChapterId == chapter.id } shouldBe true
-        rows.map { it.evidence.rawLabel }.toSet() shouldBe setOf("Ch. 42 42", "Chapter 42")
+        rows.map { it.evidence.rawLabel }.toSet() shouldBe setOf("Ch. 42 42", "Ch. 42 (Opening)", "Chapter 42")
     }
 
     @Test

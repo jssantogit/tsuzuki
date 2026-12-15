@@ -43,6 +43,34 @@ class ParseCanonicalChapterLabelTest {
     }
 
     @Test
+    fun `explicit chapter with parenthesized title requires corroboration and rejects variant markers`() {
+        val parsed = parse.execute("Ch. 42 (Opening)", 42.0)
+        parsed.rawLabel shouldBe "Ch. 42 (Opening)"
+        parsed.identity shouldBe parse.execute("Chapter 42").identity
+        for ((label, hint) in listOf(
+            "Ch. 42 (Opening)" to null,
+            "Ch. 42 (Opening)" to 43.0,
+            "42 (Opening)" to 42.0,
+            "Ch. 0 (Opening)" to 0.0,
+            "Ch. 42 (Season 2)" to 42.0,
+            "Ch. 42 (Part 2)" to 42.0,
+            "Ch. 42 (S2)" to 42.0,
+            "Ch. 42 (Part2)" to 42.0,
+            "Ch. 42 (Vol3)" to 42.0,
+            "Ch. 42 (Extra)" to 42.0,
+            "Ch. 42 (Prologue)" to 42.0,
+            "Ch. 42 (One Shot)" to 42.0,
+            "Ch. 42 (Deleted)" to 42.0,
+            "Ch. 42 (Chapter 43)" to 42.0,
+            "Ch. 42 (43)" to 42.0,
+            "Ch. 42 (Opening) (Part 2)" to 42.0,
+            "Ch. 42.05 (Opening)" to 42.05,
+        )) {
+            parse.execute(label, hint).identity.isSpecific shouldBe false
+        }
+    }
+
+    @Test
     fun `numeric labels are regular chapters without floating point identity`() {
         val chapter = parse.execute("Chapter 12")
         val abbreviated = parse.execute("Ch. 012")

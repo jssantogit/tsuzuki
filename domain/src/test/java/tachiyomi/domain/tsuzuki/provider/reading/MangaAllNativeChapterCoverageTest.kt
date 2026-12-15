@@ -46,7 +46,7 @@ class MangaAllNativeChapterCoverageTest {
     }
 
     @Test
-    fun `native title suffix diagnostics distinguish a blocked integer without promoting that row`() {
+    fun `native title suffix diagnostics separate recognized numbered titles from unsafe or ambiguous rows`() {
         val rows = listOf(
             row.copy(rawLabel = "Ch. 42 42", rawNumber = 42.0, title = "42"),
             row.copy(rawLabel = "Ch. 42 (Opening)", rawNumber = 42.0, title = "(Opening)"),
@@ -57,10 +57,10 @@ class MangaAllNativeChapterCoverageTest {
             row.copy(rawLabel = "Ch. 0 0", rawNumber = 0.0, title = "0"),
         )
         val structure = MangaAllNativeChapterCoverage.diagnosePage(rows)
-        structure.nativeTitleBlocksNumber shouldBe 1
-        structure.unknownIdentity shouldBe 4
+        structure.nativeTitleBlocksNumber shouldBe 0
+        structure.unknownIdentity shouldBe 3
         structure.unsafeShape shouldBe 1
-        structure.reliableIdentity shouldBe 2
+        structure.reliableIdentity shouldBe 3
     }
 
     @Test

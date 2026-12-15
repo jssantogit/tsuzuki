@@ -54,6 +54,9 @@ class ParseCanonicalChapterLabel {
             parseRepeatedChapterNumber(chapterText, numericHint)?.let { parsed ->
                 return parsed.toParsed(original, hint)
             }
+            parseParenthesizedChapterTitle(chapterText, numericHint)?.let { parsed ->
+                return parsed.toParsed(original, hint)
+            }
         }
         parsePlaceholderSemantic(chapterText)?.let { semantic ->
             return semantic.toParsed(original, hint)
@@ -230,6 +233,24 @@ class ParseCanonicalChapterLabel {
         val number = match.groupValues[1].toIntOrNull()?.takeIf { it in 1..1_000_000 } ?: return null
         val hint = numericHint?.toDouble() ?: return null
         if (!hint.isFinite() || hint != number.toDouble()) return null
+        return NumericParse(number, null, null, number.toString(), 1.0)
+    }
+
+    /** Treat a parenthesized title like the existing corroborated episode form, not a part or edition. */
+    private fun parseParenthesizedChapterTitle(normalized: String, numericHint: Number?): NumericParse? {
+        val match = PARENTHESIZED_CHAPTER_TITLE.matchEntire(normalized) ?: return null
+        val number = match.groupValues[1].toIntOrNull()?.takeIf { it in 1..1_000_000 } ?: return null
+        val hint = numericHint?.toDouble() ?: return null
+        if (!hint.isFinite() || hint != number.toDouble()) return null
+        val title = match.groupValues[2].trim()
+        if (title.firstOrNull()?.isLetter() != true ||
+            EPISODE_OR_CHAPTER_MARKER.containsMatchIn(title) ||
+            EPISODE_VARIANT_MARKER.containsMatchIn(title) ||
+            PARENTHESIZED_UNSAFE_TITLE.containsMatchIn(title) ||
+            PARENTHESIZED_COMPACT_VARIANT.containsMatchIn(title)
+        ) {
+            return null
+        }
         return NumericParse(number, null, null, number.toString(), 1.0)
     }
 
@@ -446,6 +467,9 @@ class ParseCanonicalChapterLabel {
         )
         val CHAPTER_PREFIX = Regex("^(?:ch(?:apter)?|capitulo)\\s*\\.?\\s*")
         val REPEATED_INTEGER_CHAPTER = Regex("^(\\d{1,7})\\s+(\\d{1,7})$")
+        val PARENTHESIZED_CHAPTER_TITLE = Regex("^(\\d{1,7})\\s+\\(([^()]*)\\)$")
+        val PARENTHESIZED_UNSAFE_TITLE = Regex("\\b(?:one\\s*-?\\s*shot|deleted|volume|vol|tomo)\\b")
+        val PARENTHESIZED_COMPACT_VARIANT = Regex("\\b(?:s|t|pt|part|parte|vol|volume|tomo)\\.?\\s*#?\\d")
         val VOLUME_MARKERS = Regex("\\bvol(?:ume)?\\.?\\s*(?:\\d+|none)\\b")
         val ZERO_PLACEHOLDER_SEMANTIC = Regex("^0(?:[.]0+)?\\s*[-:]\\s*(.+)$")
         val SPECIAL_PREFIX =
