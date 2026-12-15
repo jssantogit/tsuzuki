@@ -29,6 +29,23 @@ data class ProviderProvisionalCursorCheckpoint(
 }
 
 /**
+ * Complete transport scan of one exact source HID, from page one to a validated
+ * terminal page. This is not a preferred edition, a canonical chapter count,
+ * or permission to detach evidence. Persistence requires an independent readback.
+ */
+data class ProviderTechnicalInventoryReceipt(
+    val observedAt: Long,
+    val completedPages: Int,
+    val chapterCount: Int,
+) {
+    init {
+        require(observedAt >= 0L)
+        require(completedPages in 1..MAX_PROVISIONAL_CURSOR_PAGES)
+        require(chapterCount in 1..16_000)
+    }
+}
+
+/**
  * Pending cursor advance. The Host must first reconcile all chapter evidence from
  * this round durably; if it crashes before committing the cursor, replay is safe.
  */
@@ -42,6 +59,7 @@ data class ProviderProvisionalCursorProgress(
     val completedPages: Int,
     val recordedAt: Long,
     val nativePrefix: NativeMangaDotInventoryPrefix? = null,
+    val technicalInventory: ProviderTechnicalInventoryReceipt? = null,
 ) {
     init {
         require(canonicalTitleId.isNotBlank())
@@ -49,6 +67,14 @@ data class ProviderProvisionalCursorProgress(
         require(completedPages in 1..MAX_PROVISIONAL_CURSOR_PAGES)
         require(recordedAt >= 0)
         require(expectedCursor != nextCursor || nextCursor == null)
+        require(
+            technicalInventory == null ||
+                (
+                    expectedCursor == null && nextCursor == null &&
+                        technicalInventory.completedPages == completedPages &&
+                        technicalInventory.observedAt <= recordedAt
+                    ),
+        )
         require(
             nativePrefix == null ||
                 (
@@ -75,6 +101,14 @@ interface ProviderProvisionalCursorRepository {
      * overwrite a newer cursor, and a finished source only removes its own state.
      */
     suspend fun commit(progress: ProviderProvisionalCursorProgress)
+
+    /** Independent last verified technical scan; never a binding or replacement watermark. */
+    suspend fun getTechnicalInventory(
+        canonicalTitleId: String,
+        ref: ProviderBindingRef,
+        providerVersionCode: Long,
+        configurationFingerprint: String,
+    ): ProviderTechnicalInventoryReceipt? = null
 
     /**
      * Remove an invalid operational hint using the same cursor CAS. This
