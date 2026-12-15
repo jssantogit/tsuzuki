@@ -266,9 +266,15 @@ class CollectProviderReadingEvidence private constructor(
                 ) {
                     // A valid writer alone is not proof that the illustrator
                     // credit is absent. A source may expose only the latter.
-                    val fresh = withTimeoutOrNull(MAX_CANONICAL_AUTHOR_BOOTSTRAP_MILLIS) {
-                        canonicalMetadataResolver.resolveReadingIdentity(canonicalTitleId)
-                    }?.getOrNull()
+                    val fresh = try {
+                        withTimeoutOrNull(MAX_CANONICAL_AUTHOR_BOOTSTRAP_MILLIS) {
+                            canonicalMetadataResolver.resolveReadingIdentity(canonicalTitleId)
+                        }?.getOrNull()
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (_: Exception) {
+                        null
+                    }
                     val supplemented = supplementCachedReadingCredits(checkNotNull(cached), fresh)
                     usedCached = supplemented == cached
                     supplemented
