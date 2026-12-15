@@ -209,6 +209,56 @@ class CreatorAliasProviderTest {
     }
 
     @Test
+    fun `AniList shares one staff lookup across its own role and another catalog role`() = runTest {
+        val peer = IntegrationId("anilist")
+        val verified = mapOf(owner to "42", peer to "123")
+        val canonical = metadata.copy(
+            artists = ProvenancedMetadata(listOf("Other Artist"), peer, "123"),
+            externalIds = verified,
+        )
+        var staffCalls = 0
+        var detailCalls = 0
+        val source = object : CreatorAliasProvider {
+            override val integrationId = peer
+            override suspend fun getDetails(externalId: String): Result<CatalogItem> {
+                detailCalls++
+                externalId shouldBe "123"
+                return Result.success(
+                    CatalogItem(
+                        "anilist",
+                        "123",
+                        "Work",
+                        authors = listOf("Son Jae-Ho"),
+                        artists = listOf("Other Artist"),
+                    ),
+                )
+            }
+
+            override suspend fun creatorAliases(externalId: String): Result<List<CatalogCreatorAliasEvidence>> {
+                staffCalls++
+                externalId shouldBe "123"
+                return Result.success(
+                    listOf(
+                        author.copy(
+                            workExternalId = "123",
+                            creditedName = "Son Jae-Ho",
+                            aliases = listOf("Son Jeho", "손제호"),
+                        ),
+                        CatalogCreatorAliasEvidence(
+                            "123", "92", CreatorCreditRole.ARTIST, "Other Artist",
+                            "Other Artist", listOf("Artist Alias"),
+                        ),
+                    ),
+                )
+            }
+        }
+        resolveVerifiedCreatorAliases(canonical, verified, listOf(source)) shouldBe
+            setOf("Other Artist", "Artist Alias", "Son Jae-Ho", "Son Jeho", "손제호")
+        staffCalls shouldBe 1
+        detailCalls shouldBe 1
+    }
+
+    @Test
     fun `catalog failure supplies no fabricated aliases`() = runTest {
         val provider = object : CreatorAliasProvider {
             override val integrationId = owner
