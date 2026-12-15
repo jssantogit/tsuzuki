@@ -767,8 +767,17 @@ internal fun conflictsVerifiedPublicationDateInIdentityGroup(
     val malId = if (peer.provider == "mal") peer.providerId else peer.externalIds["mal"] ?: return true
     if (kitsu.externalIds["mal"]?.let { it != malId } == true) return true
     val malAnchor = group.singleOrNull { it.provider == "mal" && it.providerId == malId } ?: return true
-    val sharedPublishedKeys = kitsu.identityKeys().intersect(malAnchor.identityKeys())
-    if (sharedPublishedKeys.isEmpty()) return true
+    // Kitsu can publish only the AniList edge while the native AniList row
+    // carries the MAL edge. Validate that exact two-hop chain; requiring a
+    // direct Kitsu -> MAL crosswalk here would reject the verified bridge.
+    val aniListId = kitsu.externalIds["anilist"]?.takeIf(String::isNotBlank) ?: return true
+    val bridge = group.singleOrNull { it.provider == "anilist" && it.providerId == aniListId } ?: return true
+    if (bridge.externalIds["mal"] != malId ||
+        kitsu.identityKeys().intersect(bridge.identityKeys()).isEmpty() ||
+        bridge.identityKeys().intersect(malAnchor.identityKeys()).isEmpty()
+    ) {
+        return true
+    }
     if (!compatiblePublicationIdentity(malAnchor, kitsu) ||
         !compatiblePublicationIdentity(malAnchor, peer) || malAnchor.format != kitsu.format ||
         !sharesCorroboratableSearchName(malAnchor, kitsu) ||
@@ -789,19 +798,18 @@ internal fun conflictsVerifiedPublicationDateInIdentityGroup(
     ) {
         return true
     }
-    val bridge = group.filter {
-        it.provider == "anilist" && it.identityKeys().intersect(sharedPublishedKeys).isNotEmpty()
-    }.distinct().singleOrNull() ?: return true
+    fun hasCreatorClaims(item: CatalogItem) =
+        item.authors.any(String::isNotBlank) || item.artists.any(String::isNotBlank)
     if (!compatiblePublicationIdentity(bridge, kitsu) ||
         !compatiblePublicationIdentity(bridge, malAnchor) ||
-        !compatiblePublicationIdentity(bridge, peer) || bridge.externalIds["mal"] != malId ||
+        !compatiblePublicationIdentity(bridge, peer) ||
         bridge.format != kitsu.format || bridge.chapterCount != count ||
         !sharesCorroboratableSearchName(kitsu, bridge) ||
         !sharesCorroboratableSearchName(malAnchor, bridge) ||
         !sharesCorroboratableSearchName(peer, bridge) ||
         !hasSharedRoleCreatorEvidence(malAnchor, bridge) ||
-        !hasSharedRoleCreatorEvidence(kitsu, bridge) ||
-        !hasSharedRoleCreatorEvidence(peer, bridge) ||
+        (hasCreatorClaims(kitsu) && !hasSharedRoleCreatorEvidence(kitsu, bridge)) ||
+        (hasCreatorClaims(peer) && !hasSharedRoleCreatorEvidence(peer, bridge)) ||
         conflictsCatalogOrigin(kitsu, bridge) || conflictsCatalogOrigin(malAnchor, bridge) ||
         conflictsCatalogOrigin(peer, bridge) || hasDistinctPrimaryEdition(kitsu, bridge) ||
         hasDistinctPrimaryEdition(malAnchor, bridge) || hasDistinctPrimaryEdition(peer, bridge) ||
