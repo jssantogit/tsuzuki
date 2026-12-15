@@ -247,10 +247,19 @@ class ParseCanonicalChapterLabel {
         val hint = numericHint?.toDouble() ?: return null
         if (!hint.isFinite() || hint != number.toDouble()) return null
         val remainder = normalized.substring(match.range.last + 1).trim()
-        if (remainder.isNotEmpty() &&
-            (!EPISODE_TITLE.matches(remainder) || EPISODE_OR_CHAPTER_MARKER.containsMatchIn(remainder))
-        ) {
-            return null
+        if (remainder.isNotEmpty()) {
+            val title = when {
+                remainder.startsWith('-') || remainder.startsWith(':') -> remainder.drop(1).trim()
+                remainder.startsWith('(') && remainder.endsWith(')') ->
+                    remainder.substring(1, remainder.lastIndex).trim()
+                else -> return null
+            }
+            if (title.firstOrNull()?.isLetter() != true ||
+                EPISODE_OR_CHAPTER_MARKER.containsMatchIn(title) ||
+                EPISODE_VARIANT_MARKER.containsMatchIn(title)
+            ) {
+                return null
+            }
         }
         return NumericParse(
             baseNumber = number,
@@ -430,7 +439,9 @@ class ParseCanonicalChapterLabel {
         val NUMBERED_ONE_SHOT_PREFIX = Regex("^one\\s*-?\\s*shot(?:\\s+|\\s*[:.-]\\s*)(\\d+)")
         val ONE_SHOT_PREFIX = Regex("^one\\s*-?\\s*shot")
         val EXPLICIT_EPISODE = Regex("^(?:episode|episodio|ep\\.?)\\s*#?\\s*(\\d{1,6})(?=$|\\s|[-:(])")
-        val EPISODE_TITLE = Regex("^(?:[-:]\\s*[^0-9].*|\\([^0-9].*\\))$")
+        val EPISODE_VARIANT_MARKER = Regex(
+            "\\b(?:season|temporada|volume|vol|part|parte|extra|special|especial|prologue|prologo|epilogue|epilogo)\\b",
+        )
         val EPISODE_OR_CHAPTER_MARKER = Regex("\\b(?:episode|episodio|ep|chapter|capitulo|ch|cap)\\.?\\s*#?\\s*\\d")
         val PART_FORM = Regex("^(\\d+)\\s+(?:part|pt)\\s+(\\d+)")
         val NUMBER_FORM = Regex("^(\\d+)(?:[.]((?:\\d+))|[.]?([a-z]))?(?=$|\\s|[-:–—])")
