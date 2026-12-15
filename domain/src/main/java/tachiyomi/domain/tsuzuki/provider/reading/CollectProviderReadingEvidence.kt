@@ -645,19 +645,58 @@ class CollectProviderReadingEvidence private constructor(
                 report(DiagnosticSourceScheduleReason.AUTHORIZATION_CHANGED, DiagnosticOutcome.REJECTED)
                 continue
             }
+            val receipt = advance.technicalInventory.takeIf { advance in verifiedTechnicalInventories }
             report(DiagnosticSourceScheduleReason.CURSOR_COMMIT_REQUESTED, DiagnosticOutcome.STARTED)
             try {
-                repository.commit(
-                    advance.copy(
-                        technicalInventory = advance.technicalInventory.takeIf { advance in verifiedTechnicalInventories },
-                    ),
-                )
+                repository.commit(advance.copy(technicalInventory = receipt))
             } catch (error: CancellationException) {
                 report(DiagnosticSourceScheduleReason.CURSOR_COMMIT_FAILED, DiagnosticOutcome.CANCELLED)
                 throw error
             } catch (error: Exception) {
                 report(DiagnosticSourceScheduleReason.CURSOR_COMMIT_FAILED, DiagnosticOutcome.FAILED)
                 throw error
+            }
+            if (diagnostics.detailedCaptureActive && advance.technicalInventory != null) {
+                val receiptOperation = UUID.randomUUID().toString()
+                fun reportReceipt(reason: DiagnosticSourceScheduleReason, outcome: DiagnosticOutcome) =
+                    traceSourceSchedule(
+                        advance.canonicalTitleId,
+                        advance.ref,
+                        reason,
+                        outcome,
+                        observed = receipt?.chapterCount,
+                        name = DiagnosticEventName.PROVIDER_READING_CURSOR_PERSISTENCE,
+                        operationId = receiptOperation,
+                    )
+                try {
+                    val readback = if (receipt != null) {
+                        repository.getTechnicalInventory(
+                            advance.canonicalTitleId,
+                            advance.ref,
+                            advance.providerVersionCode,
+                            advance.configurationFingerprint,
+                        )
+                    } else {
+                        null
+                    }
+                    val recorded = receipt != null && readback == receipt &&
+                        provisionalAssociationAuthorized(advance.canonicalTitleId, advance.ref)
+                    reportReceipt(
+                        if (recorded) {
+                            DiagnosticSourceScheduleReason.TECHNICAL_INVENTORY_RECORDED
+                        } else {
+                            DiagnosticSourceScheduleReason.TECHNICAL_INVENTORY_NOT_VERIFIED
+                        },
+                        if (recorded) DiagnosticOutcome.SUCCEEDED else DiagnosticOutcome.PARTIAL,
+                    )
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (_: Exception) {
+                    reportReceipt(
+                        DiagnosticSourceScheduleReason.TECHNICAL_INVENTORY_READBACK_FAILED,
+                        DiagnosticOutcome.FAILED,
+                    )
+                }
             }
             // Readback is diagnostic only, not an atomic CAS acknowledgement.
             // Another refresh can legitimately advance the row before this read.
@@ -2547,6 +2586,7 @@ class CollectProviderReadingEvidence private constructor(
                     if (trustedPages.isNotEmpty() && acceptedPages > 0) {
                         val pageCount = (saved?.completedPages ?: 0) + acceptedPages
                         if (pageCount <= MAX_PROVISIONAL_CURSOR_PAGES) {
+                            val recordedAt = clock()
                             val advance = ProviderProvisionalCursorProgress(
                                 canonicalTitleId = canonicalTitleId,
                                 ref = source.ref,
@@ -2555,10 +2595,10 @@ class CollectProviderReadingEvidence private constructor(
                                 expectedCursor = saved?.nextCursor,
                                 nextCursor = lastAcceptedCursor,
                                 completedPages = pageCount,
-                                recordedAt = clock(),
+                                recordedAt = recordedAt,
                                 nativePrefix = nativePrefix.takeIf { proofActive },
                                 technicalInventory = if (terminalScan && saved == null && lastAcceptedCursor == null &&
-                                    acceptedPages == trustedPages.size && allRowsAccepted &&
+                                    recordedAt >= observedAt && acceptedPages == trustedPages.size && allRowsAccepted &&
                                     trustedPages.sumOf { it.first.size } in 1..16_000 &&
                                     trustedPages.all { it.second == observedAt }
                                 ) {
@@ -3574,6 +3614,7 @@ class CollectProviderReadingEvidence private constructor(
         outcome: DiagnosticOutcome,
         observed: Int? = null,
         name: DiagnosticEventName = DiagnosticEventName.PROVIDER_READING_SOURCE_SCHEDULE,
+        operationId: String? = null,
     ) {
         if (!diagnostics.detailedCaptureActive || ref.providerId.value != "app.tsuzuki.mangaall") return
         runCatching {
@@ -3585,7 +3626,7 @@ class CollectProviderReadingEvidence private constructor(
                     subsystem = DiagnosticSubsystem.CHAPTER,
                     name = name,
                     sessionId = diagnostics.sessionId,
-                    operationId = null,
+                    operationId = operationId,
                     stage = DiagnosticStage.READ,
                     outcome = outcome,
                     attributes = buildMap {
