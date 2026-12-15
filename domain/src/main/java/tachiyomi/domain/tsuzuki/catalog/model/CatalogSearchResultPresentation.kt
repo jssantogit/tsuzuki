@@ -683,15 +683,11 @@ internal fun creatorConflictInVerifiedIdentityGroup(
     creatorConflict: (CatalogItem, CatalogItem) -> Boolean,
 ): Boolean {
     if (!creatorConflict(left, right)) return false
-    if (left.provider == right.provider || left.hasIdentityConflict || right.hasIdentityConflict ||
-        left.identityConflict || right.identityConflict
-    ) {
-        return true
-    }
+    if (left.provider == right.provider || !compatiblePublicationIdentity(left, right)) return true
     val sharedPublishedKeys = left.identityKeys().intersect(right.identityKeys())
     if (sharedPublishedKeys.isEmpty()) return true
     val bridge = group.filter { it.provider == "anilist" && it.identityKeys().intersect(sharedPublishedKeys).isNotEmpty() }
-        .distinctBy { it.provider to it.providerId }
+        .distinct()
         .singleOrNull() ?: return true
     if (bridge.hasIdentityConflict || bridge.identityConflict ||
         bridge.format == CatalogItemFormat.UNKNOWN ||
@@ -790,7 +786,7 @@ internal fun conflictsVerifiedPublicationDateInIdentityGroup(
     }
     val bridge = group.filter {
         it.provider == "anilist" && it.identityKeys().intersect(sharedPublishedKeys).isNotEmpty()
-    }.distinctBy { it.provider to it.providerId }.singleOrNull() ?: return true
+    }.distinct().singleOrNull() ?: return true
     if (!compatiblePublicationIdentity(bridge, kitsu) ||
         !compatiblePublicationIdentity(bridge, malAnchor) ||
         !compatiblePublicationIdentity(bridge, peer) || bridge.externalIds["mal"] != malId ||
