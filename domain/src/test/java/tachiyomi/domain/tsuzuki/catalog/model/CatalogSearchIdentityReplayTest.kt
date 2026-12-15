@@ -865,6 +865,19 @@ class CatalogSearchIdentityReplayTest {
         merged.authors shouldBe mal.authors
         merged.artists shouldBe mal.artists
 
+        val adjacentRows = rows.map { item ->
+            item.copy(startDate = if (item.provider == "mal") "2021-09-29" else "2021-09-30")
+        }
+        mergeSearchCatalogItemsByVerifiedIdentity(adjacentRows, aliases).single().hasIdentityConflict shouldBe false
+        val twoDayConflict = adjacentRows.map { item ->
+            item.copy(startDate = if (item.provider == "mal") "2021-09-28" else item.startDate)
+        }
+        mergeSearchCatalogItemsByVerifiedIdentity(twoDayConflict, aliases).size shouldBe 3
+        val conflictingExtent = rows.map { item ->
+            item.copy(chapterCount = if (item.provider == "kitsu") 171 else item.chapterCount)
+        }
+        mergeSearchCatalogItemsByVerifiedIdentity(conflictingExtent, aliases).size shouldBe 3
+
         val wrongRole = mapOf(
             ani.provider to ani.providerId to listOf(
                 SearchCreatorAliasGroup(
