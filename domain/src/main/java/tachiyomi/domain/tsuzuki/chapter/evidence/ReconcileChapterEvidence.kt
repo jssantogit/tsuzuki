@@ -1071,6 +1071,7 @@ internal fun verifiesFreshTechnicalInventory(
 ): Boolean {
     val receipt = advance.technicalInventory ?: return false
     if (advance.canonicalTitleId != canonicalTitleId ||
+        advance.ref.providerId.value != "app.tsuzuki.mangaall" ||
         advance.expectedCursor != null || advance.nextCursor != null ||
         expected.size != receipt.chapterCount
     ) {
@@ -1083,7 +1084,12 @@ internal fun verifiesFreshTechnicalInventory(
             row.producerId == producer &&
             row.authority == ChapterEvidenceAuthority.PROVIDER_PROVISIONAL &&
             row.observedAt == receipt.observedAt &&
-            MangaAllReadingIdentity.accepts(advance.ref, row.externalChapterKey.orEmpty(), row.providerMetadata?.language)
+            MangaAllReadingIdentity.accepts(
+                advance.ref,
+                row.externalChapterKey.orEmpty(),
+                row.providerMetadata?.language,
+                advance.providerVersionCode,
+            )
 
     if (expected.any { !validRow(it) } || persisted.any { it.observedAt > receipt.observedAt }) return false
     val expectedKeys = expected.map { it.externalChapterKey }.toSet()
