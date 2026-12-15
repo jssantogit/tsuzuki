@@ -924,6 +924,12 @@ class CatalogSearchIdentityReplayTest {
         creatorConflictInVerifiedIdentityGroup(kitsu, mal, rows, ::contradictsCreatorRoles) shouldBe true
         mergeSearchCatalogItemsByVerifiedIdentity(rows).singleOrNull() shouldBe null
 
+        // A conflicting native snapshot must not be silently removed by
+        // selecting the first row with the same catalog ID.
+        val alternative = bridge.copy(country = "KR", authors = listOf("Other Writer"))
+        val sameIdConflict = rows + alternative
+        creatorConflictInVerifiedIdentityGroup(mal, kitsu, sameIdConflict, ::contradictsCreatorRoles) shouldBe true
+
         // A published alias group for one actual person can still corroborate
         // both spellings; a shared illustrator cannot cover an author conflict.
         val onePerson = bridge.copy(authors = listOf("Original Writer"))
@@ -932,8 +938,12 @@ class CatalogSearchIdentityReplayTest {
                 SearchCreatorAliasGroup(CreatorCreditRole.AUTHOR, setOf("Original Writer", "Adaptation Writer")),
             ),
         )
-        mergeSearchCatalogItemsByVerifiedIdentity(listOf(mal, kitsu, onePerson), aliases)
-            .single().hasIdentityConflict shouldBe false
+        val validRows = listOf(mal, kitsu, onePerson)
+        mergeSearchCatalogItemsByVerifiedIdentity(validRows, aliases).single().hasIdentityConflict shouldBe false
+        mergeSearchCatalogItemsByVerifiedIdentity(validRows + alternative, aliases).singleOrNull() shouldBe null
+        val contradictoryKitsu = kitsu.copy(externalIds = kitsu.externalIds + ("mal" to "999"))
+        mergeSearchCatalogItemsByVerifiedIdentity(listOf(mal, contradictoryKitsu, onePerson), aliases)
+            .singleOrNull() shouldBe null
     }
 
     @Test
