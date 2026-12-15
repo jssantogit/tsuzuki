@@ -37,6 +37,13 @@ class ParseCanonicalChapterLabel {
             return semantic.toParsed(original, hint)
         }
 
+        // WEBTOON-style inventories publish the episode label and a separate
+        // number parsed from that label. Require both to agree; a native
+        // episode ID, season number or an arbitrary title is not a chapter.
+        parseExplicitEpisode(normalized, numericHint)?.let { parsed ->
+            return parsed.toParsed(original, hint)
+        }
+
         // Mihon Add-ons commonly prefix the chapter with a volume. Strip only a
         // well-formed volume prefix followed by an explicit chapter marker:
         // "Vol. 3 Ch. 137" is safe, while "Vol. 3 Extra" stays ambiguous.
@@ -234,6 +241,26 @@ class ParseCanonicalChapterLabel {
         )
     }
 
+    private fun parseExplicitEpisode(normalized: String, numericHint: Number?): NumericParse? {
+        val match = EXPLICIT_EPISODE.find(normalized) ?: return null
+        val number = match.groupValues[1].toIntOrNull() ?: return null
+        val hint = numericHint?.toDouble() ?: return null
+        if (!hint.isFinite() || hint != number.toDouble()) return null
+        val remainder = normalized.substring(match.range.last + 1).trim()
+        if (remainder.isNotEmpty() &&
+            (!EPISODE_TITLE.matches(remainder) || EPISODE_OR_CHAPTER_MARKER.containsMatchIn(remainder))
+        ) {
+            return null
+        }
+        return NumericParse(
+            baseNumber = number,
+            part = null,
+            alphaSuffix = null,
+            displayNumber = number.toString(),
+            confidence = 1.0,
+        )
+    }
+
     private fun parseNumberForm(normalized: String, hasExplicitChapterPrefix: Boolean): NumericParse? {
         val match = NUMBER_FORM.find(normalized) ?: return null
         val remainder = normalized.substring(match.range.last + 1).trim()
@@ -402,6 +429,9 @@ class ParseCanonicalChapterLabel {
             Regex("^(prologue|prologo|epilogue|epilogo)(?:\\s+|\\s*[:.-]\\s*)(\\d+)")
         val NUMBERED_ONE_SHOT_PREFIX = Regex("^one\\s*-?\\s*shot(?:\\s+|\\s*[:.-]\\s*)(\\d+)")
         val ONE_SHOT_PREFIX = Regex("^one\\s*-?\\s*shot")
+        val EXPLICIT_EPISODE = Regex("^(?:episode|episodio|ep\\.?)\\s*#?\\s*(\\d{1,6})(?=$|\\s|[-:(])")
+        val EPISODE_TITLE = Regex("^(?:[-:]\\s*[^0-9].*|\\([^0-9].*\\))$")
+        val EPISODE_OR_CHAPTER_MARKER = Regex("\\b(?:episode|episodio|ep|chapter|capitulo|ch|cap)\\.?\\s*#?\\s*\\d")
         val PART_FORM = Regex("^(\\d+)\\s+(?:part|pt)\\s+(\\d+)")
         val NUMBER_FORM = Regex("^(\\d+)(?:[.]((?:\\d+))|[.]?([a-z]))?(?=$|\\s|[-:–—])")
         val AMBIGUOUS_PART_REMAINDER = Regex("^(?:part|pt)\\s+\\d+.*")
