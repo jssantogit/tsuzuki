@@ -408,13 +408,6 @@ class CatalogSearchIdentityReplayTest {
             provider = "shikimori",
             externalIds = mapOf("mal" to mal.providerId),
         )
-        val hikka = mal.copy(
-            provider = "hikka",
-            providerId = "the-crown-princess-scandal-bbd7d6",
-            externalIds = mapOf("mal" to mal.providerId),
-            authors = emptyList(),
-            artists = emptyList(),
-        )
         val updates = mal.copy(
             provider = "mangaupdates",
             providerId = "66696614576",
