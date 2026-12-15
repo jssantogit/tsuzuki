@@ -611,8 +611,10 @@ class CollectProviderReadingEvidence private constructor(
     suspend fun commitProvisionalCursors(
         progress: List<ProviderProvisionalCursorProgress>,
         verifiedTechnicalInventories: Set<ProviderProvisionalCursorProgress> = emptySet(),
-    ) {
-        val repository = provisionalCursorRepository ?: return
+    ): Set<ProviderBindingRef> {
+        val repository = provisionalCursorRepository ?: return progress.mapTo(linkedSetOf()) { it.ref }
+        // Rejected/failed attempts, not a CAS acknowledgement of successful ones.
+        val rejected = linkedSetOf<ProviderBindingRef>()
         for (advance in progress) {
             val persistenceOperation = UUID.randomUUID().toString()
             fun report(reason: DiagnosticSourceScheduleReason, outcome: DiagnosticOutcome) =
@@ -625,27 +627,41 @@ class CollectProviderReadingEvidence private constructor(
                     operationId = persistenceOperation,
                 )
 
-            val registration = providerRegistry.registration(advance.ref.providerId)
-            if (registration == null ||
-                registration.lifecycleStatus != ProviderLifecycleStatus.ENABLED ||
-                registration.descriptor.version.code != advance.providerVersionCode ||
-                registration.configurationFingerprint != advance.configurationFingerprint
-            ) {
-                report(DiagnosticSourceScheduleReason.CURSOR_COMMIT_SKIPPED, DiagnosticOutcome.SKIPPED)
-                continue
+            val authorized = try {
+                val registration = providerRegistry.registration(advance.ref.providerId)
+                if (registration == null ||
+                    registration.lifecycleStatus != ProviderLifecycleStatus.ENABLED ||
+                    registration.descriptor.version.code != advance.providerVersionCode ||
+                    registration.configurationFingerprint != advance.configurationFingerprint
+                ) {
+                    report(DiagnosticSourceScheduleReason.CURSOR_COMMIT_SKIPPED, DiagnosticOutcome.SKIPPED)
+                    false
+                } else if (!provisionalAssociationAuthorized(advance.canonicalTitleId, advance.ref) ||
+                    (MangaAllNativeChapterCoverage.supports(advance.providerVersionCode, advance.ref) &&
+                        !gateway.supportsNativeChapterCoverage(advance.ref, advance.providerVersionCode))
+                ) {
+                    report(DiagnosticSourceScheduleReason.CURSOR_COMMIT_SKIPPED, DiagnosticOutcome.REJECTED)
+                    false
+                } else if (!providerCollectionIdentityCurrent(advance.canonicalTitleId)) {
+                    report(DiagnosticSourceScheduleReason.AUTHORIZATION_CHANGED, DiagnosticOutcome.REJECTED)
+                    false
+                } else {
+                    true
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                if (advance.providerVersionCode !in 17L..18L ||
+                    error is ProviderCollectionIdentityChanged ||
+                    !providerCollectionIdentityCurrent(advance.canonicalTitleId)
+                ) {
+                    throw error
+                }
+                report(DiagnosticSourceScheduleReason.AUTHORIZATION_CHECK_FAILED, DiagnosticOutcome.THREW)
+                false
             }
-            if (!provisionalAssociationAuthorized(advance.canonicalTitleId, advance.ref)) {
-                report(DiagnosticSourceScheduleReason.CURSOR_COMMIT_SKIPPED, DiagnosticOutcome.REJECTED)
-                continue
-            }
-            if (MangaAllNativeChapterCoverage.supports(advance.providerVersionCode, advance.ref) &&
-                !gateway.supportsNativeChapterCoverage(advance.ref, advance.providerVersionCode)
-            ) {
-                report(DiagnosticSourceScheduleReason.CURSOR_COMMIT_SKIPPED, DiagnosticOutcome.REJECTED)
-                continue
-            }
-            if (!providerCollectionIdentityCurrent(advance.canonicalTitleId)) {
-                report(DiagnosticSourceScheduleReason.AUTHORIZATION_CHANGED, DiagnosticOutcome.REJECTED)
+            if (!authorized) {
+                rejected += advance.ref
                 continue
             }
             val receipt = advance.technicalInventory.takeIf { advance in verifiedTechnicalInventories }
@@ -657,7 +673,16 @@ class CollectProviderReadingEvidence private constructor(
                 throw error
             } catch (error: Exception) {
                 report(DiagnosticSourceScheduleReason.CURSOR_COMMIT_FAILED, DiagnosticOutcome.FAILED)
-                throw error
+                if (advance.providerVersionCode !in 17L..18L ||
+                    error is ProviderCollectionIdentityChanged ||
+                    !providerCollectionIdentityCurrent(advance.canonicalTitleId)
+                ) {
+                    throw error
+                }
+                // Evidence was reconciled before this call. Leave the failed
+                // generation for safe replay; do not block other cursor writes.
+                rejected += advance.ref
+                continue
             }
             if (diagnostics.detailedCaptureActive && advance.technicalInventory != null) {
                 val receiptOperation = UUID.randomUUID().toString()
@@ -733,6 +758,7 @@ class CollectProviderReadingEvidence private constructor(
                 }
             }
         }
+        return rejected
     }
 
     /** Recheck the exact persisted generation and current authorization before terminal promotion. */
