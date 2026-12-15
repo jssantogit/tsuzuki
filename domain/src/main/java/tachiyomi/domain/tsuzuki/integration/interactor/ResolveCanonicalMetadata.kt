@@ -21,7 +21,7 @@ import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemStatus
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogScore
 import tachiyomi.domain.tsuzuki.catalog.model.conflictsCatalogOrigin
-import tachiyomi.domain.tsuzuki.catalog.model.conflictsSearchPublicationDate
+import tachiyomi.domain.tsuzuki.catalog.model.conflictsVerifiedPublicationDate
 import tachiyomi.domain.tsuzuki.catalog.model.contradictsCreatorRoles
 import tachiyomi.domain.tsuzuki.catalog.model.hasCyrillicTitleScript
 import tachiyomi.domain.tsuzuki.catalog.model.knownCatalogOriginCode
@@ -406,7 +406,7 @@ class ResolveCanonicalMetadata private constructor(
                 compatibleFormat &&
                     sharesCorroboratableSearchName(peer.item, muCandidate.item) &&
                     !conflictsCatalogOrigin(peer.item, muCandidate.item) &&
-                    !conflictsSearchPublicationDate(peer.item, muCandidate.item) &&
+                    !conflictsVerifiedPublicationDate(peer.item, muCandidate.item) &&
                     !contradictsCreatorRoles(peer.item, muCandidate.item)
             }
             if (corroborated) {
