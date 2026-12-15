@@ -566,17 +566,35 @@ private fun hasConflictingSearchExtent(left: CatalogItem, right: CatalogItem): B
  * any chapter-count discrepancy. This never grants chapter equivalence,
  * invents missing chapters, or overrides contradictory volume/edition evidence.
  */
+private fun hasNativePublishedMapping(source: CatalogItem, target: CatalogItem): Boolean {
+    if (source.externalIds[target.provider] != target.providerId) return false
+    val merged = source.titles.keys.any { it.startsWith("source:") }
+    if (!merged) return true
+    // A merged projection contains the entire component's external IDs.
+    // Only the native, recorded edge may corroborate a new disagreement.
+    return source.identityEvidence.any { evidence ->
+        evidence.sourceProvider == source.provider && evidence.sourceWorkId == source.providerId &&
+            evidence.targetProvider == target.provider && evidence.targetWorkId == target.providerId
+    }
+}
+
 private fun hasCorroboratedChapterCountDisagreement(
     left: CatalogItem,
     right: CatalogItem,
     creatorConflict: (CatalogItem, CatalogItem) -> Boolean,
+    allowAdjacentStartDate: Boolean = false,
+    allowSharedMalProxy: Boolean = false,
 ): Boolean {
     if (left.provider == right.provider) return false
     val leftIds = left.safeExternalIdsOrNull() ?: return false
     val rightIds = right.safeExternalIdsOrNull() ?: return false
-    val directMapping = left.externalIds[right.provider] == right.providerId ||
-        right.externalIds[left.provider] == left.providerId
-    if (!directMapping) return false
+    val directMapping = hasNativePublishedMapping(left, right) || hasNativePublishedMapping(right, left)
+    val sharedMalProxy = allowSharedMalProxy &&
+        setOf(left.provider, right.provider) == setOf("anilist", "shikimori") &&
+        left.titles.keys.none { it.startsWith("source:") } &&
+        right.titles.keys.none { it.startsWith("source:") } &&
+        left.externalIds["mal"]?.takeIf(String::isNotBlank)?.let { it == right.externalIds["mal"] } == true
+    if (!directMapping && !sharedMalProxy) return false
     val leftClaims = leftIds + (left.provider to left.providerId)
     val rightClaims = rightIds + (right.provider to right.providerId)
     if (leftClaims.any { (provider, id) -> rightClaims[provider]?.let { it != id } == true }) return false
@@ -586,11 +604,16 @@ private fun hasCorroboratedChapterCountDisagreement(
         return false
     }
     val start = runCatching { LocalDate.parse(left.startDate.orEmpty()) }.getOrNull() ?: return false
-    if (left.startDate != right.startDate) return false
+    val otherStart = runCatching { LocalDate.parse(right.startDate.orEmpty()) }.getOrNull() ?: return false
+    if (start != otherStart && (!allowAdjacentStartDate || start.year != otherStart.year ||
+            kotlin.math.abs(ChronoUnit.DAYS.between(start, otherStart)) != 1L)
+    ) {
+        return false
+    }
     val endDates = listOfNotNull(left.endDate, right.endDate).filter(String::isNotBlank)
     if (endDates.distinct().size > 1 || endDates.any { raw ->
             val date = runCatching { LocalDate.parse(raw) }.getOrNull()
-            date == null || date.isBefore(start)
+            date == null || date.isBefore(maxOf(start, otherStart))
         }
     ) {
         return false
@@ -647,7 +670,8 @@ private fun compatiblePublicationIdentity(left: CatalogItem, right: CatalogItem)
  * This is not a date rewrite or a generic proximity match. The exception is
  * source-specific and requires an explicit shared published identity, exact title
  * evidence, matching format, same publication year and no conflicting
- * creator/extent data. Kitsu still requires a matching positive chapter count.
+ * creator/edition data. Kitsu requires positive matching chapter counts unless
+ * the direct native mapping has independently corroborated creator evidence.
  * AniList versus MAL/Shikimori requires its explicit MAL mapping and a shared
  * same-role creator. The Smoke6 Witch and Beast / Business Proposal rows expose
  * this exact discrepancy; missing extent is not a contradiction.
@@ -711,7 +735,15 @@ internal fun conflictsVerifiedPublicationDate(
     } == true
     val sameChapters = source.chapterCount?.let { it > 0 && it == peer.chapterCount } == true
     val includesKitsu = source.provider == "kitsu" || peer.provider == "kitsu"
-    if (conflictingChapters || conflictingVolumes || (includesKitsu && !sameChapters)) return true
+    if (conflictingVolumes) return true
+    val corroboratedCoverageDifference = conflictingChapters && hasCorroboratedChapterCountDisagreement(
+        source,
+        peer,
+        creatorConflict,
+        allowAdjacentStartDate = true,
+        allowSharedMalProxy = anilistMalPair,
+    )
+    if ((conflictingChapters || (includesKitsu && !sameChapters)) && !corroboratedCoverageDifference) return true
     val sourceDate = runCatching { LocalDate.parse(source.startDate.orEmpty()) }.getOrNull() ?: return true
     val peerDate = runCatching { LocalDate.parse(peer.startDate.orEmpty()) }.getOrNull() ?: return true
     // Do not treat a different publication year as a confirmed adjacent-date variant.
@@ -1496,10 +1528,25 @@ internal fun mergeSearchCatalogItemsByVerifiedIdentity(
     fun conflictsClaim(item: CatalogItem, target: CatalogItem): Boolean {
         val formatConflict = item.format != CatalogItemFormat.UNKNOWN &&
             target.format != CatalogItemFormat.UNKNOWN && item.format != target.format
+        val publicationConflict = conflictsVerifiedPublicationDateInIdentityGroup(
+            item,
+            target,
+            items,
+            creatorConflict,
+        )
+        val groupCreatorConflict: (CatalogItem, CatalogItem) -> Boolean = { left, right ->
+            creatorConflictInVerifiedIdentityGroup(left, right, items, creatorConflict)
+        }
         return formatConflict || conflictsCatalogOrigin(item, target) ||
             (hasConflictingSearchExtent(item, target) &&
-                !hasCorroboratedChapterCountDisagreement(item, target, creatorConflict)) ||
-            conflictsVerifiedPublicationDateInIdentityGroup(item, target, items, creatorConflict) ||
+                !hasCorroboratedChapterCountDisagreement(
+                    item,
+                    target,
+                    groupCreatorConflict,
+                    allowAdjacentStartDate = !publicationConflict,
+                    allowSharedMalProxy = true,
+                )) ||
+            publicationConflict ||
             hasDistinctPrimaryEdition(item, target) ||
             creatorConflictInVerifiedIdentityGroup(item, target, items, creatorConflict)
     }
