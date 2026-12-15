@@ -478,6 +478,42 @@ class MangaAllTraceSummaryTest {
         work.getValue("association").jsonPrimitive.content shouldBe "TITLE_REFERENCE_ONLY"
     }
 
+    @Test
+    fun `source association projection preserves rejection reason and exact pseudonymous facet`() {
+        val summary = MangaAllTraceSummary()
+        fun association(work: String, verification: String, count: String) = event(
+            "provider_reading_source_association",
+            "session",
+            "target",
+            "rejected",
+            buildJsonObject {
+                put("provider_id", value("app.tsuzuki.mangaall"))
+                put("canonical_title_ref", value("opaque-title"))
+                put("mangaall_network_source", value("MANGADOT"))
+                put("requested_language", value("en"))
+                put("catalog_item_ref", value(work))
+                put("provider_work_verification", value(verification))
+                put("provider_edition_qualification", value("UNRESOLVED"))
+                put("provider_source_creator_count", value(count))
+                put("provider_verified_creator_count", value("1"))
+            },
+        )
+        summary.record(association("one", "AUTHOR_CONFLICT", "2"))
+        summary.record(association("one", "MISSING_AUTHOR_EVIDENCE", "0"))
+        summary.record(association("two", "AUTHOR_CONFLICT", "3"))
+        val report = Json.parseToJsonElement(summary.encode("export_complete=true")).jsonObject
+        val rows = report.getValue("hostEvidence").jsonArray.map { it.jsonObject }
+        rows.size shouldBe 3
+        val first = rows.single {
+            it.getValue("sourceWorkRef").jsonPrimitive.content == "one" &&
+                it.getValue("workVerification").jsonPrimitive.content == "AUTHOR_CONFLICT"
+        }
+        first.getValue("language").jsonPrimitive.content shouldBe "en"
+        first.getValue("editionQualification").jsonPrimitive.content shouldBe "UNRESOLVED"
+        first.getValue("maxObservedCounters").jsonObject
+            .getValue("provider_source_creator_count").jsonPrimitive.content shouldBe "2"
+    }
+
     private fun http(session: String, id: String, parent: String, outcome: String, status: Int) =
         buildJsonObject {
             put("name", "provider_http_request")
