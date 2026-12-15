@@ -1474,6 +1474,89 @@ class CollectProviderReadingEvidenceTest {
     }
 
     @Test
+    fun `code18 partial cache recovers missing same record credit without accepting foreign provenance`() = runTest {
+        val mangaAll = ProviderId("app.tsuzuki.mangaall")
+        val mal = IntegrationId("mal")
+        val nativeId = "mal-verified"
+        val cached = ResolvedMetadata(
+            authors = ProvenancedMetadata(listOf("Verified Writer"), mal, externalId = nativeId),
+            externalIds = mapOf(mal to nativeId),
+        )
+        val freshArtist = ProvenancedMetadata(listOf("Verified Artist"), mal, externalId = nativeId)
+        val candidate = ProviderWorkCandidate(
+            externalWorkId = "mangafire:verified-work",
+            title = canonicalTitle.displayTitle,
+            language = "en",
+            authors = listOf("Verified Artist"),
+            detailOutcome = ProviderWorkDetailOutcome.VERIFIED_NO_ALIASES,
+            coverageOutcome = ProviderCoverageOutcome.OBSERVED,
+            coverageObservedCount = 1,
+        )
+        for ((fresh, expected) in listOf(
+            cached.copy(authors = null, artists = freshArtist) to true,
+            cached.copy(artists = freshArtist) to true,
+            cached.copy(artists = freshArtist.copy(externalId = "foreign")) to false,
+            cached.copy(artists = freshArtist, externalIds = mapOf(mal to "foreign")) to false,
+            null to false,
+        )) {
+            val resolver = mockk<ResolveCanonicalMetadata>()
+            coEvery { resolver.cached(canonicalTitle.id) } returns cached
+            coEvery { resolver.resolveReadingIdentity(canonicalTitle.id) } returns if (fresh != null) {
+                Result.success(fresh)
+            } else {
+                Result.failure(IllegalStateException("Supplemental staff unavailable"))
+            }
+            val reads = mutableListOf<ProviderBindingRef>()
+            val recorder = CapturingProviderDiagnostics(captureActive = true)
+            val collector = CollectProviderReadingEvidence(
+                canonicalTitleRepository = titleRepository(canonicalTitle),
+                providerRegistry = registry(provider = mangaAll, versionCode = 18L),
+                gateway = gateway(
+                    lookupHandler = {
+                        ProviderCallResult.Success(ProviderPage(listOf(candidate), null))
+                    },
+                    chaptersHandler = { request ->
+                        reads += request.binding
+                        ProviderCallResult.Success(
+                            ProviderPage(
+                                listOf(
+                                    ProviderChapterObservation(
+                                        "mangafire:chapter-one",
+                                        "Chapter 1",
+                                        1.0,
+                                        language = "en",
+                                    ),
+                                ),
+                                null,
+                            ),
+                        )
+                    },
+                    expectedProviderId = mangaAll,
+                ),
+                bindingRepository = MemoryBindingRepository(),
+                evidenceAdapter = ProviderChapterEvidenceAdapter(),
+                clock = { 42L },
+                canonicalMetadataResolver = resolver,
+                workSourceAssociationRepository = MemoryWorkSourceAssociationRepository(),
+                diagnostics = recorder,
+            )
+            val result = collector.execute(canonicalTitle.id)
+            reads.isNotEmpty() shouldBe expected
+            (result.evidence + result.partialEvidence).isNotEmpty() shouldBe expected
+            coVerify(exactly = 1) { resolver.resolveReadingIdentity(canonicalTitle.id) }
+            val summary = recorder.events.single {
+                it.name == DiagnosticEventName.PROVIDER_READING_EVIDENCE &&
+                    it.stage == DiagnosticStage.SUMMARY &&
+                    it.outcome == DiagnosticOutcome.STARTED
+            }
+            summary.attributes["provider_canonical_credit_basis"] shouldBe DiagnosticAttributeValue.Code(
+                if (expected) DiagnosticProviderCanonicalCreditBasis.AUTHOR_AND_ARTIST
+                else DiagnosticProviderCanonicalCreditBasis.AUTHOR_ONLY,
+            )
+        }
+    }
+
+    @Test
     fun `cached missing credits recover through the normal metadata resolver`(): Unit = runBlocking {
         assertMetadataRecovery(ResolvedMetadata())
     }
