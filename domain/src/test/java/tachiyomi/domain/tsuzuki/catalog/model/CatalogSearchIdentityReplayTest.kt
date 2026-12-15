@@ -757,6 +757,65 @@ class CatalogSearchIdentityReplayTest {
     }
 
     @Test
+    fun `minor chapter count divergence retains direct published identity only with complete corroboration`() {
+        val mal = CatalogItem(
+            provider = "mal",
+            providerId = "9982",
+            title = "Usogui",
+            format = CatalogItemFormat.MANGA,
+            status = CatalogItemStatus.COMPLETED,
+            authors = listOf("Toshio Sako"),
+            artists = listOf("Toshio Sako"),
+            startDate = "2006-05-11",
+            endDate = "2017-12-21",
+            chapterCount = 541,
+            volumeCount = 49,
+        )
+        val ani = mal.copy(
+            provider = "anilist",
+            providerId = "39982",
+            externalIds = mapOf("mal" to mal.providerId),
+            chapterCount = 539,
+        )
+        val rows = listOf(mal, ani)
+        listOf(rows, rows.reversed()).forEach { ordered ->
+            val merged = mergeSearchCatalogItemsByVerifiedIdentity(ordered).single()
+            merged.hasIdentityConflict shouldBe false
+            merged.externalIds shouldBe mapOf("mal" to "9982", "anilist" to "39982")
+            merged.chapterCount shouldBe ordered.first().chapterCount
+        }
+        val details = rows.associateBy { it.provider to it.providerId }
+        val recovered = recoverVerifiedCatalogIdentity(rows.map { it.withQuarantinedIdentity() }, details)
+        recovered?.hasIdentityConflict shouldBe false
+        recovered?.externalIds shouldBe mapOf("mal" to "9982", "anilist" to "39982")
+
+        listOf(
+            ani.copy(externalIds = emptyMap()),
+            ani.copy(externalIds = mapOf("mal" to "different")),
+            ani.copy(externalIds = mapOf("mal" to mal.providerId, "anilist" to "wrong")),
+            ani.copy(chapterCount = 538),
+            ani.copy(chapterCount = 160),
+            ani.copy(volumeCount = 48),
+            ani.copy(volumeCount = null),
+            ani.copy(endDate = null),
+            ani.copy(endDate = "2017-12-20"),
+            ani.copy(startDate = "2006-05-12"),
+            ani.copy(status = CatalogItemStatus.ONGOING),
+            ani.copy(authors = emptyList()),
+            ani.copy(artists = listOf("Different creator")),
+            ani.copy(format = CatalogItemFormat.NOVEL),
+            ani.copy(title = "Usogui sequel"),
+            ani.copy(provider = "kitsu"),
+        ).forEach { candidate ->
+            listOf(listOf(mal, candidate), listOf(candidate, mal)).forEach { ordered ->
+                mergeSearchCatalogItemsByVerifiedIdentity(ordered).size shouldBe 2
+            }
+        }
+        val short = mal.copy(chapterCount = 50)
+        mergeSearchCatalogItemsByVerifiedIdentity(listOf(short, ani.copy(chapterCount = 49))).size shouldBe 2
+    }
+
+    @Test
     fun `published creator aliases recover exact crosswalk without granting inferred identities`() {
         val mal = original.copy(
             provider = "mal",
