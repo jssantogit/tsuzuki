@@ -1453,6 +1453,7 @@ internal fun mergeSearchCatalogItemsByVerifiedIdentity(
         val formatConflict = item.format != CatalogItemFormat.UNKNOWN &&
             target.format != CatalogItemFormat.UNKNOWN && item.format != target.format
         return formatConflict || conflictsCatalogOrigin(item, target) ||
+            hasConflictingSearchExtent(item, target) ||
             conflictsVerifiedPublicationDateInIdentityGroup(item, target, items, creatorConflict) ||
             hasDistinctPrimaryEdition(item, target) ||
             creatorConflictInVerifiedIdentityGroup(item, target, items, creatorConflict)
