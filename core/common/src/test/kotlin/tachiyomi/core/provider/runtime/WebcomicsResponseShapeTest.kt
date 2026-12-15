@@ -1,0 +1,104 @@
+package tachiyomi.core.provider.runtime
+
+import io.kotest.matchers.shouldBe
+import org.junit.jupiter.api.Test
+
+class WebcomicsResponseShapeTest {
+
+    @Test
+    fun `classifies success envelopes by the exact adapter payload contract`() {
+        val search = """{"code":1000,"data":{"list":[{"book_id":"1"}],"pagination":{"next":false}}}"""
+        WebcomicsResponseShape.inspect(search, ProviderMangaAllHttpOperation.SEARCH, null) shouldBe
+            ProviderWebcomicsResponseShape.SEARCH_VALID
+
+        val detail = """{"code":1000,"data":{"book_id":"1","name":"Example"}}"""
+        WebcomicsResponseShape.inspect(detail, ProviderMangaAllHttpOperation.DETAIL, """{"book_id":"1"}""") shouldBe
+            ProviderWebcomicsResponseShape.DETAIL_VALID
+        WebcomicsResponseShape.inspect(detail, ProviderMangaAllHttpOperation.DETAIL, """{"book_id":"2"}""") shouldBe
+            ProviderWebcomicsResponseShape.DETAIL_BOOK_ID_MISMATCH
+
+        val inventory = """{"code":1000,"data":{"book_id":"1","list":[{"id":"1"}],"pagination":{"next":false}}}"""
+        WebcomicsResponseShape.inspect(
+            inventory,
+            ProviderMangaAllHttpOperation.INVENTORY,
+            """{"book_id":"1"}""",
+        ) shouldBe ProviderWebcomicsResponseShape.INVENTORY_VALID
+
+        val reader = """{"code":1000,"data":{"images":["https://img.example/1.jpg"]}}"""
+        WebcomicsResponseShape.inspect(reader, ProviderMangaAllHttpOperation.READER_ACCESS, null) shouldBe
+            ProviderWebcomicsResponseShape.READER_VALID
+    }
+
+    @Test
+    fun `distinguishes upstream status shapes from malformed payloads without retaining content`() {
+        WebcomicsResponseShape.inspect("", ProviderMangaAllHttpOperation.SEARCH, null) shouldBe
+            ProviderWebcomicsResponseShape.EMPTY
+        WebcomicsResponseShape.inspect("<html>challenge</html>", ProviderMangaAllHttpOperation.SEARCH, null) shouldBe
+            ProviderWebcomicsResponseShape.INVALID_JSON
+        WebcomicsResponseShape.inspect("[]", ProviderMangaAllHttpOperation.SEARCH, null) shouldBe
+            ProviderWebcomicsResponseShape.NON_OBJECT
+        WebcomicsResponseShape.inspect("""{"code":"1000","data":{}}""", ProviderMangaAllHttpOperation.SEARCH, null) shouldBe
+            ProviderWebcomicsResponseShape.MISSING_INTEGER_CODE
+        WebcomicsResponseShape.inspect("""{"code":1208}""", ProviderMangaAllHttpOperation.READER_ACCESS, null) shouldBe
+            ProviderWebcomicsResponseShape.LOCKED_1208
+        WebcomicsResponseShape.inspect("""{"code":5000,"data":{}}""", ProviderMangaAllHttpOperation.SEARCH, null) shouldBe
+            ProviderWebcomicsResponseShape.OTHER_CODE
+        WebcomicsResponseShape.inspect("""{"code":1000}""", ProviderMangaAllHttpOperation.SEARCH, null) shouldBe
+            ProviderWebcomicsResponseShape.SUCCESS_DATA_MISSING
+        WebcomicsResponseShape.inspect("""{"code":1000,"data":[]}""", ProviderMangaAllHttpOperation.SEARCH, null) shouldBe
+            ProviderWebcomicsResponseShape.SUCCESS_DATA_NOT_OBJECT
+        WebcomicsResponseShape.inspect(
+            """{"code":1000,"data":{"list":[],"pagination":{"next":true}}}""",
+            ProviderMangaAllHttpOperation.SEARCH,
+            null,
+        ) shouldBe ProviderWebcomicsResponseShape.SEARCH_PAGINATION_INVALID
+        WebcomicsResponseShape.inspect(
+            """{"code":1000,"data":{"list":[]}}""",
+            ProviderMangaAllHttpOperation.INVENTORY,
+            null,
+        ) shouldBe ProviderWebcomicsResponseShape.INVENTORY_PAGINATION_INVALID
+        WebcomicsResponseShape.inspect(
+            """{"code":1000,"data":{"images":[]}}""",
+            ProviderMangaAllHttpOperation.READER_ACCESS,
+            null,
+        ) shouldBe ProviderWebcomicsResponseShape.READER_IMAGES_EMPTY
+    }
+
+    @Test
+    fun `bounds source list and image counts and the encoded byte observation`() {
+        val tooManySearch = """{"code":1000,"data":{"list":""" +
+            List(21) { "{}" }.joinToString(",", "[", "]") +
+            ""","pagination":{"next":false}}}"""
+        WebcomicsResponseShape.inspect(
+            tooManySearch,
+            ProviderMangaAllHttpOperation.SEARCH,
+            null,
+        ) shouldBe ProviderWebcomicsResponseShape.SEARCH_LIST_TOO_LARGE
+
+        val tooManyChapters = """{"code":1000,"data":{"list":""" +
+            List(201) { "{}" }.joinToString(",", "[", "]") +
+            ""","pagination":{"next":false}}}"""
+        WebcomicsResponseShape.inspect(
+            tooManyChapters,
+            ProviderMangaAllHttpOperation.INVENTORY,
+            null,
+        ) shouldBe ProviderWebcomicsResponseShape.INVENTORY_LIST_TOO_LARGE
+
+        val tooManyImages = """{"code":1000,"data":{"images":""" +
+            List(5_001) { "\"x\"" }.joinToString(",", "[", "]") + "}}"
+        WebcomicsResponseShape.inspect(
+            tooManyImages,
+            ProviderMangaAllHttpOperation.READER_ACCESS,
+            null,
+        ) shouldBe ProviderWebcomicsResponseShape.READER_IMAGES_TOO_LARGE
+
+        val wide = "{\"code\":1000,\"data\":{\"name\":\"" +
+            "汉".repeat(70_000) + "\"}}"
+        (wide.length < ProviderHttpProtocol.MAX_RESPONSE_BODY_CHARS) shouldBe true
+        WebcomicsResponseShape.inspect(
+            wide,
+            ProviderMangaAllHttpOperation.DETAIL,
+            null,
+        ) shouldBe ProviderWebcomicsResponseShape.UTF8_BYTES_OVER_192K
+    }
+}

@@ -5,35 +5,58 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.junit.jupiter.api.Test
 
 class MangaAllHttpDiagnosticRouteTest {
+
     @Test
-    fun `closed route labels distinguish reviewed operations`() {
-        val routes = mapOf(
-            "https://api.mangadex.org/manga?title=fixture" to ProviderMangaAllHttpOperation.SEARCH,
-            "https://api.mangadex.org/manga/11111111-2222-4333-8444-555555555555" to
-                ProviderMangaAllHttpOperation.DETAIL,
-            "https://api.mangadex.org/chapter?limit=12" to ProviderMangaAllHttpOperation.INVENTORY,
-            "https://api.mangadex.org/at-home/server/11111111-2222-4333-8444-555555555555" to
-                ProviderMangaAllHttpOperation.READER_ACCESS,
-            "https://atsu.moe/collections/manga/documents/search?q=fixture" to ProviderMangaAllHttpOperation.SEARCH,
-            "https://atsu.moe/api/manga/page?id=fixture" to ProviderMangaAllHttpOperation.DETAIL,
-            "https://atsu.moe/api/manga/allChapters?mangaId=fixture" to ProviderMangaAllHttpOperation.INVENTORY,
-            "https://atsu.moe/api/read/chapter?mangaId=fixture" to ProviderMangaAllHttpOperation.READER_ACCESS,
-            "https://www.webtoons.com/es/search?keyword=fixture" to ProviderMangaAllHttpOperation.SEARCH,
-            "https://www.webtoons.com/en/action/fixture/list?title_no=1" to ProviderMangaAllHttpOperation.INVENTORY,
-            "https://www.webtoons.com/en/action/fixture/episode-1/viewer?episode_no=1" to
-                ProviderMangaAllHttpOperation.READER_ACCESS,
-        )
-        for ((url, operation) in routes) {
-            val parsed = url.toHttpUrl()
-            MangaAllHttpDiagnosticRoute.operation("app.tsuzuki.mangaall", ProviderHttpMethod.GET, parsed) shouldBe
-                operation
-            MangaAllHttpDiagnosticRoute.operation("org.example.other", ProviderHttpMethod.GET, parsed) shouldBe null
-            MangaAllHttpDiagnosticRoute.operation("app.tsuzuki.mangaall", ProviderHttpMethod.POST, parsed) shouldBe null
-            MangaAllHttpDiagnosticRoute.operation(
-                "app.tsuzuki.mangaall",
-                ProviderHttpMethod.GET,
-                parsed.newBuilder().host("example.org").build(),
-            ) shouldBe null
-        }
+    fun `classifies MangaDot MangaFire and Webcomics public API routes`() {
+        fun route(method: ProviderHttpMethod, url: String) =
+            MangaAllHttpDiagnosticRoute.operation("app.tsuzuki.mangaall", method, url.toHttpUrl())
+
+        route(ProviderHttpMethod.GET, "https://mangadot.net/api/search") shouldBe
+            ProviderMangaAllHttpOperation.SEARCH
+        route(ProviderHttpMethod.GET, "https://mangadot.net/api/manga/123") shouldBe
+            ProviderMangaAllHttpOperation.DETAIL
+        route(ProviderHttpMethod.GET, "https://mangadot.net/api/manga/123/chapters/list") shouldBe
+            ProviderMangaAllHttpOperation.INVENTORY
+        route(ProviderHttpMethod.GET, "https://mangadot.net/api/uploads/456/images") shouldBe
+            ProviderMangaAllHttpOperation.READER_ACCESS
+
+        route(ProviderHttpMethod.GET, "https://mangafire.to/api/titles?q=example") shouldBe
+            ProviderMangaAllHttpOperation.SEARCH
+        route(ProviderHttpMethod.GET, "https://mangafire.to/api/titles/example-work") shouldBe
+            ProviderMangaAllHttpOperation.DETAIL
+        route(ProviderHttpMethod.GET, "https://mangafire.to/api/titles/example-work/chapters") shouldBe
+            ProviderMangaAllHttpOperation.INVENTORY
+        route(ProviderHttpMethod.GET, "https://mangafire.to/api/chapters/chapter-123") shouldBe
+            ProviderMangaAllHttpOperation.READER_ACCESS
+
+        route(ProviderHttpMethod.POST, "https://official-website-api.webcomicsapp.com/api/web/v4/book/search") shouldBe
+            ProviderMangaAllHttpOperation.SEARCH
+        route(ProviderHttpMethod.POST, "https://official-website-api.webcomicsapp.com/api/web/v4/book/info") shouldBe
+            ProviderMangaAllHttpOperation.DETAIL
+        route(
+            ProviderHttpMethod.POST,
+            "https://official-website-api.webcomicsapp.com/api/web/v4/book/chapter/list",
+        ) shouldBe ProviderMangaAllHttpOperation.INVENTORY
+        route(
+            ProviderHttpMethod.POST,
+            "https://official-website-api.webcomicsapp.com/api/web/v4/book/chapter/detail",
+        ) shouldBe ProviderMangaAllHttpOperation.READER_ACCESS
+    }
+
+    @Test
+    fun `does not classify other hosts methods providers or lookalike paths`() {
+        fun route(providerId: String, method: ProviderHttpMethod, url: String) =
+            MangaAllHttpDiagnosticRoute.operation(providerId, method, url.toHttpUrl())
+
+        route("app.tsuzuki.other", ProviderHttpMethod.GET, "https://mangadot.net/api/search") shouldBe null
+        route("app.tsuzuki.mangaall", ProviderHttpMethod.POST, "https://mangadot.net/api/search") shouldBe null
+        route("app.tsuzuki.mangaall", ProviderHttpMethod.GET, "https://mangadot.net/api/manga/0") shouldBe null
+        route("app.tsuzuki.mangaall", ProviderHttpMethod.GET, "https://mangafire.to/api/titles/a/extra") shouldBe null
+        route(
+            "app.tsuzuki.mangaall",
+            ProviderHttpMethod.POST,
+            "https://official-website-api.webcomicsapp.com/api/web/v4/book/search/extra",
+        ) shouldBe null
+        route("app.tsuzuki.mangaall", ProviderHttpMethod.GET, "https://mangadot.net:444/api/search") shouldBe null
     }
 }
