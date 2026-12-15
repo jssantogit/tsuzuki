@@ -322,6 +322,43 @@ class CatalogSearchIdentityReplayTest {
     }
 
     @Test
+    fun `adjacent date exceptions reject quarantined and contradictory retained identities`() {
+        val mal = CatalogItem(
+            "mal",
+            "m1",
+            "Example Work",
+            format = CatalogItemFormat.MANGA,
+            authors = listOf("Creator"),
+            country = "JP",
+            startDate = "2020-01-01",
+        )
+        val ani = mal.copy(
+            provider = "anilist",
+            providerId = "a1",
+            externalIds = mapOf("mal" to "m1"),
+            startDate = "2020-01-02",
+        )
+        conflictsVerifiedPublicationDate(mal, ani) shouldBe false
+        val refused = listOf(
+            ani.copy(identityConflict = true),
+            ani.copy(country = "KR"),
+            ani.copy(
+                identityEvidence = listOf(CatalogIdentityEvidence("anilist", "a1", "mal", "m2")),
+            ),
+            ani.copy(
+                metadataEvidence = listOf(CatalogMetadataEvidence("anilist", "a1", CatalogItemFormat.MANGA, "KR")),
+            ),
+        )
+        refused.forEach { candidate ->
+            conflictsVerifiedPublicationDate(mal, candidate) shouldBe true
+            conflictsVerifiedPublicationDate(candidate, mal) shouldBe true
+        }
+        val conflictingMal = mal.copy(externalIds = mapOf("kitsu" to "k1"))
+        val conflictingAni = ani.copy(externalIds = ani.externalIds + ("kitsu" to "k2"))
+        conflictsVerifiedPublicationDate(conflictingMal, conflictingAni) shouldBe true
+    }
+
+    @Test
     fun `adjacent Kitsu date uses only a native AniList MAL bridge inside exact identity group`() {
         val mal = CatalogItem(
             "mal",
@@ -392,6 +429,8 @@ class CatalogSearchIdentityReplayTest {
             it.startDate shouldBe mal.startDate
         }
         val wrongBridge = listOf(
+            ani.copy(identityConflict = true),
+            ani.copy(externalIds = ani.externalIds + ("mangaupdates" to "other")),
             ani.copy(externalIds = emptyMap()),
             ani.copy(externalIds = mapOf("mal" to "other")),
             ani.copy(chapterCount = 90),
