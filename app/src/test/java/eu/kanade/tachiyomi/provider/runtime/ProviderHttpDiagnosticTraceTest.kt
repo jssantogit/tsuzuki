@@ -6,10 +6,10 @@ import tachiyomi.core.provider.runtime.ProviderHttpDiagnostic
 import tachiyomi.core.provider.runtime.ProviderHttpDiagnosticPhase
 import tachiyomi.core.provider.runtime.ProviderHttpFailureFamily
 import tachiyomi.core.provider.runtime.ProviderMangaAllHttpOperation
-import tachiyomi.core.provider.runtime.ProviderWebtoonSearchShape
-import tachiyomi.core.provider.runtime.ProviderWebcomicsResponseShape
 import tachiyomi.core.provider.runtime.ProviderMangaBallHttpOperation
 import tachiyomi.core.provider.runtime.ProviderRedirectPolicyReason
+import tachiyomi.core.provider.runtime.ProviderWebcomicsResponseShape
+import tachiyomi.core.provider.runtime.ProviderWebtoonSearchShape
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttribute
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttributeValue
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticEventName
@@ -18,8 +18,8 @@ import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticOutcome
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticProviderHttpFailure
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticProviderHttpRedirectReason
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticRouterHttpOperation
-import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticWebtoonSearchShape
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticWebcomicsResponseShape
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticWebtoonSearchShape
 import tachiyomi.domain.tsuzuki.diagnostics.StructuredDiagnosticSanitizer
 
 class ProviderHttpDiagnosticTraceTest {
