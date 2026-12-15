@@ -319,14 +319,18 @@ private fun groupHasPublicationConflict(
 internal fun CatalogItem.withQuarantinedIdentity(): CatalogItem {
     val nativeScores = scores.ifEmpty { listOfNotNull(score) }.filter { it.provider == provider }
     val nativeTitles = sourceTitleEvidence().filter { it.provider == provider && it.providerWorkId == providerId }
-    val nativeMetadata = sourceMetadataEvidence().firstOrNull {
+    val nativeMetadataRows = sourceMetadataEvidence().filter {
         it.provider == provider && it.providerWorkId == providerId
     }
+    val nativeMetadata = nativeMetadataRows.firstOrNull()
+    val nativeChapterCount = nativeMetadataRows.firstNotNullOfOrNull { it.chapterCount }
+    val nativeVolumeCount = nativeMetadataRows.firstNotNullOfOrNull { it.volumeCount }
+    val nativeProjection = titles.keys.none { it.startsWith("source:") }
     return copy(
         format = nativeMetadata?.format ?: CatalogItemFormat.UNKNOWN,
         country = nativeMetadata?.country,
-        chapterCount = nativeMetadata?.chapterCount ?: chapterCount.takeIf { nativeMetadata == null },
-        volumeCount = nativeMetadata?.volumeCount ?: volumeCount.takeIf { nativeMetadata == null },
+        chapterCount = nativeChapterCount ?: chapterCount.takeIf { nativeProjection },
+        volumeCount = nativeVolumeCount ?: volumeCount.takeIf { nativeProjection },
         title = nativeTitles.firstOrNull { it.sourceKey == "primary" }?.value ?: title,
         titles = nativeTitles.filterNot { it.sourceKey == "primary" }.associate { it.sourceKey to it.value },
         titleEvidence = nativeTitles,
@@ -635,7 +639,7 @@ private fun CatalogItem.hasDisconnectedIdentityEvidence(): Boolean {
     return identities.any { it !in reachable }
 }
 
-private fun CatalogItem.sourceMetadataEvidence(): List<CatalogMetadataEvidence> = metadataEvidence.ifEmpty {
+internal fun CatalogItem.sourceMetadataEvidence(): List<CatalogMetadataEvidence> = metadataEvidence.ifEmpty {
     if (identityConflict || hasIdentityConflict || titles.keys.any { it.startsWith("source:") }) {
         emptyList()
     } else if (provider.isNotBlank() && providerId.isNotBlank()) {
