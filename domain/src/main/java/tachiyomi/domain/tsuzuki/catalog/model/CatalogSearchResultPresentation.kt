@@ -696,7 +696,10 @@ internal fun conflictsVerifiedPublicationDateInIdentityGroup(
     }
     val kitsuDate = runCatching { LocalDate.parse(kitsu.startDate.orEmpty()) }.getOrNull() ?: return true
     val malDate = runCatching { LocalDate.parse(malAnchor.startDate.orEmpty()) }.getOrNull() ?: return true
-    if (kitsuDate.year != malDate.year || kotlin.math.abs(ChronoUnit.DAYS.between(kitsuDate, malDate)) != 1L) {
+    val peerDate = runCatching { LocalDate.parse(peer.startDate.orEmpty()) }.getOrNull() ?: return true
+    if (kitsuDate.year != malDate.year || kotlin.math.abs(ChronoUnit.DAYS.between(kitsuDate, malDate)) != 1L ||
+        kitsuDate.year != peerDate.year || kotlin.math.abs(ChronoUnit.DAYS.between(kitsuDate, peerDate)) != 1L
+    ) {
         return true
     }
     val bridge = group.singleOrNull { it.provider == "anilist" && it.providerId == aniId } ?: return true
