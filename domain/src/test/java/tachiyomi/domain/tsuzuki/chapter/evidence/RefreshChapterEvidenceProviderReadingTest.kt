@@ -24,9 +24,61 @@ import tachiyomi.domain.tsuzuki.provider.reading.ProviderProvisionalCursorCheckp
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderProvisionalCursorProgress
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderReadingEvidenceCollection
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderReadingEvidenceSnapshot
+import tachiyomi.domain.tsuzuki.provider.reading.ProviderTechnicalInventoryReceipt
 import tachiyomi.domain.tsuzuki.provider.reading.evidenceProducerId
 
 class RefreshChapterEvidenceProviderReadingTest {
+
+    @Test
+    fun `technical inventory receipt requires exact durable source generation without detachment`() {
+        val titleId = "title-1"
+        val ref = ProviderBindingRef(ProviderId("app.tsuzuki.mangaall"), "en", "mangadot:317")
+        val progress = ProviderProvisionalCursorProgress(
+            canonicalTitleId = titleId,
+            ref = ref,
+            providerVersionCode = 18L,
+            configurationFingerprint = "active",
+            expectedCursor = null,
+            nextCursor = null,
+            completedPages = 2,
+            recordedAt = 80L,
+            technicalInventory = ProviderTechnicalInventoryReceipt(42L, 2, 2),
+        )
+        fun row(key: String, time: Long = 42L) = ChapterEvidence(
+            id = "evidence-$key",
+            canonicalTitleId = titleId,
+            producerKind = ProducerKind.PROVIDER,
+            producerId = ref.evidenceProducerId(),
+            externalChapterKey = key,
+            rawLabel = "Chapter 1",
+            rawNumber = 1.0,
+            volume = null,
+            title = null,
+            observedAt = time,
+            confidence = 0.95,
+            authority = ChapterEvidenceAuthority.PROVIDER_PROVISIONAL,
+            providerMetadata = ProviderEvidenceMetadata(language = "en"),
+        )
+        val rows = listOf(row("mangadot:uploads:1"), row("mangadot:uploads:2"))
+        fun verifies(persisted: List<ChapterEvidence>, expected: List<ChapterEvidence> = rows) =
+            verifiesFreshTechnicalInventory(titleId, progress, expected, persisted)
+
+        verifies(rows) shouldBe true
+        verifies(rows + row("mangadot:uploads:3", 41L)) shouldBe true
+        verifies(rows.dropLast(1)) shouldBe false
+        verifies(rows + row("mangadot:uploads:3")) shouldBe false
+        verifies(rows + row("mangadot:uploads:3", 43L)) shouldBe false
+        verifies(listOf(rows.first(), rows.first())) shouldBe false
+        verifies(rows, listOf(rows.first(), rows.first())) shouldBe false
+        verifies(rows, rows.map { it.copy(providerMetadata = ProviderEvidenceMetadata(language = "es")) }) shouldBe false
+        verifies(rows, rows.map { it.copy(producerId = "other") }) shouldBe false
+        verifiesFreshTechnicalInventory(
+            titleId,
+            progress.copy(technicalInventory = null),
+            rows,
+            rows,
+        ) shouldBe false
+    }
 
     @Test
     fun `canonical refresh publishes complete SCRIPT Provider snapshots through provider reconciliation`() = runTest {
