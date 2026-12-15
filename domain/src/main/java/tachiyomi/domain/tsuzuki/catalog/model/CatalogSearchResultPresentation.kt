@@ -560,12 +560,7 @@ private fun hasConflictingSearchExtent(left: CatalogItem, right: CatalogItem): B
         (leftVolumes != null && rightVolumes != null && leftVolumes != rightVolumes)
 }
 
-/**
- * Chapter totals are coverage observations, not work identifiers. A direct
- * published mapping with independent bibliographic corroboration can survive
- * any chapter-count discrepancy. This never grants chapter equivalence,
- * invents missing chapters, or overrides contradictory volume/edition evidence.
- */
+/** Verify that a mapping originates from this record, not a merged component. */
 private fun hasNativePublishedMapping(source: CatalogItem, target: CatalogItem): Boolean {
     if (source.externalIds[target.provider] != target.providerId) return false
     val merged = source.titles.keys.any { it.startsWith("source:") }
@@ -578,6 +573,12 @@ private fun hasNativePublishedMapping(source: CatalogItem, target: CatalogItem):
     }
 }
 
+/**
+ * Chapter totals are coverage observations, not work identifiers. A published
+ * mapping with independent bibliographic corroboration can survive any
+ * chapter-count discrepancy without granting chapter equivalence or overriding
+ * contradictory volume/edition evidence.
+ */
 private fun hasCorroboratedChapterCountDisagreement(
     left: CatalogItem,
     right: CatalogItem,
@@ -1316,7 +1317,6 @@ private fun refreshQuarantinedNativeRecord(
         externalIds = baseline.externalIds + published,
         identityEvidence = detail.identityEvidence,
         titleEvidence = (baseline.titleEvidence + detail.titleEvidence).distinct(),
-        metadataEvidence = detail.metadataEvidence.ifEmpty { baseline.metadataEvidence },
         tagEvidence = detail.tagEvidence,
     )
 }
@@ -1343,6 +1343,11 @@ private fun CatalogItem.withVerifiedNativeBibliography(detail: CatalogItem): Cat
     country = country?.takeIf(String::isNotBlank) ?: detail.country?.takeIf(String::isNotBlank),
     titles = detail.titles.filter { (key, value) -> key.isNotBlank() && value.isNotBlank() } +
         titles.filter { (key, value) -> key.isNotBlank() && value.isNotBlank() },
+    metadataEvidence = (
+        sourceMetadataEvidence() + detail.sourceMetadataEvidence().filter {
+            it.provider == provider && it.providerWorkId == providerId
+        }
+        ).distinct(),
 )
 
 /** Claims retained for recovery planning only; never use these as verified IDs. */
