@@ -194,6 +194,71 @@ class RefreshChapterEvidenceProviderReadingTest {
     }
 
     @Test
+    fun `technical receipt requires additive write and readback before cursor publication`() = runTest {
+        val titleId = "title-1"
+        val ref = ProviderBindingRef(ProviderId("app.tsuzuki.mangaall"), "en", "mangadot:317")
+        val progress = ProviderProvisionalCursorProgress(
+            canonicalTitleId = titleId,
+            ref = ref,
+            providerVersionCode = 18L,
+            configurationFingerprint = "active",
+            expectedCursor = null,
+            nextCursor = null,
+            completedPages = 1,
+            recordedAt = 80L,
+            technicalInventory = ProviderTechnicalInventoryReceipt(42L, 1, 1),
+        )
+        val evidence = ChapterEvidence(
+            id = "source-evidence",
+            canonicalTitleId = titleId,
+            producerKind = ProducerKind.PROVIDER,
+            producerId = ref.evidenceProducerId(),
+            externalChapterKey = "mangadot:uploads:1",
+            rawLabel = "Chapter 1",
+            rawNumber = 1.0,
+            volume = null,
+            title = null,
+            observedAt = 42L,
+            confidence = 0.95,
+            authority = ChapterEvidenceAuthority.PROVIDER_PROVISIONAL,
+            providerMetadata = ProviderEvidenceMetadata(language = "en"),
+        )
+        for (readbackSucceeds in listOf(true, false)) {
+            val operations = mutableListOf<String>()
+            val verified = if (readbackSucceeds) setOf(progress) else emptySet()
+            val collector = mockk<CollectProviderReadingEvidence>()
+            stubProgressiveCollection(
+                collector,
+                titleId,
+                ProviderReadingEvidenceCollection(
+                    partialEvidence = listOf(evidence),
+                    cursorProgress = listOf(progress),
+                    complete = false,
+                ),
+            )
+            coEvery { collector.commitProvisionalCursors(listOf(progress), verified) } coAnswers {
+                operations += "cursor"
+            }
+            val reconcile = mockk<ReconcileChapterEvidence>(relaxed = true)
+            coEvery { reconcile.execute(titleId, listOf(evidence)) } coAnswers { operations += "additive" }
+            coEvery {
+                reconcile.verifyTechnicalInventoryReceipts(titleId, listOf(progress), listOf(evidence))
+            } coAnswers {
+                operations += "readback"
+                verified
+            }
+            val registry = mockk<IntegrationRegistry>(relaxed = true)
+            coEvery { registry.awaitReady() } returns Unit
+            every { registry.chapterEvidenceProviders() } returns emptyList()
+
+            RefreshChapterEvidence(registry, reconcile, collector).execute(titleId).isSuccess shouldBe true
+
+            operations shouldBe listOf("additive", "readback", "cursor")
+            coVerify(exactly = 0) { reconcile.executeProviderSnapshotAndReport(any(), any(), any(), any()) }
+        }
+    }
+
+    @Test
     fun `cursor commit follows durable complete snapshot and never follows a failed snapshot write`() = runTest {
         val titleId = "title-1"
         val producerId = "provider-binding:fixture"
