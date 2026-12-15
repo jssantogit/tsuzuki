@@ -107,7 +107,7 @@ class ReconcileChapterEvidence internal constructor(
                 val expectedByProducer = evidence.groupBy(ChapterEvidence::producerId)
                 candidates.filterTo(linkedSetOf()) { advance ->
                     val producer = advance.ref.evidenceProducerId()
-                    verifiesFreshTechnicalInventory(
+                    verifiesTechnicalInventory(
                         canonicalTitleId,
                         advance,
                         expectedByProducer[producer].orEmpty(),
@@ -1070,11 +1070,23 @@ internal fun verifiesFreshTechnicalInventory(
     persisted: List<ChapterEvidence>,
 ): Boolean {
     val receipt = advance.technicalInventory ?: return false
+    val prefix = advance.technicalInventoryPrefix
+    val priorKeys = prefix?.chapterKeys.orEmpty()
+    val cursor = advance.expectedCursor
     if (advance.canonicalTitleId != canonicalTitleId ||
         advance.ref.providerId.value != "app.tsuzuki.mangaall" ||
-        advance.expectedCursor != null || advance.nextCursor != null ||
-        expected.size != receipt.chapterCount
+        advance.nextCursor != null ||
+        expected.size + priorKeys.size != receipt.chapterCount
     ) {
+        return false
+    }
+    if (cursor != null) {
+        if (prefix == null || !MangaAllNativeChapterCoverage.supports(advance.providerVersionCode, advance.ref) ||
+            !prefix.matches(advance.ref, cursor) || prefix.observedAt != receipt.observedAt
+        ) {
+            return false
+        }
+    } else if (prefix != null) {
         return false
     }
     val producer = advance.ref.evidenceProducerId()
@@ -1092,10 +1104,14 @@ internal fun verifiesFreshTechnicalInventory(
             )
 
     if (expected.any { !validRow(it) } || persisted.any { it.observedAt > receipt.observedAt }) return false
-    val expectedKeys = expected.map { it.externalChapterKey }.toSet()
+    val expectedKeys = (priorKeys + expected.map { it.externalChapterKey }).toSet()
     if (expectedKeys.size != receipt.chapterCount) return false
     val generation = persisted.filter { it.observedAt == receipt.observedAt }
-    return generation.size == receipt.chapterCount &&
-        generation.all(::validRow) &&
-        generation.map { it.externalChapterKey }.toSet() == expectedKeys
+    if (generation.size != receipt.chapterCount || !generation.all(::validRow)) return false
+    val persistedByKey = generation.associateBy { it.externalChapterKey }
+    return persistedByKey.keys == expectedKeys &&
+        expected.all { incoming ->
+            val stored = persistedByKey[incoming.externalChapterKey] ?: return@all false
+            incoming.copy(id = stored.id) == stored
+        }
 }
