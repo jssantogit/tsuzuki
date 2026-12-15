@@ -87,6 +87,21 @@ object MangaAllNativeChapterCoverage {
         }
     }
 
+    /** Order a bounded set of already corroborated HIDs; never adjudicate edition identity. */
+    internal fun selectPreviewSources(
+        corroborated: List<ProviderWorkSourceAssessment>,
+        canonicalTitleId: String,
+        epoch: Long,
+        limit: Int,
+    ): List<ProviderWorkSourceAssessment> {
+        require(limit > 0)
+        val distinct = corroborated.distinctBy { it.ref }
+        if (distinct.size <= limit) return distinct
+        val ordered = distinct.sortedBy { it.ref.externalWorkId }
+        val offset = Math.floorMod(canonicalTitleId.hashCode().toLong() + epoch, ordered.size.toLong()).toInt()
+        return (ordered.drop(offset) + ordered.take(offset)).take(limit)
+    }
+
     /**
      * Capture only closed structural counters, using the same label/number
      * predicates as reconciliation. A reliable parsed identity is not evidence

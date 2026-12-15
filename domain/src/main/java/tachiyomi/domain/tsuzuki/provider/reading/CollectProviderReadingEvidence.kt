@@ -1675,22 +1675,48 @@ class CollectProviderReadingEvidence private constructor(
                 candidate,
             )
         }
-        if (contenders.size > MAX_COVERAGE_CONTENDERS) return
+        val expanded = descriptor.version.code in 17L..18L
+        if (!expanded && contenders.size > MAX_COVERAGE_CONTENDERS) return
+        val byId = contenders.associateBy { it.externalWorkId }
+        val corroborated = ProviderWorkSourcePortfolio.assess(
+            descriptor.id,
+            target.facetId,
+            queryTitle,
+            canonicalCreators,
+            contenders,
+        ).filter { assessment ->
+            assessment.workVerification == ProviderWorkVerification.AUTHOR_CORROBORATED &&
+                assessment.editionQualification == ProviderSourceEditionQualification.UNRESOLVED
+        }
+        // Unverified rivals do not consume the native preview budget. More
+        // than three corroborated HIDs remain separate, with bounded rotation
+        // across refreshes rather than a count-based preferred edition.
+        val selected = if (expanded) {
+            MangaAllNativeChapterCoverage.selectPreviewSources(
+                corroborated,
+                canonicalTitleId,
+                clock() / 1_000L,
+                MAX_COVERAGE_CONTENDERS,
+            )
+        } else {
+            corroborated
+        }
+        if (expanded && selected.size < corroborated.size) {
+            val selectedRefs = selected.mapTo(hashSetOf()) { it.ref }
+            corroborated.filterNot { it.ref in selectedRefs }.forEach { assessment ->
+                traceSourceSchedule(
+                    canonicalTitleId,
+                    assessment.ref,
+                    DiagnosticSourceScheduleReason.CONTENDER_LIMIT,
+                    DiagnosticOutcome.PARTIAL,
+                    operationId = target.operationId,
+                )
+            }
+        }
         withTimeoutOrNull(MAX_NATIVE_PREVIEW_MILLIS) {
-            for (candidate in contenders) {
-                val assessment = ProviderWorkSourcePortfolio.assess(
-                    descriptor.id,
-                    target.facetId,
-                    queryTitle,
-                    canonicalCreators,
-                    listOf(candidate),
-                ).single()
-                if (assessment.workVerification != ProviderWorkVerification.AUTHOR_CORROBORATED ||
-                    assessment.editionQualification != ProviderSourceEditionQualification.UNRESOLVED
-                ) {
-                    continue
-                }
+            for (assessment in selected) {
                 val ref = assessment.ref
+                val candidate = byId.getValue(ref.externalWorkId)
                 if (!nativeCoverageStillAuthorized(target, ref)) continue
                 try {
                     val checkpoint = provisionalCursorRepository?.get(

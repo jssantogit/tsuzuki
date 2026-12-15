@@ -46,6 +46,28 @@ class MangaAllNativeChapterCoverageTest {
     }
 
     @Test
+    fun `bounded native previews rotate only corroborated identities without selecting an edition`() {
+        val assessments = (1..5).map { index ->
+            ProviderWorkSourceAssessment(
+                ref = binding.copy(externalWorkId = "mangadot:$index"),
+                workVerification = ProviderWorkVerification.AUTHOR_CORROBORATED,
+                sourceChapterPageAttested = false,
+                editionQualification = ProviderSourceEditionQualification.UNRESOLVED,
+            )
+        }
+        val selected = (0L..4L).map { epoch ->
+            MangaAllNativeChapterCoverage.selectPreviewSources(assessments, "title", epoch, 3)
+        }
+        selected.all { it.size == 3 && it.distinct().size == 3 } shouldBe true
+        selected.flatten().toSet() shouldBe assessments.toSet()
+        selected.first() shouldBe MangaAllNativeChapterCoverage.selectPreviewSources(
+            assessments.reversed(), "title", 0L, 3,
+        )
+        MangaAllNativeChapterCoverage.selectPreviewSources(assessments.take(2), "title", 0L, 3) shouldBe
+            assessments.take(2)
+    }
+
+    @Test
     fun `native preview records observed rows without inventing numbers or editorial authority`() {
         val numberless = row.copy(providerChapterId = "mangadot:chapters:8", rawNumber = null)
         val projected = MangaAllNativeChapterCoverage.project(

@@ -110,6 +110,7 @@ class ReaderCandidateFunnel {
             DiagnosticMangaAllNetworkSource.ONISAGA,
             DiagnosticMangaAllNetworkSource.WEBCOMICS,
             DiagnosticMangaAllNetworkSource.COMIKEY,
+            DiagnosticMangaAllNetworkSource.WEBTOON,
         )
         val REPORT_LANGUAGES = listOf("en", "pt-br", "pt", "es")
     }
