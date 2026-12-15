@@ -72,3 +72,56 @@ AND external_work_id = :externalWorkId
 AND provider_version_code = :providerVersionCode
 AND configuration_fingerprint = :configurationFingerprint
 AND next_cursor = :expectedCursor;
+
+-- Separate, non-destructive technical receipt. Never used as an editorial or Reader watermark.
+CREATE TABLE tsuzuki_provider_technical_inventories(
+    canonical_title_id TEXT NOT NULL,
+    provider_id TEXT NOT NULL,
+    facet_id TEXT NOT NULL,
+    external_work_id TEXT NOT NULL,
+    provider_version_code INTEGER NOT NULL,
+    configuration_fingerprint TEXT NOT NULL,
+    observed_at INTEGER NOT NULL,
+    completed_pages INTEGER NOT NULL,
+    chapter_count INTEGER NOT NULL,
+    PRIMARY KEY (
+        canonical_title_id,
+        provider_id,
+        facet_id,
+        external_work_id,
+        provider_version_code,
+        configuration_fingerprint
+    ),
+    FOREIGN KEY(canonical_title_id) REFERENCES tsuzuki_titles(id) ON DELETE CASCADE
+);
+
+getTsuzukiProviderTechnicalInventory:
+SELECT observed_at, completed_pages, chapter_count
+FROM tsuzuki_provider_technical_inventories
+WHERE canonical_title_id = :canonicalTitleId
+AND provider_id = :providerId
+AND facet_id = :facetId
+AND external_work_id = :externalWorkId
+AND provider_version_code = :providerVersionCode
+AND configuration_fingerprint = :configurationFingerprint
+LIMIT 1;
+
+upsertTsuzukiProviderTechnicalInventory:
+INSERT INTO tsuzuki_provider_technical_inventories(
+    canonical_title_id, provider_id, facet_id, external_work_id,
+    provider_version_code, configuration_fingerprint, observed_at,
+    completed_pages, chapter_count
+)
+VALUES (
+    :canonicalTitleId, :providerId, :facetId, :externalWorkId,
+    :providerVersionCode, :configurationFingerprint, :observedAt,
+    :completedPages, :chapterCount
+)
+ON CONFLICT(
+    canonical_title_id, provider_id, facet_id, external_work_id,
+    provider_version_code, configuration_fingerprint
+) DO UPDATE SET
+    observed_at = excluded.observed_at,
+    completed_pages = excluded.completed_pages,
+    chapter_count = excluded.chapter_count
+WHERE excluded.observed_at > tsuzuki_provider_technical_inventories.observed_at;

@@ -1,0 +1,21 @@
+-- Separate, non-destructive technical receipt. Never used as an editorial or Reader watermark.
+CREATE TABLE tsuzuki_provider_technical_inventories(
+    canonical_title_id TEXT NOT NULL,
+    provider_id TEXT NOT NULL,
+    facet_id TEXT NOT NULL,
+    external_work_id TEXT NOT NULL,
+    provider_version_code INTEGER NOT NULL,
+    configuration_fingerprint TEXT NOT NULL,
+    observed_at INTEGER NOT NULL,
+    completed_pages INTEGER NOT NULL,
+    chapter_count INTEGER NOT NULL,
+    PRIMARY KEY (
+        canonical_title_id,
+        provider_id,
+        facet_id,
+        external_work_id,
+        provider_version_code,
+        configuration_fingerprint
+    ),
+    FOREIGN KEY(canonical_title_id) REFERENCES tsuzuki_titles(id) ON DELETE CASCADE
+);
