@@ -791,8 +791,14 @@ class CatalogSearchIdentityReplayTest {
         recovered?.authors shouldBe mal.authors
         recovered?.artists shouldBe mal.artists
         recovered?.hasIdentityConflict shouldBe false
+        val merged = mergeSearchCatalogItemsByVerifiedIdentity(rows, aliases).single()
+        merged.externalIds shouldBe mapOf("mal" to "141833", "anilist" to "138603")
+        merged.authors shouldBe mal.authors
+        merged.artists shouldBe mal.artists
+        merged.hasIdentityConflict shouldBe false
 
         val roleOnly = aliases.mapValues { (_, groups) -> groups.filter { it.role == CreatorCreditRole.AUTHOR } }
+        mergeSearchCatalogItemsByVerifiedIdentity(rows, roleOnly).size shouldBe 2
         recoverVerifiedCatalogIdentity(quarantined, details, roleOnly) shouldBe null
         val otherWork = mapOf(("anilist" to "unrelated") to aliases.getValue(key))
         recoverVerifiedCatalogIdentity(quarantined, details, otherWork) shouldBe null
@@ -806,6 +812,75 @@ class CatalogSearchIdentityReplayTest {
         )) {
             recoverVerifiedCatalogIdentity(quarantined, details + (key to rejected), aliases) shouldBe null
         }
+    }
+
+    @Test
+    fun `exact AniList bridge resolves role-specific creator aliases across Kitsu and MAL`() {
+        val mal = CatalogItem(
+            provider = "mal",
+            providerId = "166841",
+            title = "The Red Sleeve",
+            format = CatalogItemFormat.MANHWA,
+            startDate = "2021-09-30",
+            chapterCount = 172,
+            authors = listOf("Mikang Kang"),
+            artists = listOf("CreativeSUMM"),
+            externalIds = mapOf("anilist" to "150059"),
+        )
+        val ani = mal.copy(
+            provider = "anilist",
+            providerId = "150059",
+            authors = listOf("Dopamine", "Mi-Gang Kang"),
+            artists = listOf("CreativeSUMM"),
+            externalIds = mapOf("mal" to "166841"),
+        )
+        val kitsu = mal.copy(
+            provider = "kitsu",
+            providerId = "77206",
+            authors = listOf("Dopamine", "Mi-Gang Kang"),
+            externalIds = mapOf("mal" to "166841", "anilist" to "150059"),
+        )
+        val rows = listOf(mal, kitsu, ani)
+        val aliases = mapOf(
+            ani.provider to ani.providerId to listOf(
+                SearchCreatorAliasGroup(
+                    CreatorCreditRole.AUTHOR,
+                    setOf("Mi-Gang Kang", "Mikang Kang"),
+                ),
+                SearchCreatorAliasGroup(CreatorCreditRole.ARTIST, setOf("CreativeSUMM")),
+            ),
+        )
+
+        mergeSearchCatalogItemsByVerifiedIdentity(rows).let { quarantined ->
+            quarantined.size shouldBe 3
+            quarantined.all(CatalogItem::hasIdentityConflict) shouldBe true
+        }
+        val merged = mergeSearchCatalogItemsByVerifiedIdentity(rows, aliases).single()
+        merged.hasIdentityConflict shouldBe false
+        merged.externalIds shouldBe mapOf(
+            "mal" to "166841",
+            "kitsu" to "77206",
+            "anilist" to "150059",
+        )
+        merged.authors shouldBe mal.authors
+        merged.artists shouldBe mal.artists
+
+        val wrongRole = mapOf(
+            ani.provider to ani.providerId to listOf(
+                SearchCreatorAliasGroup(
+                    CreatorCreditRole.ARTIST,
+                    setOf("Mi-Gang Kang", "Mikang Kang"),
+                ),
+                SearchCreatorAliasGroup(CreatorCreditRole.AUTHOR, setOf("CreativeSUMM")),
+            ),
+        )
+        mergeSearchCatalogItemsByVerifiedIdentity(rows, wrongRole).size shouldBe 3
+        val wrongWork = mapOf(("anilist" to "unrelated") to aliases.getValue(ani.provider to ani.providerId))
+        mergeSearchCatalogItemsByVerifiedIdentity(rows, wrongWork).size shouldBe 3
+        val wrongCrosswalk = ani.copy(externalIds = mapOf("mal" to "999"))
+        mergeSearchCatalogItemsByVerifiedIdentity(rows.map {
+            if (it.provider == "anilist") wrongCrosswalk else it
+        }, aliases).size shouldBe 3
     }
 
     @Test
