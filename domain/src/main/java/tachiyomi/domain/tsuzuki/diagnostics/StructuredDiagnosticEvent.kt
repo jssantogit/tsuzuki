@@ -322,6 +322,13 @@ enum class DiagnosticAttribute {
     CANONICAL_CHAPTER_BASE_NUMBER,
     CHAPTER_NUMBER_MIN_MILLI,
     CHAPTER_NUMBER_MAX_MILLI,
+    PROVIDER_PAGE_MISSING_NUMBER_COUNT,
+    PROVIDER_PAGE_UNKNOWN_IDENTITY_COUNT,
+    PROVIDER_PAGE_LOW_CONFIDENCE_COUNT,
+    PROVIDER_PAGE_HINT_CONFLICT_COUNT,
+    PROVIDER_PAGE_UNSAFE_SHAPE_COUNT,
+    PROVIDER_PAGE_RELIABLE_IDENTITY_COUNT,
+    PROVIDER_PAGE_VOLUME_COUNT,
     PARTIAL_EVIDENCE_COUNT,
     PROVIDER_WORK_CHAPTER_COUNT,
     PROVIDER_CANDIDATE_REASON,
@@ -1042,6 +1049,10 @@ object StructuredDiagnosticSanitizer {
                 DiagnosticAttributeValue.Code(DiagnosticProviderWorkVerification.MISSING_AUTHOR_EVIDENCE),
                 DiagnosticAttributeValue.Code(DiagnosticProviderWorkVerification.CANONICAL_METADATA_UNVERIFIED),
             )
+        val validNativePageStructure = event.name == DiagnosticEventName.PROVIDER_READING_PAGE_DETAIL &&
+            event.subsystem == DiagnosticSubsystem.CHAPTER && event.stage == DiagnosticStage.READ &&
+            event.attributes["provider_id"] == DiagnosticAttributeValue.Text("app.tsuzuki.mangaall") &&
+            httpSource == DiagnosticMangaAllNetworkSource.MANGADOT
         val attributes = event.attributes.mapNotNull { (key, value) ->
             val attribute = attributesByKey[key]
                 ?: return@mapNotNull null
@@ -1072,6 +1083,18 @@ object StructuredDiagnosticSanitizer {
                     DiagnosticAttribute.PROVIDER_SOURCE_CREATOR_COUNT,
                     DiagnosticAttribute.PROVIDER_VERIFIED_CREATOR_COUNT,
                 ) && !validSourceCreditCounts
+            ) {
+                return@mapNotNull null
+            }
+            if (attribute in setOf(
+                    DiagnosticAttribute.PROVIDER_PAGE_MISSING_NUMBER_COUNT,
+                    DiagnosticAttribute.PROVIDER_PAGE_UNKNOWN_IDENTITY_COUNT,
+                    DiagnosticAttribute.PROVIDER_PAGE_LOW_CONFIDENCE_COUNT,
+                    DiagnosticAttribute.PROVIDER_PAGE_HINT_CONFLICT_COUNT,
+                    DiagnosticAttribute.PROVIDER_PAGE_UNSAFE_SHAPE_COUNT,
+                    DiagnosticAttribute.PROVIDER_PAGE_RELIABLE_IDENTITY_COUNT,
+                    DiagnosticAttribute.PROVIDER_PAGE_VOLUME_COUNT,
+                ) && !validNativePageStructure
             ) {
                 return@mapNotNull null
             }
@@ -1319,6 +1342,15 @@ object StructuredDiagnosticSanitizer {
         DiagnosticAttribute.TORRENT_CANDIDATE_AMBIGUOUS_COUNT,
         DiagnosticAttribute.TORRENT_CANDIDATE_METADATA_UNAVAILABLE_COUNT,
         -> (value as? DiagnosticAttributeValue.Number)?.takeIf { it.value in 0..MAX_COUNT }
+
+        DiagnosticAttribute.PROVIDER_PAGE_MISSING_NUMBER_COUNT,
+        DiagnosticAttribute.PROVIDER_PAGE_UNKNOWN_IDENTITY_COUNT,
+        DiagnosticAttribute.PROVIDER_PAGE_LOW_CONFIDENCE_COUNT,
+        DiagnosticAttribute.PROVIDER_PAGE_HINT_CONFLICT_COUNT,
+        DiagnosticAttribute.PROVIDER_PAGE_UNSAFE_SHAPE_COUNT,
+        DiagnosticAttribute.PROVIDER_PAGE_RELIABLE_IDENTITY_COUNT,
+        DiagnosticAttribute.PROVIDER_PAGE_VOLUME_COUNT,
+        -> (value as? DiagnosticAttributeValue.Number)?.takeIf { it.value in 0..256L }
 
         DiagnosticAttribute.PAGE_BYTES,
         DiagnosticAttribute.HTTP_RESPONSE_CONTENT_LENGTH_BYTES,

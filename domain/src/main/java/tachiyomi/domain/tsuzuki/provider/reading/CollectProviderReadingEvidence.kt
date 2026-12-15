@@ -3716,9 +3716,13 @@ class CollectProviderReadingEvidence private constructor(
         page: List<ProviderChapterObservation>,
     ) {
         val providerId = target.registration.descriptor.id.value
-        val mangaAllFire = providerId == "app.tsuzuki.mangaall" &&
-            MangaAllReadingIdentity.sourceId(sourceRef) == "mangafire"
-        if (!diagnostics.detailedCaptureActive || (providerId != "app.tsuzuki.mangafire" && !mangaAllFire)) {
+        val mangaAll = providerId == "app.tsuzuki.mangaall"
+        val source = MangaAllReadingIdentity.sourceId(sourceRef)
+        val mangaAllFire = mangaAll && source == "mangafire"
+        val mangaAllDot = mangaAll && source == "mangadot"
+        if (!diagnostics.detailedCaptureActive ||
+            (providerId != "app.tsuzuki.mangafire" && !mangaAllFire && !mangaAllDot)
+        ) {
             return
         }
         runCatching {
@@ -3728,15 +3732,52 @@ class CollectProviderReadingEvidence private constructor(
                     ?.times(1_000.0)
                     ?.roundToLong()
             }
-            val firstId = page.firstOrNull()?.providerChapterId?.takeIf { it.matches(NUMERIC_CHAPTER_ID) }
-            val lastId = page.lastOrNull()?.providerChapterId?.takeIf { it.matches(NUMERIC_CHAPTER_ID) }
+            val firstId = page.firstOrNull()?.providerChapterId
+                ?.takeIf { !mangaAllDot && it.matches(NUMERIC_CHAPTER_ID) }
+            val lastId = page.lastOrNull()?.providerChapterId
+                ?.takeIf { !mangaAllDot && it.matches(NUMERIC_CHAPTER_ID) }
             val attributes = buildMap<String, DiagnosticAttributeValue> {
                 put("provider_id", DiagnosticAttributeValue.Text(target.registration.descriptor.id.value))
-                put("provider_work_id", DiagnosticAttributeValue.Text(sourceRef.externalWorkId))
-                if (mangaAllFire) {
+                if (!mangaAllDot) {
+                    put("provider_work_id", DiagnosticAttributeValue.Text(sourceRef.externalWorkId))
+                }
+                if (mangaAllFire || mangaAllDot) {
+                    val facet = ReaderCandidateFacet.from(sourceRef)
+                    put("mangaall_network_source", DiagnosticAttributeValue.Code(facet.source))
+                    facet.language?.let { put("requested_language", DiagnosticAttributeValue.Text(it)) }
+                    diagnostics.catalogItemReference(sourceRef.providerId.value, sourceRef.externalWorkId)?.let {
+                        put("catalog_item_ref", DiagnosticAttributeValue.Text(it))
+                    }
+                }
+                if (mangaAllDot) {
+                    val structure = MangaAllNativeChapterCoverage.diagnosePage(page)
                     put(
-                        "mangaall_network_source",
-                        DiagnosticAttributeValue.Code(DiagnosticMangaAllNetworkSource.MANGAFIRE),
+                        "provider_page_missing_number_count",
+                        DiagnosticAttributeValue.Number(structure.missingNumber.toLong()),
+                    )
+                    put(
+                        "provider_page_unknown_identity_count",
+                        DiagnosticAttributeValue.Number(structure.unknownIdentity.toLong()),
+                    )
+                    put(
+                        "provider_page_low_confidence_count",
+                        DiagnosticAttributeValue.Number(structure.lowConfidence.toLong()),
+                    )
+                    put(
+                        "provider_page_hint_conflict_count",
+                        DiagnosticAttributeValue.Number(structure.hintConflict.toLong()),
+                    )
+                    put(
+                        "provider_page_unsafe_shape_count",
+                        DiagnosticAttributeValue.Number(structure.unsafeShape.toLong()),
+                    )
+                    put(
+                        "provider_page_reliable_identity_count",
+                        DiagnosticAttributeValue.Number(structure.reliableIdentity.toLong()),
+                    )
+                    put(
+                        "provider_page_volume_count",
+                        DiagnosticAttributeValue.Number(structure.volumePresent.toLong()),
                     )
                 }
                 diagnostics.canonicalTitleReference(titleId)?.let {
@@ -3758,7 +3799,7 @@ class CollectProviderReadingEvidence private constructor(
                     subsystem = DiagnosticSubsystem.CHAPTER,
                     name = DiagnosticEventName.PROVIDER_READING_PAGE_DETAIL,
                     sessionId = diagnostics.sessionId,
-                    operationId = null,
+                    operationId = target.operationId,
                     stage = DiagnosticStage.READ,
                     outcome = DiagnosticOutcome.PARTIAL,
                     attributes = attributes,

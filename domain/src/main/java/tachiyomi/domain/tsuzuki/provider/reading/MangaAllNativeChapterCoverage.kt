@@ -1,5 +1,8 @@
 package tachiyomi.domain.tsuzuki.provider.reading
 
+import tachiyomi.domain.tsuzuki.chapter.interactor.ParseCanonicalChapterLabel
+import tachiyomi.domain.tsuzuki.chapter.interactor.hasConflictingIntegerChapterHint
+import tachiyomi.domain.tsuzuki.chapter.interactor.isUnsafeProvisionalChapterEvidence
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -84,6 +87,39 @@ object MangaAllNativeChapterCoverage {
         }
     }
 
+    /**
+     * Capture only closed structural counters, using the same label/number
+     * predicates as reconciliation. A reliable parsed identity is not evidence
+     * that persistence or volume disambiguation has succeeded.
+     */
+    internal fun diagnosePage(rows: List<ProviderChapterObservation>): NativeChapterPageStructure {
+        val parser = ParseCanonicalChapterLabel()
+        var unknown = 0
+        var lowConfidence = 0
+        var hintConflict = 0
+        var unsafe = 0
+        var reliable = 0
+        rows.forEach { row ->
+            val parsed = parser.execute(row.rawLabel, row.rawNumber)
+            when {
+                hasConflictingIntegerChapterHint(parsed, row.rawNumber) -> hintConflict++
+                isUnsafeProvisionalChapterEvidence(parsed, row.rawLabel, row.rawNumber, row.volume) -> unsafe++
+                !parsed.identity.isSpecific -> unknown++
+                parsed.confidence < 0.95 -> lowConfidence++
+                else -> reliable++
+            }
+        }
+        return NativeChapterPageStructure(
+            missingNumber = rows.count { it.rawNumber == null },
+            unknownIdentity = unknown,
+            lowConfidence = lowConfidence,
+            hintConflict = hintConflict,
+            unsafeShape = unsafe,
+            reliableIdentity = reliable,
+            volumePresent = rows.count { it.volume != null },
+        )
+    }
+
     private const val MAX_PAGE_ROWS = 256
     private const val MAX_PREVIEW_ROWS = 200
     private val WORK_KEY = Regex("[1-9][0-9]{0,15}")
@@ -93,3 +129,13 @@ object MangaAllNativeChapterCoverage {
         ProviderWorkDetailOutcome.VERIFIED_WITH_ALIASES,
     )
 }
+
+internal data class NativeChapterPageStructure(
+    val missingNumber: Int,
+    val unknownIdentity: Int,
+    val lowConfidence: Int,
+    val hintConflict: Int,
+    val unsafeShape: Int,
+    val reliableIdentity: Int,
+    val volumePresent: Int,
+)
