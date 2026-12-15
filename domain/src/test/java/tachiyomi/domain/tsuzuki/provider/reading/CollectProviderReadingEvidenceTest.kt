@@ -5947,6 +5947,99 @@ class CollectProviderReadingEvidenceTest {
     }
 
     @Test
+    fun `code18 cursor commit failure retains independently reconciled sibling progress`() = runTest {
+        val mangaAll = ProviderId("app.tsuzuki.mangaall")
+        val metadataId = IntegrationId("mal")
+        val metadata = mockk<CanonicalMetadataSnapshotRepository>()
+        coEvery { metadata.get(canonicalTitle.id) } returns CanonicalMetadataSnapshot(
+            canonicalTitleId = canonicalTitle.id,
+            configurationFingerprint = "current",
+            metadata = ResolvedMetadata(
+                authors = ProvenancedMetadata(listOf("Hiromu Arakawa"), metadataId, externalId = "verified"),
+                externalIds = mapOf(metadataId to "verified"),
+            ),
+            refreshedAt = 42L,
+        )
+        val failing = ProviderWorkCandidate(
+            externalWorkId = "mangafire:failing",
+            title = canonicalTitle.displayTitle,
+            language = "en",
+            authors = listOf("Hiromu Arakawa"),
+            detailOutcome = ProviderWorkDetailOutcome.VERIFIED_NO_ALIASES,
+            coverageOutcome = ProviderCoverageOutcome.OBSERVED,
+            coverageObservedCount = 1,
+        )
+        val healthy = failing.copy(externalWorkId = "mangafire:healthy")
+        val bindings = MemoryBindingRepository()
+        val reads = mutableListOf<ProviderBindingRef>()
+        val recorder = CapturingProviderDiagnostics(captureActive = true)
+        val cursors = mockk<ProviderProvisionalCursorRepository>()
+        coEvery { cursors.get(any(), any(), any(), any()) } returns null
+        val failingRef = ProviderBindingRef(mangaAll, "en", failing.externalWorkId)
+        val healthyRef = ProviderBindingRef(mangaAll, "en", healthy.externalWorkId)
+        val commits = mutableListOf<ProviderBindingRef>()
+        coEvery { cursors.commit(any()) } coAnswers {
+            val advance = firstArg<ProviderProvisionalCursorProgress>()
+            commits += advance.ref
+            if (advance.ref == failingRef) error("Cursor write fixture")
+        }
+        val collector = CollectProviderReadingEvidence(
+            canonicalTitleRepository = titleRepository(canonicalTitle),
+            providerRegistry = registry(provider = mangaAll, versionCode = 18L),
+            gateway = gateway(
+                lookupHandler = {
+                    ProviderCallResult.Success(ProviderPage(listOf(failing, healthy), null))
+                },
+                chaptersHandler = { request ->
+                    reads += request.binding
+                    val failingSource = request.binding == failingRef
+                    ProviderCallResult.Success(
+                        ProviderPage(
+                            listOf(
+                                ProviderChapterObservation(
+                                    if (failingSource) "mangafire:failed-1" else "mangafire:healthy-2",
+                                    if (failingSource) "Chapter 1" else "Chapter 2",
+                                    if (failingSource) 1.0 else 2.0,
+                                    language = "en",
+                                ),
+                            ),
+                            null,
+                        ),
+                    )
+                },
+                expectedProviderId = mangaAll,
+            ),
+            bindingRepository = bindings,
+            evidenceAdapter = ProviderChapterEvidenceAdapter(),
+            clock = { 42L },
+            canonicalMetadataSnapshotRepository = metadata,
+            workSourceAssociationRepository = MemoryWorkSourceAssociationRepository(),
+            provisionalCursorRepository = cursors,
+            diagnostics = recorder,
+        )
+        val result = collector.execute(canonicalTitle.id)
+        result.partialEvidence.size shouldBe 2
+        result.cursorProgress.map { it.ref }.toSet() shouldBe setOf(failingRef, healthyRef)
+        val ordered = result.cursorProgress.sortedBy { it.ref.externalWorkId }
+
+        val rejected = collector.commitProvisionalCursors(ordered)
+
+        rejected shouldBe setOf(failingRef)
+        commits shouldBe listOf(failingRef, healthyRef)
+        val persistence = recorder.events.filter {
+            it.name == DiagnosticEventName.PROVIDER_READING_CURSOR_PERSISTENCE
+        }
+        persistence.count {
+            it.attributes["source_schedule_reason"] ==
+                DiagnosticAttributeValue.Code(DiagnosticSourceScheduleReason.CURSOR_COMMIT_FAILED)
+        } shouldBe 1
+        persistence.count {
+            it.attributes["source_schedule_reason"] ==
+                DiagnosticAttributeValue.Code(DiagnosticSourceScheduleReason.CURSOR_READBACK_MATCHED)
+        } shouldBe 1
+    }
+
+    @Test
     fun `code18 unreadable final source authorization cannot erase healthy sibling evidence`() = runTest {
         val mangaAll = ProviderId("app.tsuzuki.mangaall")
         val metadataId = IntegrationId("mal")
