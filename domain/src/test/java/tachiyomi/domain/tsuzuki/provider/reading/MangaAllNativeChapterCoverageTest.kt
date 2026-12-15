@@ -22,6 +22,30 @@ class MangaAllNativeChapterCoverageTest {
     )
 
     @Test
+    fun `page structure distinguishes unknown labels low confidence numeric conflicts and unsafe zero shapes`() {
+        val rows = listOf(
+            row,
+            row.copy(rawLabel = "Unnumbered title", rawNumber = null),
+            row.copy(rawLabel = "Chapter 12.34", rawNumber = 12.34),
+            row.copy(rawLabel = "Chapter 2", rawNumber = 1.0),
+            row.copy(rawLabel = "Chapter 0: Tombstone", rawNumber = 0.0),
+            row.copy(rawLabel = "Chapter 0", rawNumber = 0.0),
+            row.copy(rawLabel = "Chapter 5", rawNumber = null, volume = 2),
+        )
+        MangaAllNativeChapterCoverage.diagnosePage(rows) shouldBe NativeChapterPageStructure(
+            missingNumber = 2,
+            unknownIdentity = 1,
+            lowConfidence = 1,
+            hintConflict = 1,
+            unsafeShape = 1,
+            reliableIdentity = 3,
+            volumePresent = 1,
+        )
+        MangaAllNativeChapterCoverage.diagnosePage(emptyList()) shouldBe
+            NativeChapterPageStructure(0, 0, 0, 0, 0, 0, 0)
+    }
+
+    @Test
     fun `native preview records observed rows without inventing numbers or editorial authority`() {
         val numberless = row.copy(providerChapterId = "mangadot:chapters:8", rawNumber = null)
         val projected = MangaAllNativeChapterCoverage.project(

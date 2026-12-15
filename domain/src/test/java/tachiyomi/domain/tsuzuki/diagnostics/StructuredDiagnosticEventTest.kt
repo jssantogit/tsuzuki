@@ -6,6 +6,51 @@ import org.junit.jupiter.api.Test
 class StructuredDiagnosticEventTest {
 
     @Test
+    fun `native page structure diagnostics are bounded and scoped to MangaDot chapter reads`() {
+        val event = StructuredDiagnosticEvent(
+            timestampMillis = 1_790_755_200_000L,
+            severity = DiagnosticSeverity.DEBUG,
+            subsystem = DiagnosticSubsystem.CHAPTER,
+            name = DiagnosticEventName.PROVIDER_READING_PAGE_DETAIL,
+            sessionId = "d2719c3b-4518-4d6b-9b09-2834381a322c",
+            operationId = "13d6049a-67ab-4ef2-8d5d-253015ca9372",
+            stage = DiagnosticStage.READ,
+            outcome = DiagnosticOutcome.PARTIAL,
+            attributes = mapOf(
+                "provider_id" to DiagnosticAttributeValue.Text("app.tsuzuki.mangaall"),
+                "mangaall_network_source" to DiagnosticAttributeValue.Code(DiagnosticMangaAllNetworkSource.MANGADOT),
+                "provider_page_unknown_identity_count" to DiagnosticAttributeValue.Number(125),
+                "provider_page_low_confidence_count" to DiagnosticAttributeValue.Number(0),
+                "provider_page_hint_conflict_count" to DiagnosticAttributeValue.Number(256),
+                "provider_page_unsafe_shape_count" to DiagnosticAttributeValue.Number(257),
+                "provider_page_missing_number_count" to DiagnosticAttributeValue.Number(-1),
+                "provider_page_volume_count" to DiagnosticAttributeValue.Text("private label"),
+                "raw_label" to DiagnosticAttributeValue.Text("private label"),
+            ),
+        )
+        val expected = setOf(
+            DiagnosticAttribute.PROVIDER_PAGE_UNKNOWN_IDENTITY_COUNT,
+            DiagnosticAttribute.PROVIDER_PAGE_LOW_CONFIDENCE_COUNT,
+            DiagnosticAttribute.PROVIDER_PAGE_HINT_CONFLICT_COUNT,
+        )
+        fun counts(event: StructuredDiagnosticEvent) =
+            requireNotNull(StructuredDiagnosticSanitizer.sanitize(event)).attributes.keys
+                .filter { it.name.startsWith("PROVIDER_PAGE_") }.toSet()
+
+        counts(event) shouldBe expected
+        counts(event.copy(name = DiagnosticEventName.PROVIDER_READING_CANDIDATE)) shouldBe emptySet()
+        counts(event.copy(stage = DiagnosticStage.LOOKUP)) shouldBe emptySet()
+        counts(
+            event.copy(
+                attributes = event.attributes + (
+                    "mangaall_network_source" to
+                        DiagnosticAttributeValue.Code(DiagnosticMangaAllNetworkSource.MANGAFIRE)
+                    ),
+            ),
+        ) shouldBe emptySet()
+    }
+
+    @Test
     fun `canonical author bootstrap diagnostics preserve closed state but not author names or forged codes`() {
         val event = StructuredDiagnosticEvent(
             timestampMillis = 1_790_755_200_000L,
