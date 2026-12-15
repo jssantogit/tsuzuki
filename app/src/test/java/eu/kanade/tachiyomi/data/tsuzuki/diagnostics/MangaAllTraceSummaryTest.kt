@@ -130,9 +130,16 @@ class MangaAllTraceSummaryTest {
     }
 
     @Test
-    fun `transport projection retains reviewed route sizes and WEBTOON shapes without raw payloads`() {
+    fun `transport projection retains bounded route sizes and closed WEBTOON and Webcomics shapes`() {
         val summary = MangaAllTraceSummary()
-        fun row(id: String, source: String, operation: String, size: String, shape: String) = event(
+        fun row(
+            id: String,
+            source: String,
+            operation: String,
+            size: String,
+            shape: String = "",
+            webcomicsShape: String? = null,
+        ) = event(
             "provider_http_request",
             "session",
             id,
@@ -144,12 +151,17 @@ class MangaAllTraceSummaryTest {
                 put("http_status", value("200"))
                 put("http_response_chars_observed", value(size))
                 put("webtoon_search_shape", value(shape))
+                webcomicsShape?.let { put("webcomics_response_shape", value(it)) }
             },
         )
         summary.record(row("web", "WEBTOON", "SEARCH", "120000", "HTML_WITHOUT_MARKERS"))
         summary.record(row("web", "WEBTOON", "SEARCH", "100000", "raw html"))
         summary.record(row("dex", "MANGADEX", "INVENTORY", "2100000", "EXPECTED_MARKERS"))
+        summary.record(row("dot", "MANGADOT", "INVENTORY", "450000"))
+        summary.record(row("fire", "MANGAFIRE", "DETAIL", "650000"))
+        summary.record(row("comics", "WEBCOMICS", "SEARCH", "90000", webcomicsShape = "SEARCH_VALID"))
         summary.record(row("ball", "MANGABALL", "SEARCH", "120000", "EXPECTED_MARKERS"))
+        summary.record(row("ballInventory", "MANGABALL", "INVENTORY", "2100000"))
         summary.record(row("unknown", "OTHER", "SEARCH", "120000", "EXPECTED_MARKERS"))
         summary.record(row("oversized", "ATSUMARU", "DETAIL", "999999999999", "EXPECTED_MARKERS"))
         val report = Json.parseToJsonElement(summary.encode("export_complete=true")).jsonObject
@@ -162,8 +174,18 @@ class MangaAllTraceSummaryTest {
             .getValue("http_response_chars_observed").jsonPrimitive.content shouldBe "120000"
         operations.getValue("dex").getValue("maxObservedResponseSizes").jsonObject
             .getValue("http_response_chars_observed").jsonPrimitive.content shouldBe "2100000"
+        operations.getValue("dot").getValue("maxObservedResponseSizes").jsonObject
+            .getValue("http_response_chars_observed").jsonPrimitive.content shouldBe "450000"
+        operations.getValue("fire").getValue("maxObservedResponseSizes").jsonObject
+            .getValue("http_response_chars_observed").jsonPrimitive.content shouldBe "650000"
+        operations.getValue("comics").getValue("webcomicsResponseShapes").jsonArray.single()
+            .jsonPrimitive.content shouldBe "SEARCH_VALID"
+        operations.getValue("comics").getValue("maxObservedResponseSizes").jsonObject
+            .getValue("http_response_chars_observed").jsonPrimitive.content shouldBe "90000"
         operations.getValue("dex").containsKey("webtoonSearchShapes") shouldBe false
         operations.getValue("ball").containsKey("maxObservedResponseSizes") shouldBe false
+        operations.getValue("ballInventory").getValue("maxObservedResponseSizes").jsonObject
+            .getValue("http_response_chars_observed").jsonPrimitive.content shouldBe "2100000"
         operations.getValue("unknown").containsKey("httpOperations") shouldBe false
         operations.getValue("oversized").containsKey("maxObservedResponseSizes") shouldBe false
     }
