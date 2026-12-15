@@ -1802,9 +1802,15 @@ class CollectProviderReadingEvidence private constructor(
                 ) {
                     throw error
                 }
-                // A local checkpoint or one source adapter failure must not
-                // discard other verified HIDs in this lookup.
-                traceChapterRequest(canonicalTitleId, target, ref, 1, DiagnosticOutcome.FAILED)
+                // Do not fabricate an HTTP attempt for a local checkpoint or
+                // association failure. Actual requests close in fetchNativePreview.
+                traceSourceSchedule(
+                    canonicalTitleId,
+                    ref,
+                    DiagnosticSourceScheduleReason.COLLECTION_FAILED,
+                    DiagnosticOutcome.THREW,
+                    operationId = target.operationId,
+                )
             }
         }
         withTimeoutOrNull(MAX_NATIVE_PREVIEW_MILLIS) {
@@ -1838,6 +1844,17 @@ class CollectProviderReadingEvidence private constructor(
                 ref,
                 1,
                 error.interruptionOutcome(),
+                elapsedMillis = (System.nanoTime() - started) / 1_000_000L,
+            )
+            throw error
+        } catch (error: Exception) {
+            traceChapterRequest(
+                canonicalTitleId,
+                target,
+                ref,
+                1,
+                DiagnosticOutcome.FAILED,
+                errorCode = ProviderErrorCode.SOURCE_READ_ERROR,
                 elapsedMillis = (System.nanoTime() - started) / 1_000_000L,
             )
             throw error
