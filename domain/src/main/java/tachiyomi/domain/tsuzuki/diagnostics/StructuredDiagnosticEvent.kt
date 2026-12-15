@@ -177,6 +177,8 @@ enum class DiagnosticEventName {
     CATALOG_PROVIDER_SELECTED,
     CATALOG_PROVIDER_RESULT,
     CATALOG_DETAIL_RESULT,
+    CATALOG_CREATOR_ALIAS_BATCH,
+    CATALOG_CREATOR_ALIAS_RESULT,
     CATALOG_ITEM_SNAPSHOT,
     CATALOG_IDENTITY_LINK,
     CATALOG_PRESENTATION_PROJECTED,
@@ -375,6 +377,10 @@ enum class DiagnosticAttribute {
     HTTP_RESPONSE_CHARS_OBSERVED,
     WEBTOON_SEARCH_SHAPE,
     WEBCOMICS_RESPONSE_SHAPE,
+    CREATOR_ALIAS_CANDIDATE_COUNT,
+    CREATOR_ALIAS_GROUP_COUNT,
+    CREATOR_ALIAS_NAME_COUNT,
+    CREATOR_ALIAS_QUERY_OUTCOME,
 
     OBSERVATION_COUNT,
     ITEM_COUNT,
@@ -711,6 +717,14 @@ enum class DiagnosticProviderDetailOutcome : DiagnosticSafeCode {
     DETAIL_FAILED,
 }
 
+enum class DiagnosticCreatorAliasQueryOutcome : DiagnosticSafeCode {
+    SUCCEEDED,
+    EMPTY,
+    REJECTED,
+    TIMEOUT,
+    FAILED,
+}
+
 /** Sanitized per-HID work/edition assessment codes, not source-authored text. */
 enum class DiagnosticProviderWorkVerification : DiagnosticSafeCode {
     AUTHOR_CORROBORATED,
@@ -999,6 +1013,13 @@ object StructuredDiagnosticSanitizer {
         val validHttpSize = validHttpOperation &&
             (httpSource != DiagnosticMangaAllNetworkSource.MANGABALL ||
                 httpOperation == DiagnosticRouterHttpOperation.INVENTORY)
+        val validCreatorAliasBatch = event.name == DiagnosticEventName.CATALOG_CREATOR_ALIAS_BATCH &&
+            event.subsystem == DiagnosticSubsystem.CATALOG && event.stage == DiagnosticStage.MATCH
+        val validCreatorAliasResult = event.name == DiagnosticEventName.CATALOG_CREATOR_ALIAS_RESULT &&
+            event.subsystem == DiagnosticSubsystem.CATALOG && event.stage == DiagnosticStage.MATCH &&
+            event.attributes["provider_id"] == DiagnosticAttributeValue.Text("anilist") &&
+            (event.attributes["catalog_item_ref"] as? DiagnosticAttributeValue.Text)
+                ?.value?.let(pseudonymousReferencePattern::matches) == true
         val attributes = event.attributes.mapNotNull { (key, value) ->
             val attribute = attributesByKey[key]
                 ?: return@mapNotNull null
@@ -1026,6 +1047,27 @@ object StructuredDiagnosticSanitizer {
                 return@mapNotNull null
             }
             if (attribute == DiagnosticAttribute.PROVIDER_HTTP_OPERATION && !validHttpOperation) {
+                return@mapNotNull null
+            }
+            if (attribute == DiagnosticAttribute.CREATOR_ALIAS_CANDIDATE_COUNT &&
+                (!validCreatorAliasBatch ||
+                    (value as? DiagnosticAttributeValue.Number)?.value !in 0..4)
+            ) {
+                return@mapNotNull null
+            }
+            if (attribute == DiagnosticAttribute.CREATOR_ALIAS_GROUP_COUNT &&
+                (!validCreatorAliasResult ||
+                    (value as? DiagnosticAttributeValue.Number)?.value !in 0..64)
+            ) {
+                return@mapNotNull null
+            }
+            if (attribute == DiagnosticAttribute.CREATOR_ALIAS_NAME_COUNT &&
+                (!validCreatorAliasResult ||
+                    (value as? DiagnosticAttributeValue.Number)?.value !in 0..256)
+            ) {
+                return@mapNotNull null
+            }
+            if (attribute == DiagnosticAttribute.CREATOR_ALIAS_QUERY_OUTCOME && !validCreatorAliasResult) {
                 return@mapNotNull null
             }
             if (attribute == DiagnosticAttribute.WEBTOON_SEARCH_SHAPE &&
@@ -1149,6 +1191,9 @@ object StructuredDiagnosticSanitizer {
         DiagnosticAttribute.ROUTER_DETAIL_VERIFIED_COUNT,
         DiagnosticAttribute.ROUTER_DETAIL_FAILED_COUNT,
         DiagnosticAttribute.ROUTER_DETAIL_UNVERIFIED_COUNT,
+        DiagnosticAttribute.CREATOR_ALIAS_CANDIDATE_COUNT,
+        DiagnosticAttribute.CREATOR_ALIAS_GROUP_COUNT,
+        DiagnosticAttribute.CREATOR_ALIAS_NAME_COUNT,
         DiagnosticAttribute.ROUTER_AUTHOR_PRESENT_COUNT,
         DiagnosticAttribute.ROUTER_REJECTED_DETAIL_VERIFIED_COUNT,
         DiagnosticAttribute.ROUTER_REJECTED_DETAIL_FAILED_COUNT,
@@ -1273,6 +1318,8 @@ object StructuredDiagnosticSanitizer {
             ?.takeIf { it.value is DiagnosticProviderCandidateReason }
         DiagnosticAttribute.PROVIDER_DETAIL_OUTCOME -> (value as? DiagnosticAttributeValue.Code)
             ?.takeIf { it.value is DiagnosticProviderDetailOutcome }
+        DiagnosticAttribute.CREATOR_ALIAS_QUERY_OUTCOME -> (value as? DiagnosticAttributeValue.Code)
+            ?.takeIf { it.value is DiagnosticCreatorAliasQueryOutcome }
         DiagnosticAttribute.PROVIDER_COVERAGE_OUTCOME -> (value as? DiagnosticAttributeValue.Code)
             ?.takeIf { it.value is DiagnosticProviderCoverageOutcome }
         DiagnosticAttribute.PROVIDER_WORK_VERIFICATION -> (value as? DiagnosticAttributeValue.Code)
