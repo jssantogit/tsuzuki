@@ -581,6 +581,13 @@ internal fun conflictsSearchPublicationDate(left: CatalogItem, right: CatalogIte
         !leftDate.startsWith(rightDate) && !rightDate.startsWith(leftDate)
 }
 
+private fun compatiblePublicationIdentity(left: CatalogItem, right: CatalogItem): Boolean {
+    val leftIds = (left.safeExternalIdsOrNull() ?: return false) + (left.provider to left.providerId)
+    val rightIds = (right.safeExternalIdsOrNull() ?: return false) + (right.provider to right.providerId)
+    return !conflictsCatalogOrigin(left, right) &&
+        leftIds.none { (provider, id) -> rightIds[provider]?.let { it != id } == true }
+}
+
 /**
  * Kitsu, Hikka and AniList can publish calendar dates one day apart from MAL.
  * This is not a date rewrite or a generic proximity match. The exception is
@@ -593,7 +600,7 @@ internal fun conflictsSearchPublicationDate(left: CatalogItem, right: CatalogIte
  */
 internal fun conflictsVerifiedPublicationDate(left: CatalogItem, right: CatalogItem): Boolean {
     if (!conflictsSearchPublicationDate(left, right)) return false
-    if (left.provider == right.provider || left.hasIdentityConflict || right.hasIdentityConflict) return true
+    if (left.provider == right.provider || !compatiblePublicationIdentity(left, right)) return true
     val source = when {
         left.provider == "hikka" -> left
         right.provider == "hikka" -> right
@@ -671,7 +678,7 @@ internal fun conflictsVerifiedPublicationDateInIdentityGroup(
     }
     val peer = if (kitsu === left) right else left
     if (peer.provider !in setOf("mal", "shikimori", "hikka") ||
-        kitsu.hasIdentityConflict || peer.hasIdentityConflict ||
+        !compatiblePublicationIdentity(kitsu, peer) ||
         kitsu.format == CatalogItemFormat.UNKNOWN || kitsu.format != peer.format ||
         !sharesCorroboratableSearchName(kitsu, peer) ||
         contradictsCreatorRoles(kitsu, peer) || conflictsCatalogOrigin(kitsu, peer) ||
@@ -683,7 +690,8 @@ internal fun conflictsVerifiedPublicationDateInIdentityGroup(
     val malId = if (peer.provider == "mal") peer.providerId else peer.externalIds["mal"] ?: return true
     if (kitsu.externalIds["mal"]?.let { it != malId } == true) return true
     val malAnchor = group.singleOrNull { it.provider == "mal" && it.providerId == malId } ?: return true
-    if (malAnchor.hasIdentityConflict || malAnchor.format != kitsu.format ||
+    if (!compatiblePublicationIdentity(malAnchor, kitsu) ||
+        !compatiblePublicationIdentity(malAnchor, peer) || malAnchor.format != kitsu.format ||
         !sharesCorroboratableSearchName(malAnchor, kitsu) ||
         conflictsCatalogOrigin(malAnchor, kitsu) || hasDistinctPrimaryEdition(malAnchor, kitsu)
     ) {
@@ -703,7 +711,9 @@ internal fun conflictsVerifiedPublicationDateInIdentityGroup(
         return true
     }
     val bridge = group.singleOrNull { it.provider == "anilist" && it.providerId == aniId } ?: return true
-    if (bridge.hasIdentityConflict || bridge.externalIds["mal"] != malId ||
+    if (!compatiblePublicationIdentity(bridge, kitsu) ||
+        !compatiblePublicationIdentity(bridge, malAnchor) ||
+        !compatiblePublicationIdentity(bridge, peer) || bridge.externalIds["mal"] != malId ||
         bridge.format != kitsu.format || bridge.chapterCount != count ||
         !sharesCorroboratableSearchName(kitsu, bridge) ||
         !sharesCorroboratableSearchName(malAnchor, bridge) ||
