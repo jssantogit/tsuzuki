@@ -224,6 +224,7 @@ internal fun mergeCatalogItemsByVerifiedIdentity(
     items: List<CatalogItem>,
     rejectPublicationConflicts: Boolean,
     creatorConflict: (CatalogItem, CatalogItem) -> Boolean = ::contradictsCreatorRoles,
+    preferRichestCoverageRepresentative: Boolean = false,
 ): List<CatalogItem> {
     val groups = linkedMapOf<Int, MutableList<CatalogItem>>()
     val owners = mutableMapOf<Pair<String, String>, Int>()
@@ -273,7 +274,8 @@ internal fun mergeCatalogItemsByVerifiedIdentity(
                     .copy(identityEvidence = evidence)
             }
         } else {
-            listOf(mergeVerifiedCatalogGroup(group))
+            val ordered = if (preferRichestCoverageRepresentative) preferRichestCatalogCoverageRow(group) else group
+            listOf(mergeVerifiedCatalogGroup(ordered))
         }
     }
 }
@@ -321,6 +323,45 @@ internal fun CatalogItem.withQuarantinedIdentity(): CatalogItem {
         identityConflict = true,
     )
 }
+
+/**
+ * For a newly verified search group with different declared chapter totals,
+ * choose the most informative native record, not the largest numerical total.
+ * An already consolidated identity remains the anchor; generic Discover merges
+ * and unresolved or missing extents keep their existing ordering.
+ */
+private fun preferRichestCatalogCoverageRow(group: List<CatalogItem>): List<CatalogItem> {
+    if (group.any { it.chapterCount?.let { count -> count > 0 } != true } ||
+        group.map(CatalogItem::chapterCount).distinct().size < 2
+    ) {
+        return group
+    }
+    val representative = group.firstOrNull { row ->
+        row.titles.keys.any { it.startsWith("source:") } &&
+            row.identityEvidence.isNotEmpty()
+    } ?: group.maxByOrNull(::catalogBibliographyCompleteness) ?: return group
+    return listOf(representative) + group.filterNot { it === representative }
+}
+
+private fun catalogBibliographyCompleteness(item: CatalogItem): Int = listOf(
+    !item.synopsis.isNullOrBlank(),
+    !item.coverUrl.isNullOrBlank(),
+    !item.bannerUrl.isNullOrBlank(),
+    item.status != CatalogItemStatus.UNKNOWN,
+    item.format != CatalogItemFormat.UNKNOWN,
+    item.authors.any(String::isNotBlank),
+    item.artists.any(String::isNotBlank),
+    item.genres.any(String::isNotBlank),
+    item.tags.any(String::isNotBlank),
+    item.publishers.any(String::isNotBlank),
+    item.magazines.any(String::isNotBlank),
+    item.categories.any(String::isNotBlank),
+    item.demographics.any(String::isNotBlank),
+    item.country.knownCatalogOriginCode() != null,
+    !item.startDate.isNullOrBlank(),
+    !item.endDate.isNullOrBlank(),
+    item.volumeCount?.let { it > 0 } == true,
+).count { it }
 
 private fun mergeVerifiedCatalogGroup(group: List<CatalogItem>): CatalogItem {
     val representative = group.first()
