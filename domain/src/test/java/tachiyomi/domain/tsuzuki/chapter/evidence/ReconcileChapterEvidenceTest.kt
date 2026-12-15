@@ -257,6 +257,69 @@ class ReconcileChapterEvidenceTest {
     }
 
     @Test
+    fun `explicit episode labels with agreeing numeric hints retain raw evidence and reconcile by chapter`() = runTest {
+        val fixture = fixture()
+        val en = ProviderBindingRef(ProviderId("app.tsuzuki.mangaall"), "en", "webtoon:en:fantasy:fixture:123")
+        val es = ProviderBindingRef(ProviderId("app.tsuzuki.mangaall"), "es", "webtoon:es:fantasy:fixture:456")
+        val adapter = ProviderChapterEvidenceAdapter()
+        val english = adapter.toEvidence(
+            "title",
+            en,
+            listOf(
+                ProviderChapterObservation(en.externalWorkId + ":27", "Episode 1", 1.0, language = "en"),
+                ProviderChapterObservation(en.externalWorkId + ":28", "Ep. #2 - A new day", 2.0, language = "en"),
+            ),
+            10L,
+        )
+        val spanish = adapter.toEvidence(
+            "title",
+            es,
+            listOf(
+                ProviderChapterObservation(es.externalWorkId + ":50", "Episodio 1", 1.0, language = "es"),
+            ),
+            10L,
+        )
+        fixture.reconciler.execute("title", english + spanish)
+        val chapters = fixture.chapterRepository.getByCanonicalTitleId("title")
+        chapters.map { it.baseNumber }.toSet() shouldBe setOf(1, 2)
+        chapters.size shouldBe 2
+        val first = chapters.single { it.baseNumber == 1 }
+        val persisted = fixture.evidenceRepository.getByCanonicalTitleId("title")
+        persisted.size shouldBe 3
+        persisted.filter { it.mappedCanonicalChapterId == first.id }.map { it.evidence.rawLabel }.toSet() shouldBe
+            setOf("Episode 1", "Episodio 1")
+        persisted.all { it.mappedCanonicalChapterId != null } shouldBe true
+    }
+
+    @Test
+    fun `episode numbers are never inferred from IDs or conflicting and ambiguous labels`() = runTest {
+        val fixture = fixture()
+        val ref = ProviderBindingRef(ProviderId("app.tsuzuki.mangaall"), "en", "webtoon:en:fantasy:fixture:123")
+        val observations = listOf(
+            "Episode 1" to null,
+            "Episode 2" to 3.0,
+            "Episode 4.05" to 4.05,
+            "Episode 5 - Chapter 7" to 5.0,
+            "Season 2 Episode 1" to 1.0,
+            "Episode 6 - 7" to 6.0,
+            "The return" to 8.0,
+        )
+        val evidence = ProviderChapterEvidenceAdapter().toEvidence(
+            "title",
+            ref,
+            observations.mapIndexed { index, (label, number) ->
+                ProviderChapterObservation(ref.externalWorkId + ":" + (index + 1), label, number, language = "en")
+            },
+            10L,
+        )
+        fixture.reconciler.execute("title", evidence)
+        fixture.chapterRepository.getByCanonicalTitleId("title") shouldBe emptyList()
+        val persisted = fixture.evidenceRepository.getByCanonicalTitleId("title")
+        persisted.size shouldBe evidence.size
+        persisted.all { it.mappedCanonicalChapterId == null } shouldBe true
+    }
+
+    @Test
     fun `unnumbered provider observation persists without inventing a canonical chapter`() = runTest {
         val fixture = fixture()
         val observation = ChapterEvidence(
