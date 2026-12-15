@@ -146,6 +146,69 @@ class CreatorAliasProviderTest {
     }
 
     @Test
+    fun `AniList peer may extend a same role credit owned by another verified catalog`() = runTest {
+        val peer = IntegrationId("anilist")
+        val verified = mapOf(owner to "42", peer to "123")
+        val canonical = metadata.copy(externalIds = verified, publicationOrigins = mapOf(owner to "KR"))
+        val detail = CatalogItem(
+            provider = "anilist",
+            providerId = "123",
+            title = "Work",
+            authors = listOf("Son Jae-Ho"),
+            artists = listOf("Other Artist"),
+            country = "KR",
+        )
+        val native = author.copy(
+            workExternalId = "123",
+            creditedName = "Son Jae-Ho",
+            aliases = listOf("Son Jeho", "손제호"),
+        )
+        fun peerSource(item: CatalogItem, vararg entries: CatalogCreatorAliasEvidence) = object : CreatorAliasProvider {
+            override val integrationId = peer
+            override suspend fun getDetails(externalId: String): Result<CatalogItem> {
+                externalId shouldBe "123"
+                return Result.success(item)
+            }
+
+            override suspend fun creatorAliases(externalId: String): Result<List<CatalogCreatorAliasEvidence>> {
+                externalId shouldBe "123"
+                return Result.success(entries.toList())
+            }
+        }
+        val source = peerSource(detail, native)
+        resolveVerifiedCreatorAliases(canonical, verified, listOf(source)) shouldBe
+            setOf("Son Jae-Ho", "Son Jeho", "손제호")
+        resolveVerifiedCreatorAliases(canonical, mapOf(owner to "42"), listOf(source)) shouldBe emptySet()
+        resolveVerifiedCreatorAliases(metadata, verified, listOf(source)) shouldBe emptySet()
+        for (invalid in listOf(
+            detail.copy(providerId = "456"),
+            detail.copy(provider = "mal"),
+            detail.copy(country = "JP"),
+            detail.copy(identityConflict = true),
+            detail.copy(externalIds = mapOf("mangaupdates" to "99")),
+            detail.copy(authors = emptyList()),
+        )) {
+            resolveVerifiedCreatorAliases(canonical, verified, listOf(peerSource(invalid, native))) shouldBe emptySet()
+        }
+        val wrongRole = detail.copy(authors = emptyList(), artists = listOf("Son Jae-Ho"))
+        resolveVerifiedCreatorAliases(
+            canonical,
+            verified,
+            listOf(peerSource(wrongRole, native.copy(role = CreatorCreditRole.ARTIST))),
+        ) shouldBe emptySet()
+        resolveVerifiedCreatorAliases(
+            canonical,
+            verified,
+            listOf(peerSource(detail, native.copy(aliases = listOf("Unrelated Name")))),
+        ) shouldBe emptySet()
+        resolveVerifiedCreatorAliases(
+            canonical,
+            verified,
+            listOf(peerSource(detail, native, native.copy(creatorExternalId = "92"))),
+        ) shouldBe emptySet()
+    }
+
+    @Test
     fun `catalog failure supplies no fabricated aliases`() = runTest {
         val provider = object : CreatorAliasProvider {
             override val integrationId = owner
