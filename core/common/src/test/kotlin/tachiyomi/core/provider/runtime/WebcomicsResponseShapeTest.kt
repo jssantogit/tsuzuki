@@ -90,6 +90,33 @@ class WebcomicsResponseShapeTest {
     }
 
     @Test
+    fun `rejects permissive JSON tokens and quoted pagination booleans`() {
+        val search = ProviderMangaAllHttpOperation.SEARCH
+        val inventory = ProviderMangaAllHttpOperation.INVENTORY
+        WebcomicsResponseShape.inspect(
+            """{"code":1000,"data":{"list":[not-json],"pagination":{"next":false}}}""",
+            search,
+            null,
+        ) shouldBe ProviderWebcomicsResponseShape.INVALID_JSON
+        for (operation in listOf(search, inventory)) {
+            val expected = if (operation == search) {
+                ProviderWebcomicsResponseShape.SEARCH_PAGINATION_INVALID
+            } else {
+                ProviderWebcomicsResponseShape.INVENTORY_PAGINATION_INVALID
+            }
+            for (next in listOf("\"false\"", "\"true\"", "null", "0", "1")) {
+                val body = """{"code":1000,"data":{"list":[],"pagination":{"next":$next}}}"""
+                WebcomicsResponseShape.inspect(body, operation, null) shouldBe expected
+            }
+        }
+        WebcomicsResponseShape.inspect(
+            """{"code":"1208"}""",
+            ProviderMangaAllHttpOperation.READER_ACCESS,
+            null,
+        ) shouldBe ProviderWebcomicsResponseShape.MISSING_INTEGER_CODE
+    }
+
+    @Test
     fun `bounds source list and image counts and the encoded byte observation`() {
         val tooManySearch = """{"code":1000,"data":{"list":""" +
             List(21) { "{}" }.joinToString(",", "[", "]") +
