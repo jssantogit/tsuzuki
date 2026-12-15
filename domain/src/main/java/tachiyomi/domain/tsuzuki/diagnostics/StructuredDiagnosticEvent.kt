@@ -1069,7 +1069,7 @@ object StructuredDiagnosticSanitizer {
             }
             if (attribute == DiagnosticAttribute.CREATOR_ALIAS_NAME_COUNT &&
                 (!validCreatorAliasResult ||
-                    (value as? DiagnosticAttributeValue.Number)?.value?.let { it !in 0L..256L } != false)
+                    (value as? DiagnosticAttributeValue.Number)?.value?.let { it !in 0L..4096L } != false)
             ) {
                 return@mapNotNull null
             }
