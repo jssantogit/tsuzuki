@@ -60,6 +60,7 @@ data class ProviderProvisionalCursorProgress(
     val recordedAt: Long,
     val nativePrefix: NativeMangaDotInventoryPrefix? = null,
     val technicalInventory: ProviderTechnicalInventoryReceipt? = null,
+    val technicalInventoryPrefix: NativeMangaDotInventoryPrefix? = null,
 ) {
     init {
         require(canonicalTitleId.isNotBlank())
@@ -67,12 +68,21 @@ data class ProviderProvisionalCursorProgress(
         require(completedPages in 1..MAX_PROVISIONAL_CURSOR_PAGES)
         require(recordedAt >= 0)
         require(expectedCursor != nextCursor || nextCursor == null)
+        require(technicalInventoryPrefix == null || technicalInventory != null)
         require(
             technicalInventory == null ||
                 (
-                    expectedCursor == null && nextCursor == null &&
+                    nextCursor == null &&
                         technicalInventory.completedPages == completedPages &&
-                        technicalInventory.observedAt <= recordedAt
+                        technicalInventory.observedAt <= recordedAt &&
+                        (
+                            expectedCursor == null && technicalInventoryPrefix == null ||
+                                expectedCursor != null && technicalInventoryPrefix != null &&
+                                MangaAllNativeChapterCoverage.supports(providerVersionCode, ref) &&
+                                technicalInventoryPrefix.matches(ref, expectedCursor) &&
+                                technicalInventoryPrefix.observedAt == technicalInventory.observedAt &&
+                                technicalInventoryPrefix.chapterKeys.size <= technicalInventory.chapterCount
+                            )
                     ),
         )
         require(
