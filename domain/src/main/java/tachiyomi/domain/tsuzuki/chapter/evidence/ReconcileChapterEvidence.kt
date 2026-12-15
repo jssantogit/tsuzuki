@@ -22,6 +22,7 @@ import tachiyomi.domain.tsuzuki.chapter.repository.CanonicalChapterRepository
 import tachiyomi.domain.tsuzuki.provider.reading.MangaAllNativeChapterCoverage
 import tachiyomi.domain.tsuzuki.provider.reading.MangaAllReadingIdentity
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderProvisionalCursorCheckpoint
+import tachiyomi.domain.tsuzuki.provider.reading.ProviderProvisionalCursorProgress
 import tachiyomi.domain.tsuzuki.provider.reading.evidenceProducerId
 import tachiyomi.domain.tsuzuki.provider.reading.requireProviderCollectionIdentityCurrent
 import java.util.UUID
@@ -84,6 +85,37 @@ class ReconcileChapterEvidence internal constructor(
         evidence: List<ChapterEvidence>,
     ) {
         executeAndProject(canonicalTitleId, evidence) {}
+    }
+
+    /**
+     * Verify a fresh source's additive rows after reconciliation, without
+     * detaching older rows or setting an editorial replacement watermark.
+     * A newer or incomplete generation must not receive a technical receipt.
+     */
+    internal suspend fun verifyTechnicalInventoryReceipts(
+        canonicalTitleId: String,
+        progress: List<ProviderProvisionalCursorProgress>,
+        evidence: List<ChapterEvidence>,
+    ): Set<ProviderProvisionalCursorProgress> {
+        val candidates = progress.filter { it.technicalInventory != null }
+        if (candidates.isEmpty()) return emptySet()
+        return mutationGate.withLock {
+            evidenceRepository.withTransaction {
+                requireProviderCollectionIdentityCurrent(canonicalTitleId)
+                val persisted = evidenceRepository.getByCanonicalTitleId(canonicalTitleId).map { it.evidence }
+                val byProducer = persisted.groupBy(ChapterEvidence::producerId)
+                val expectedByProducer = evidence.groupBy(ChapterEvidence::producerId)
+                candidates.filterTo(linkedSetOf()) { advance ->
+                    val producer = advance.ref.evidenceProducerId()
+                    verifiesFreshTechnicalInventory(
+                        canonicalTitleId,
+                        advance,
+                        expectedByProducer[producer].orEmpty(),
+                        byProducer[producer].orEmpty(),
+                    )
+                }
+            }
+        }
     }
 
     /**
@@ -1028,4 +1060,36 @@ class ReconcileChapterEvidence internal constructor(
         val producerId: String,
         val externalChapterKey: String,
     )
+}
+
+/** Closed, non-destructive readback proof; older historical observations are allowed. */
+internal fun verifiesFreshTechnicalInventory(
+    canonicalTitleId: String,
+    advance: ProviderProvisionalCursorProgress,
+    expected: List<ChapterEvidence>,
+    persisted: List<ChapterEvidence>,
+): Boolean {
+    val receipt = advance.technicalInventory ?: return false
+    if (advance.canonicalTitleId != canonicalTitleId ||
+        advance.expectedCursor != null || advance.nextCursor != null ||
+        expected.size != receipt.chapterCount
+    ) {
+        return false
+    }
+    val producer = advance.ref.evidenceProducerId()
+    fun validRow(row: ChapterEvidence): Boolean =
+        row.canonicalTitleId == canonicalTitleId &&
+            row.producerKind == ProducerKind.PROVIDER &&
+            row.producerId == producer &&
+            row.authority == ChapterEvidenceAuthority.PROVIDER_PROVISIONAL &&
+            row.observedAt == receipt.observedAt &&
+            MangaAllReadingIdentity.accepts(advance.ref, row.externalChapterKey.orEmpty(), row.providerMetadata?.language)
+
+    if (expected.any { !validRow(it) } || persisted.any { it.observedAt > receipt.observedAt }) return false
+    val expectedKeys = expected.map { it.externalChapterKey }.toSet()
+    if (expectedKeys.size != receipt.chapterCount) return false
+    val generation = persisted.filter { it.observedAt == receipt.observedAt }
+    return generation.size == receipt.chapterCount &&
+        generation.all(::validRow) &&
+        generation.map { it.externalChapterKey }.toSet() == expectedKeys
 }
