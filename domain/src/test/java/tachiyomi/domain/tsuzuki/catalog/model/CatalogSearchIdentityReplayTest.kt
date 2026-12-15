@@ -791,7 +791,7 @@ class CatalogSearchIdentityReplayTest {
                 val merged = mergeSearchCatalogItemsByVerifiedIdentity(ordered).single()
                 merged.hasIdentityConflict shouldBe false
                 merged.externalIds shouldBe mapOf("mal" to "9982", candidate.provider to candidate.providerId)
-                merged.chapterCount shouldBe ordered.first().chapterCount
+                merged.chapterCount shouldBe rows.single { it.provider == merged.provider }.chapterCount
             }
             val details = rows.associateBy { it.provider to it.providerId }
             val recovered = recoverVerifiedCatalogIdentity(rows.map { it.withQuarantinedIdentity() }, details)
@@ -831,6 +831,46 @@ class CatalogSearchIdentityReplayTest {
         )
         mergeSearchCatalogItemsByVerifiedIdentity(listOf(ongoing, other)).single()
             .hasIdentityConflict shouldBe false
+    }
+
+    @Test
+    fun `richer verified bibliographic record becomes the anchor without ranking chapter totals`() {
+        val sparse = CatalogItem(
+            provider = "mal",
+            providerId = "fixture-coverage-mal",
+            title = "Fixture work",
+            format = CatalogItemFormat.MANGA,
+            authors = listOf("Creator"),
+            startDate = "2020-01-01",
+            chapterCount = 800,
+        )
+        val rich = sparse.copy(
+            provider = "anilist",
+            providerId = "fixture-coverage-ani",
+            externalIds = mapOf("mal" to sparse.providerId),
+            chapterCount = 400,
+            synopsis = "Verified synopsis",
+            coverUrl = "https://example.test/cover.jpg",
+            artists = listOf("Artist"),
+            status = CatalogItemStatus.ONGOING,
+        )
+        listOf(listOf(sparse, rich), listOf(rich, sparse)).forEach { rows ->
+            val merged = mergeSearchCatalogItemsByVerifiedIdentity(rows).single()
+            merged.provider shouldBe rich.provider
+            merged.providerId shouldBe rich.providerId
+            merged.chapterCount shouldBe 400
+            merged.synopsis shouldBe rich.synopsis
+            merged.externalIds shouldBe mapOf("mal" to sparse.providerId, "anilist" to rich.providerId)
+            merged.titleEvidence.map { it.provider to it.providerWorkId }.toSet() shouldBe
+                setOf(sparse.provider to sparse.providerId, rich.provider to rich.providerId)
+            merged.hasIdentityConflict shouldBe false
+        }
+        val originalAnchor = mergeCatalogItemsByVerifiedIdentity(listOf(sparse, rich)).single()
+        val later = rich.copy(chapterCount = 900, bannerUrl = "https://example.test/banner.jpg")
+        val consolidated = mergeSearchCatalogItemsByVerifiedIdentity(listOf(originalAnchor, later)).single()
+        consolidated.provider shouldBe originalAnchor.provider
+        consolidated.providerId shouldBe originalAnchor.providerId
+        consolidated.externalIds shouldBe originalAnchor.externalIds
     }
 
     @Test
