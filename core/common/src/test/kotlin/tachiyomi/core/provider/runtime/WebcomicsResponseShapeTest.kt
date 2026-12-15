@@ -90,6 +90,15 @@ class WebcomicsResponseShapeTest {
     }
 
     @Test
+    fun `distinguishes terminal empty lists from nonempty valid responses`() {
+        val body = """{"code":1000,"data":{"list":[],"pagination":{"next":false}}}"""
+        WebcomicsResponseShape.inspect(body, ProviderMangaAllHttpOperation.SEARCH, null) shouldBe
+            ProviderWebcomicsResponseShape.SEARCH_EMPTY_TERMINAL
+        WebcomicsResponseShape.inspect(body, ProviderMangaAllHttpOperation.INVENTORY, null) shouldBe
+            ProviderWebcomicsResponseShape.INVENTORY_EMPTY_TERMINAL
+    }
+
+    @Test
     fun `rejects permissive JSON tokens and quoted pagination booleans`() {
         val search = ProviderMangaAllHttpOperation.SEARCH
         val inventory = ProviderMangaAllHttpOperation.INVENTORY

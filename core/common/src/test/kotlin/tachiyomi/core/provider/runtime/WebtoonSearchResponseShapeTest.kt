@@ -10,10 +10,16 @@ class WebtoonSearchResponseShapeTest {
         WebtoonSearchResponseShape.inspect("") shouldBe ProviderWebtoonSearchShape.EMPTY
         WebtoonSearchResponseShape.inspect("<HTML><body>unrecognized</body></HTML>") shouldBe
             ProviderWebtoonSearchShape.HTML_WITHOUT_MARKERS
-        for (marker in listOf("webtoon_list", "SEARCH_RESULT", "search_none", "no_result")) {
+        for (marker in listOf("webtoon_list", "SEARCH_RESULT")) {
             WebtoonSearchResponseShape.inspect("<div class='$marker'></div>") shouldBe
                 ProviderWebtoonSearchShape.EXPECTED_MARKERS
         }
+        for (marker in listOf("search_none", "NO_RESULT")) {
+            WebtoonSearchResponseShape.inspect("<div class='$marker'></div>") shouldBe
+                ProviderWebtoonSearchShape.NO_RESULT_MARKERS
+        }
+        WebtoonSearchResponseShape.inspect("<div class='webtoon_list search_none'></div>") shouldBe
+            ProviderWebtoonSearchShape.MIXED_RESULT_MARKERS
         WebtoonSearchResponseShape.inspect("""{"status":"ok"}""") shouldBe
             ProviderWebtoonSearchShape.OTHER_WITHOUT_MARKERS
         val wide = "<html>search_result" + "한".repeat(70_000) + "</html>"

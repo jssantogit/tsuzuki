@@ -41,6 +41,8 @@ internal object WebcomicsResponseShape {
                     ?: return ProviderWebcomicsResponseShape.SEARCH_PAGINATION_INVALID
                 if (list.isEmpty() && next) {
                     ProviderWebcomicsResponseShape.SEARCH_PAGINATION_INVALID
+                } else if (list.isEmpty()) {
+                    ProviderWebcomicsResponseShape.SEARCH_EMPTY_TERMINAL
                 } else {
                     ProviderWebcomicsResponseShape.SEARCH_VALID
                 }
@@ -65,6 +67,8 @@ internal object WebcomicsResponseShape {
                     ?: return ProviderWebcomicsResponseShape.INVENTORY_PAGINATION_INVALID
                 if (list.isEmpty() && next) {
                     ProviderWebcomicsResponseShape.INVENTORY_PAGINATION_INVALID
+                } else if (list.isEmpty()) {
+                    ProviderWebcomicsResponseShape.INVENTORY_EMPTY_TERMINAL
                 } else {
                     ProviderWebcomicsResponseShape.INVENTORY_VALID
                 }
