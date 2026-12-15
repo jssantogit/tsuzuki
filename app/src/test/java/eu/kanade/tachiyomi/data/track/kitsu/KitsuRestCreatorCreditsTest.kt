@@ -131,6 +131,22 @@ class KitsuRestCreatorCreditsTest {
     }
 
     @Test
+    fun `malformed native staff fields and owner relationships cannot attest a creator`() {
+        val invalid = listOf(
+            fixture.replace("\"Masashi Kishimoto\"", "123"),
+            fixture.replace("\"Story & Art\"", "true"),
+            fixture.replace("\"subtype\":\"manga\"", "\"subtype\":42"),
+            fixture.replace("\"canonicalTitle\":\"Naruto\"", "\"canonicalTitle\":true"),
+            fixture.replace("\"manga\":{\"data\":{\"type\":\"manga\",\"id\":\"35\"}}", "\"manga\":false"),
+            fixture.replace("\"manga\":{\"data\":{\"type\":\"manga\",\"id\":\"35\"}}", "\"manga\":{\"data\":[]}"),
+            fixture.replace("\"people\",\"id\":\"b\"}}", "\"people\",\"id\":true}}"),
+        )
+        invalid.forEach { document ->
+            Json.decodeFromString<KitsuRestCreatorDocument>(document).toPublicCredits("35") shouldBe null
+        }
+    }
+
+    @Test
     fun `slow GraphQL creator lookup still allows bounded REST fallback`() = runTest {
         val credits = requireNotNull(Json.decodeFromString<KitsuRestCreatorDocument>(fixture).toPublicCredits("35"))
         var restCalls = 0
