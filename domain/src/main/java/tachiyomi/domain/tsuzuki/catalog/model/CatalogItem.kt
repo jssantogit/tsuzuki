@@ -68,12 +68,17 @@ fun CatalogItem.knownCatalogOriginCode(): String? = knownCatalogOrigins().single
 internal fun conflictsCatalogOrigin(left: CatalogItem, right: CatalogItem): Boolean =
     (left.knownCatalogOrigins() + right.knownCatalogOrigins()).size > 1
 
-/** Provider-native format and origin evidence retained when metadata is harmonized. */
+/**
+ * Provider-native bibliography retained when metadata is harmonized.
+ * Chapter and volume totals are catalog observations, never inventory receipts.
+ */
 data class CatalogMetadataEvidence(
     val provider: String,
     val providerWorkId: String,
     val format: CatalogItemFormat,
     val country: String?,
+    val chapterCount: Int? = null,
+    val volumeCount: Int? = null,
 ) {
     init {
         require(provider.isNotBlank() && providerWorkId.isNotBlank())
@@ -320,6 +325,8 @@ internal fun CatalogItem.withQuarantinedIdentity(): CatalogItem {
     return copy(
         format = nativeMetadata?.format ?: CatalogItemFormat.UNKNOWN,
         country = nativeMetadata?.country,
+        chapterCount = nativeMetadata?.chapterCount ?: chapterCount.takeIf { nativeMetadata == null },
+        volumeCount = nativeMetadata?.volumeCount ?: volumeCount.takeIf { nativeMetadata == null },
         title = nativeTitles.firstOrNull { it.sourceKey == "primary" }?.value ?: title,
         titles = nativeTitles.filterNot { it.sourceKey == "primary" }.associate { it.sourceKey to it.value },
         titleEvidence = nativeTitles,
@@ -632,7 +639,16 @@ private fun CatalogItem.sourceMetadataEvidence(): List<CatalogMetadataEvidence> 
     if (identityConflict || hasIdentityConflict || titles.keys.any { it.startsWith("source:") }) {
         emptyList()
     } else if (provider.isNotBlank() && providerId.isNotBlank()) {
-        listOf(CatalogMetadataEvidence(provider, providerId, format, country))
+        listOf(
+            CatalogMetadataEvidence(
+                provider,
+                providerId,
+                format,
+                country,
+                chapterCount?.takeIf { it > 0 },
+                volumeCount?.takeIf { it > 0 },
+            ),
+        )
     } else {
         emptyList()
     }
