@@ -195,6 +195,30 @@ internal suspend fun fetchKitsuPublicCreatorCredits(
     return selectKitsuPublicCreatorCredits(graphqlCredits, restCredits)
 }
 
+/**
+ * Both include spellings belong to Kitsu's public JSON:API. Try the legacy
+ * contract only after an explicit include rejection, never after an access
+ * denial, rate limit, network error or structurally contradictory response.
+ */
+internal suspend fun fetchKitsuRestCreatorCredits(
+    id: String,
+    request: suspend (String) -> KitsuRestCreatorAttempt,
+): KitsuPublicMangaCredits? {
+    val modern = request("staff.person")
+    val result = if (modern == KitsuRestCreatorAttempt.UnsupportedInclude) {
+        request("mangaStaff.person")
+    } else {
+        modern
+    }
+    return (result as? KitsuRestCreatorAttempt.Document)?.value?.toPublicCredits(id)
+}
+
+internal sealed interface KitsuRestCreatorAttempt {
+    data object UnsupportedInclude : KitsuRestCreatorAttempt
+    data object Failed : KitsuRestCreatorAttempt
+    data class Document(val value: KitsuRestCreatorDocument) : KitsuRestCreatorAttempt
+}
+
 internal fun shouldRetryKitsuPublicCreatorFailure(kind: KitsuPublicCreatorFailureKind): Boolean =
     kind == KitsuPublicCreatorFailureKind.TRANSIENT_FAILURE
 
@@ -743,14 +767,23 @@ class KitsuApi(
         return fetchKitsuPublicCreatorCredits(
             graphql = { getGraphqlCreatorCredits(id) },
             rest = {
-                withIOContext {
-                    val request = Request.Builder()
-                        .url("https://kitsu.app/api/edge/manga/$id?include=staff.person")
-                        .header("Accept", "application/vnd.api+json")
-                        .build()
-                    with(json) {
-                        val response = client.newCall(request).awaitSuccess().parseAs<KitsuRestCreatorDocument>()
-                        response.toPublicCredits(id)
+                fetchKitsuRestCreatorCredits(id) { include ->
+                    withIOContext {
+                        val request = Request.Builder()
+                            .url("https://kitsu.app/api/edge/manga/$id?include=$include")
+                            .header("Accept", "application/vnd.api+json")
+                            .build()
+                        with(json) {
+                            client.newCall(request).await().use { response ->
+                                when (response.code) {
+                                    400, 422 -> KitsuRestCreatorAttempt.UnsupportedInclude
+                                    in 200..299 -> KitsuRestCreatorAttempt.Document(
+                                        response.parseAs<KitsuRestCreatorDocument>(),
+                                    )
+                                    else -> KitsuRestCreatorAttempt.Failed
+                                }
+                            }
+                        }
                     }
                 }
             },
