@@ -711,7 +711,26 @@ internal fun creatorConflictInVerifiedIdentityGroup(
     ) {
         return true
     }
-    return false
+    // Pairwise overlap with a multi-creator bridge is insufficient. The
+    // two catalogs must corroborate the SAME native credit in each
+    // conflicting role, not two different people on the same work.
+    return CreatorCreditRole.entries.any { role ->
+        fun CatalogItem.onlyRole(names: List<String>) = copy(
+            authors = if (role == CreatorCreditRole.AUTHOR) names else emptyList(),
+            artists = if (role == CreatorCreditRole.ARTIST) names else emptyList(),
+        )
+        fun CatalogItem.roleNames() = if (role == CreatorCreditRole.AUTHOR) authors else artists
+        val leftRole = left.onlyRole(left.roleNames())
+        val rightRole = right.onlyRole(right.roleNames())
+        if (!creatorConflict(leftRole, rightRole)) {
+            false
+        } else {
+            bridge.roleNames().filter(String::isNotBlank).none { name ->
+                val singleCredit = bridge.onlyRole(listOf(name))
+                !creatorConflict(leftRole, singleCredit) && !creatorConflict(rightRole, singleCredit)
+            }
+        }
+    }
 }
 
 /**
