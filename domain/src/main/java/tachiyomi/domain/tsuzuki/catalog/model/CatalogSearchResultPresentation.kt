@@ -507,10 +507,14 @@ internal fun contradictsCreatorRoles(left: CatalogItem, right: CatalogItem): Boo
 }
 
 private fun hasSharedRoleCreatorEvidence(left: CatalogItem, right: CatalogItem): Boolean =
-    (left.searchCreatorKeys(CreatorCreditRole.AUTHOR).isNotEmpty() &&
-        right.searchCreatorKeys(CreatorCreditRole.AUTHOR).isNotEmpty()) ||
-        (left.searchCreatorKeys(CreatorCreditRole.ARTIST).isNotEmpty() &&
-            right.searchCreatorKeys(CreatorCreditRole.ARTIST).isNotEmpty())
+    (
+        left.searchCreatorKeys(CreatorCreditRole.AUTHOR).isNotEmpty() &&
+            right.searchCreatorKeys(CreatorCreditRole.AUTHOR).isNotEmpty()
+        ) ||
+        (
+            left.searchCreatorKeys(CreatorCreditRole.ARTIST).isNotEmpty() &&
+                right.searchCreatorKeys(CreatorCreditRole.ARTIST).isNotEmpty()
+            )
 
 /**
  * Work-local, role-local aliases corroborate an already published crosswalk.
@@ -686,9 +690,10 @@ internal fun creatorConflictInVerifiedIdentityGroup(
     if (left.provider == right.provider || !compatiblePublicationIdentity(left, right)) return true
     val sharedPublishedKeys = left.identityKeys().intersect(right.identityKeys())
     if (sharedPublishedKeys.isEmpty()) return true
-    val bridge = group.filter { it.provider == "anilist" && it.identityKeys().intersect(sharedPublishedKeys).isNotEmpty() }
-        .distinct()
-        .singleOrNull() ?: return true
+    val bridge =
+        group.filter { it.provider == "anilist" && it.identityKeys().intersect(sharedPublishedKeys).isNotEmpty() }
+            .distinct()
+            .singleOrNull() ?: return true
     if (bridge.hasIdentityConflict || bridge.identityConflict ||
         bridge.format == CatalogItemFormat.UNKNOWN ||
         bridge.format != left.format || bridge.format != right.format ||

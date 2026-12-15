@@ -70,7 +70,8 @@ class RefreshChapterEvidenceProviderReadingTest {
         verifies(rows + row("mangadot:uploads:3", 43L)) shouldBe false
         verifies(listOf(rows.first(), rows.first())) shouldBe false
         verifies(rows, listOf(rows.first(), rows.first())) shouldBe false
-        verifies(rows, rows.map { it.copy(providerMetadata = ProviderEvidenceMetadata(language = "es")) }) shouldBe false
+        verifies(rows, rows.map { it.copy(providerMetadata = ProviderEvidenceMetadata(language = "es")) }) shouldBe
+            false
         verifies(rows, rows.map { it.copy(producerId = "other") }) shouldBe false
         verifies(rows.map { it.copy(rawLabel = "Different label") }) shouldBe false
 

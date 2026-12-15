@@ -245,8 +245,12 @@ class CreatorAliasProviderTest {
                             aliases = listOf("Son Jeho", "손제호"),
                         ),
                         CatalogCreatorAliasEvidence(
-                            "123", "92", CreatorCreditRole.ARTIST, "Other Artist",
-                            "Other Artist", listOf("Artist Alias"),
+                            "123",
+                            "92",
+                            CreatorCreditRole.ARTIST,
+                            "Other Artist",
+                            "Other Artist",
+                            listOf("Artist Alias"),
                         ),
                     ),
                 )

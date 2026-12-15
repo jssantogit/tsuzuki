@@ -1085,20 +1085,26 @@ object StructuredDiagnosticSanitizer {
                 return@mapNotNull null
             }
             if (attribute == DiagnosticAttribute.CREATOR_ALIAS_CANDIDATE_COUNT &&
-                (!validCreatorAliasBatch ||
-                    (value as? DiagnosticAttributeValue.Number)?.value?.let { it !in 0L..4L } != false)
+                (
+                    !validCreatorAliasBatch ||
+                        (value as? DiagnosticAttributeValue.Number)?.value?.let { it !in 0L..4L } != false
+                    )
             ) {
                 return@mapNotNull null
             }
             if (attribute == DiagnosticAttribute.CREATOR_ALIAS_GROUP_COUNT &&
-                (!(validCreatorAliasResult || validCreatorAliasBatch) ||
-                    (value as? DiagnosticAttributeValue.Number)?.value?.let { it !in 0L..256L } != false)
+                (
+                    !(validCreatorAliasResult || validCreatorAliasBatch) ||
+                        (value as? DiagnosticAttributeValue.Number)?.value?.let { it !in 0L..256L } != false
+                    )
             ) {
                 return@mapNotNull null
             }
             if (attribute == DiagnosticAttribute.CREATOR_ALIAS_NAME_COUNT &&
-                (!(validCreatorAliasResult || validCreatorAliasBatch) ||
-                    (value as? DiagnosticAttributeValue.Number)?.value?.let { it !in 0L..16_384L } != false)
+                (
+                    !(validCreatorAliasResult || validCreatorAliasBatch) ||
+                        (value as? DiagnosticAttributeValue.Number)?.value?.let { it !in 0L..16_384L } != false
+                    )
             ) {
                 return@mapNotNull null
             }
@@ -1106,8 +1112,10 @@ object StructuredDiagnosticSanitizer {
                     DiagnosticAttribute.CREATOR_ALIAS_RESOLVED_IDENTITY_GROUP_COUNT,
                     DiagnosticAttribute.CREATOR_ALIAS_UNRESOLVED_IDENTITY_GROUP_COUNT,
                 ) &&
-                (!validCreatorAliasBatch ||
-                    (value as? DiagnosticAttributeValue.Number)?.value?.let { it !in 0L..1_000L } != false)
+                (
+                    !validCreatorAliasBatch ||
+                        (value as? DiagnosticAttributeValue.Number)?.value?.let { it !in 0L..1_000L } != false
+                    )
             ) {
                 return@mapNotNull null
             }

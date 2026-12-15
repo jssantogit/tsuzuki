@@ -891,9 +891,12 @@ class CatalogSearchIdentityReplayTest {
         val wrongWork = mapOf(("anilist" to "unrelated") to aliases.getValue(ani.provider to ani.providerId))
         mergeSearchCatalogItemsByVerifiedIdentity(rows, wrongWork).size shouldBe 3
         val wrongCrosswalk = ani.copy(externalIds = mapOf("mal" to "999"))
-        mergeSearchCatalogItemsByVerifiedIdentity(rows.map {
-            if (it.provider == "anilist") wrongCrosswalk else it
-        }, aliases).size shouldBe 3
+        mergeSearchCatalogItemsByVerifiedIdentity(
+            rows.map {
+                if (it.provider == "anilist") wrongCrosswalk else it
+            },
+            aliases,
+        ).size shouldBe 3
     }
 
     @Test

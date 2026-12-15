@@ -107,7 +107,7 @@ class ReconcileChapterEvidence internal constructor(
                 val expectedByProducer = evidence.groupBy(ChapterEvidence::producerId)
                 candidates.filterTo(linkedSetOf()) { advance ->
                     val producer = advance.ref.evidenceProducerId()
-                    verifiesTechnicalInventory(
+                    verifiesFreshTechnicalInventory(
                         canonicalTitleId,
                         advance,
                         expectedByProducer[producer].orEmpty(),

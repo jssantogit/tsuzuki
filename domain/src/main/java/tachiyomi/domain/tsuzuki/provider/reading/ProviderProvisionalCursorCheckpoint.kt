@@ -83,12 +83,14 @@ data class ProviderProvisionalCursorProgress(
                         technicalInventory.completedPages == completedPages &&
                         technicalInventory.observedAt <= recordedAt &&
                         (
-                            expectedCursor == null && terminalNativePrefix == null ||
-                                expectedCursor != null && terminalNativePrefix != null &&
-                                MangaAllNativeChapterCoverage.supports(providerVersionCode, ref) &&
-                                terminalNativePrefix.matches(ref, expectedCursor) &&
-                                terminalNativePrefix.observedAt == technicalInventory.observedAt &&
-                                terminalNativePrefix.chapterKeys.size <= technicalInventory.chapterCount
+                            (expectedCursor == null && terminalNativePrefix == null) ||
+                                (
+                                    expectedCursor != null && terminalNativePrefix != null &&
+                                        MangaAllNativeChapterCoverage.supports(providerVersionCode, ref) &&
+                                        terminalNativePrefix.matches(ref, expectedCursor) &&
+                                        terminalNativePrefix.observedAt == technicalInventory.observedAt &&
+                                        terminalNativePrefix.chapterKeys.size <= technicalInventory.chapterCount
+                                    )
                             )
                     ),
         )

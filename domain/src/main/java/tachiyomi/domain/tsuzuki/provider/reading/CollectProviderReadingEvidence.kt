@@ -2581,7 +2581,12 @@ class CollectProviderReadingEvidence private constructor(
                         val accepted = onPageCollected(source.ref, page, pageObservedAt)
                         evidence += accepted
                         if (accepted.size != page.size || page.any {
-                                !MangaAllReadingIdentity.accepts(source.ref, it.providerChapterId, it.language, versionCode)
+                                !MangaAllReadingIdentity.accepts(
+                                    source.ref,
+                                    it.providerChapterId,
+                                    it.language,
+                                    versionCode,
+                                )
                             }
                         ) {
                             allRowsAccepted = false
