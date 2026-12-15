@@ -762,7 +762,31 @@ class CollectProviderReadingEvidence private constructor(
     }
 
     /** Recheck the exact persisted generation and current authorization before terminal promotion. */
-    suspend fun canPublishResumedSnapshot(checkpoint: ProviderProvisionalCursorCheckpoint): Boolean {
+    suspend fun canPublishResumedSnapshot(checkpoint: ProviderProvisionalCursorCheckpoint): Boolean = try {
+        checkResumedSnapshotAuthorization(checkpoint)
+    } catch (error: CancellationException) {
+        throw error
+    } catch (error: Exception) {
+        if (checkpoint.providerVersionCode !in 17L..18L ||
+            error is ProviderCollectionIdentityChanged ||
+            !providerCollectionIdentityCurrent(checkpoint.canonicalTitleId)
+        ) {
+            throw error
+        }
+        // No readable witness means no snapshot promotion or additive suffix
+        // fallback. This rejection must not abort publication of sibling facets.
+        traceSourceSchedule(
+            checkpoint.canonicalTitleId,
+            checkpoint.ref,
+            DiagnosticSourceScheduleReason.AUTHORIZATION_CHECK_FAILED,
+            DiagnosticOutcome.THREW,
+            name = DiagnosticEventName.PROVIDER_READING_CURSOR_PERSISTENCE,
+            operationId = UUID.randomUUID().toString(),
+        )
+        false
+    }
+
+    private suspend fun checkResumedSnapshotAuthorization(checkpoint: ProviderProvisionalCursorCheckpoint): Boolean {
         val prefix = checkpoint.nativePrefix ?: return false
         if (!prefix.matches(checkpoint.ref, checkpoint.nextCursor) ||
             !MangaAllNativeChapterCoverage.supports(checkpoint.providerVersionCode, checkpoint.ref)
