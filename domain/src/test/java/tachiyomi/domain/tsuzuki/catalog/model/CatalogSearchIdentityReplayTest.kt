@@ -376,6 +376,11 @@ class CatalogSearchIdentityReplayTest {
             hikka.copy(chapterCount = 90),
             bridgedRows,
         ) shouldBe true
+        conflictsVerifiedPublicationDateInIdentityGroup(
+            kitsu,
+            hikka.copy(startDate = "2021-10-28"),
+            bridgedRows,
+        ) shouldBe true
         mergeSearchCatalogItemsByVerifiedIdentity(rows).single().let {
             it.externalIds shouldBe mapOf(
                 "mal" to "162043",
