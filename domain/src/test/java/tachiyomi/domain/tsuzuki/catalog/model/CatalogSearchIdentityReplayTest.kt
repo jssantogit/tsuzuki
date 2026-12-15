@@ -212,13 +212,22 @@ class CatalogSearchIdentityReplayTest {
         val malWithExtent = mal.copy(chapterCount = 120, volumeCount = 10, authors = listOf("Creator"))
         val hikkaWithExtent = hikka.copy(chapterCount = 120, volumeCount = 10, authors = listOf("Creator"))
         conflictsVerifiedPublicationDate(malWithExtent, hikkaWithExtent) shouldBe false
+        val partialHikka = hikkaWithExtent.copy(chapterCount = 10)
+        conflictsVerifiedPublicationDate(malWithExtent, partialHikka) shouldBe false
+        mergeSearchCatalogItemsByVerifiedIdentity(listOf(malWithExtent, partialHikka)).single()
+            .hasIdentityConflict shouldBe false
+        conflictsVerifiedPublicationDate(
+            malWithExtent,
+            partialHikka.copy(authors = emptyList()),
+        ) shouldBe true
         listOf(
             hikka.copy(externalIds = emptyMap()),
             hikka.copy(externalIds = mapOf("mal" to "wrong")),
             hikka.copy(startDate = "2008-10-12"),
             hikka.copy(startDate = "2009-10-13"),
             hikka.copy(format = CatalogItemFormat.NOVEL),
-            hikkaWithExtent.copy(chapterCount = 10),
+            hikkaWithExtent.copy(chapterCount = 10, startDate = "2008-10-12"),
+            hikkaWithExtent.copy(chapterCount = 10, volumeCount = 2),
             hikkaWithExtent.copy(volumeCount = 2),
             hikkaWithExtent.copy(authors = listOf("Unrelated creator")),
             hikka.copy(title = "Unrelated title", titles = emptyMap()),
@@ -269,6 +278,11 @@ class CatalogSearchIdentityReplayTest {
         merged.startDate shouldBe mal.startDate
         merged.externalIds shouldBe mapOf("mal" to "106204", "shikimori" to "106204", "anilist" to "100109")
 
+        val moreChapters = ani.copy(chapterCount = 100)
+        conflictsVerifiedPublicationDate(mal, moreChapters) shouldBe false
+        conflictsVerifiedPublicationDate(moreChapters, shikimori) shouldBe false
+        mergeSearchCatalogItemsByVerifiedIdentity(listOf(mal, shikimori, moreChapters)).single()
+            .hasIdentityConflict shouldBe false
         val refused = listOf(
             ani.copy(externalIds = emptyMap()),
             ani.copy(externalIds = mapOf("mal" to "other")),
@@ -277,7 +291,8 @@ class CatalogSearchIdentityReplayTest {
             ani.copy(startDate = "2016-11-00"),
             ani.copy(authors = emptyList(), artists = emptyList()),
             ani.copy(authors = listOf("Other"), artists = mal.artists),
-            ani.copy(chapterCount = 100),
+            ani.copy(chapterCount = 100, authors = emptyList(), artists = emptyList()),
+            ani.copy(chapterCount = 100, volumeCount = 5),
             ani.copy(volumeCount = 5),
             ani.copy(title = "Majo to Yajuu Sequel", titles = emptyMap()),
             ani.copy(format = CatalogItemFormat.ONE_SHOT),
@@ -1024,7 +1039,13 @@ class CatalogSearchIdentityReplayTest {
         val conflictingExtent = rows.map { item ->
             item.copy(chapterCount = if (item.provider == "kitsu") 171 else item.chapterCount)
         }
-        assertMalAniOnly(mergeSearchCatalogItemsByVerifiedIdentity(conflictingExtent, aliases))
+        val corroboratedExtent = mergeSearchCatalogItemsByVerifiedIdentity(conflictingExtent, aliases).single()
+        corroboratedExtent.hasIdentityConflict shouldBe false
+        corroboratedExtent.externalIds shouldBe merged.externalIds
+        val conflictingVolumes = rows.map { item ->
+            item.copy(volumeCount = if (item.provider == "kitsu") 9 else 10)
+        }
+        assertMalAniOnly(mergeSearchCatalogItemsByVerifiedIdentity(conflictingVolumes, aliases))
 
         val wrongRole = mapOf(
             ani.provider to ani.providerId to listOf(
