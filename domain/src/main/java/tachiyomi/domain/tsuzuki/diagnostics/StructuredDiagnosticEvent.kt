@@ -1049,6 +1049,12 @@ object StructuredDiagnosticSanitizer {
             if (attribute == DiagnosticAttribute.PROVIDER_HTTP_OPERATION && !validHttpOperation) {
                 return@mapNotNull null
             }
+            if (event.name == DiagnosticEventName.CATALOG_CREATOR_ALIAS_RESULT &&
+                attribute in setOf(DiagnosticAttribute.PROVIDER_ID, DiagnosticAttribute.CATALOG_ITEM_REF) &&
+                !validCreatorAliasResult
+            ) {
+                return@mapNotNull null
+            }
             if (attribute == DiagnosticAttribute.CREATOR_ALIAS_CANDIDATE_COUNT &&
                 (!validCreatorAliasBatch ||
                     (value as? DiagnosticAttributeValue.Number)?.value?.let { it !in 0L..4L } != false)
