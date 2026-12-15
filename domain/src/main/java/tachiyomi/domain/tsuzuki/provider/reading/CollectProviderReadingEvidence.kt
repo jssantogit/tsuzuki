@@ -3497,7 +3497,7 @@ class CollectProviderReadingEvidence private constructor(
                     subsystem = DiagnosticSubsystem.CHAPTER,
                     name = DiagnosticEventName.PROVIDER_READING_SOURCE_ASSOCIATION,
                     sessionId = diagnostics.sessionId,
-                    operationId = null,
+                    operationId = target.operationId,
                     stage = DiagnosticStage.BINDING,
                     outcome = outcome,
                     attributes = attributes,
