@@ -50,6 +50,11 @@ class ParseCanonicalChapterLabel {
         val chapterSourceText = LEADING_VOLUME_PREFIX.replaceFirst(normalized, "")
         val hasExplicitChapterPrefix = CHAPTER_PREFIX.find(chapterSourceText) != null
         val chapterText = removeChapterPrefix(chapterSourceText)
+        if (hasExplicitChapterPrefix) {
+            parseRepeatedChapterNumber(chapterText, numericHint)?.let { parsed ->
+                return parsed.toParsed(original, hint)
+            }
+        }
         parsePlaceholderSemantic(chapterText)?.let { semantic ->
             return semantic.toParsed(original, hint)
         }
@@ -216,6 +221,16 @@ class ParseCanonicalChapterLabel {
 
     private fun removeChapterPrefix(normalized: String): String {
         return normalized.replaceFirst(CHAPTER_PREFIX, "").trimStart()
+    }
+
+    /** The source may repeat its numeric chapter title after the explicit chapter number. */
+    private fun parseRepeatedChapterNumber(normalized: String, numericHint: Number?): NumericParse? {
+        val match = REPEATED_INTEGER_CHAPTER.matchEntire(normalized) ?: return null
+        if (match.groupValues[1] != match.groupValues[2]) return null
+        val number = match.groupValues[1].toIntOrNull()?.takeIf { it in 1..1_000_000 } ?: return null
+        val hint = numericHint?.toDouble() ?: return null
+        if (!hint.isFinite() || hint != number.toDouble()) return null
+        return NumericParse(number, null, null, number.toString(), 1.0)
     }
 
     /**
@@ -430,6 +445,7 @@ class ParseCanonicalChapterLabel {
                 "(?=(?:ch(?:apter)?|capitulo)\\s*\\.?\\s*\\d)",
         )
         val CHAPTER_PREFIX = Regex("^(?:ch(?:apter)?|capitulo)\\s*\\.?\\s*")
+        val REPEATED_INTEGER_CHAPTER = Regex("^(\\d{1,7})\\s+(\\d{1,7})$")
         val VOLUME_MARKERS = Regex("\\bvol(?:ume)?\\.?\\s*(?:\\d+|none)\\b")
         val ZERO_PLACEHOLDER_SEMANTIC = Regex("^0(?:[.]0+)?\\s*[-:]\\s*(.+)$")
         val SPECIAL_PREFIX =

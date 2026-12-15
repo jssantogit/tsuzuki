@@ -292,6 +292,36 @@ class ReconcileChapterEvidenceTest {
     }
 
     @Test
+    fun `repeated chapter number reuses an existing identity and preserves each source row`() = runTest {
+        val fixture = fixture()
+        val adapter = ProviderChapterEvidenceAdapter()
+        val first = ProviderBindingRef(ProviderId("app.tsuzuki.mangaall"), "en", "mangadot:42")
+        val second = ProviderBindingRef(ProviderId("app.tsuzuki.mangaall"), "en", "mangafire:work")
+        val dot = adapter.toEvidence(
+            "title",
+            first,
+            listOf(
+                ProviderChapterObservation("mangadot:uploads:42", "Ch. 42 42", 42.0, title = "42", language = "en"),
+            ),
+            10L,
+        )
+        val other = adapter.toEvidence(
+            "title",
+            second,
+            listOf(ProviderChapterObservation("mangafire:chapter-42", "Chapter 42", 42.0, language = "en")),
+            10L,
+        )
+        fixture.reconciler.execute("title", dot + other)
+        val chapter = fixture.chapterRepository.getByCanonicalTitleId("title").single()
+        chapter.baseNumber shouldBe 42
+        chapter.confirmation shouldBe CanonicalChapterConfirmation.PROVISIONAL
+        val rows = fixture.evidenceRepository.getByCanonicalTitleId("title")
+        rows.size shouldBe 2
+        rows.all { it.mappedCanonicalChapterId == chapter.id } shouldBe true
+        rows.map { it.evidence.rawLabel }.toSet() shouldBe setOf("Ch. 42 42", "Chapter 42")
+    }
+
+    @Test
     fun `episode numbers are never inferred from IDs or conflicting and ambiguous labels`() = runTest {
         val fixture = fixture()
         val ref = ProviderBindingRef(ProviderId("app.tsuzuki.mangaall"), "en", "webtoon:en:fantasy:fixture:123")

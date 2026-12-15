@@ -57,10 +57,10 @@ class MangaAllNativeChapterCoverageTest {
             row.copy(rawLabel = "Ch. 0 0", rawNumber = 0.0, title = "0"),
         )
         val structure = MangaAllNativeChapterCoverage.diagnosePage(rows)
-        structure.nativeTitleBlocksNumber shouldBe 2
-        structure.unknownIdentity shouldBe 5
+        structure.nativeTitleBlocksNumber shouldBe 1
+        structure.unknownIdentity shouldBe 4
         structure.unsafeShape shouldBe 1
-        structure.reliableIdentity shouldBe 1
+        structure.reliableIdentity shouldBe 2
     }
 
     @Test

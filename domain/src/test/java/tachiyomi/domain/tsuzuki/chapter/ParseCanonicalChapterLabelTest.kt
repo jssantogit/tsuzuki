@@ -20,6 +20,29 @@ class ParseCanonicalChapterLabelTest {
     private val parse = ParseCanonicalChapterLabel()
 
     @Test
+    fun `explicit repeated integer requires identical title and corroborating chapter hint`() {
+        val parsed = parse.execute("Ch. 42 42", 42.0)
+        parsed.rawLabel shouldBe "Ch. 42 42"
+        parsed.identity shouldBe parse.execute("Chapter 42").identity
+        parsed.confidence shouldBe 1.0
+        parse.execute("Ch. 1000000 1000000", 1000000.0).baseNumber shouldBe 1000000
+        for ((label, hint) in listOf(
+            "Ch. 42 43" to 42.0,
+            "Ch. 42 42" to 43.0,
+            "Ch. 42 42" to null,
+            "Ch. 42 42" to Double.NaN,
+            "42 42" to 42.0,
+            "Ch. 0 0" to 0.0,
+            "Ch. 12.05 12.05" to 12.05,
+            "Ch. 42 42 Extra" to 42.0,
+            "Ch. 42 42-43" to 42.0,
+            "Ch. 1000001 1000001" to 1000001.0,
+        )) {
+            parse.execute(label, hint).identity.isSpecific shouldBe false
+        }
+    }
+
+    @Test
     fun `numeric labels are regular chapters without floating point identity`() {
         val chapter = parse.execute("Chapter 12")
         val abbreviated = parse.execute("Ch. 012")
