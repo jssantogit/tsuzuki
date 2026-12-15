@@ -572,7 +572,7 @@ private fun allowsMinorPublishedChapterCountDifference(left: CatalogItem, right:
     if (ani.provider != "anilist" || mal.provider != "mal") return false
     val aniIds = ani.safeExternalIdsOrNull() ?: return false
     val malIds = mal.safeExternalIdsOrNull() ?: return false
-    if (aniIds["mal"] != mal.providerId) return false
+    if (ani.externalIds["mal"] != mal.providerId || aniIds["mal"] != mal.providerId) return false
     val malClaims = malIds + ("mal" to mal.providerId)
     val aniClaims = aniIds + ("anilist" to ani.providerId)
     if (aniClaims.any { (provider, id) -> malClaims[provider]?.let { it != id } == true }) return false
