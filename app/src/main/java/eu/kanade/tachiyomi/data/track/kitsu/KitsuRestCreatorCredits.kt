@@ -17,7 +17,7 @@ internal data class KitsuRestCreatorDocument(
 ) {
     fun toPublicCredits(expectedId: String): KitsuPublicMangaCredits? {
         if (errors.isNotEmpty() || data.type != "manga" || data.id != expectedId) return null
-        val subtype = data.attributes?.string("subtype") ?: return null
+        val subtype = data.attributes?.string("subtype")?.takeIf(String::isNotBlank) ?: return null
         val title = data.attributes.string("canonicalTitle")?.trim()?.takeIf { it.isNotEmpty() } ?: return null
         val relationships = data.relationships ?: return null
         val refs = mutableListOf<JsonObject>()
@@ -38,12 +38,13 @@ internal data class KitsuRestCreatorDocument(
         val nodes = mutableListOf<KitsuMangaStaff>()
         for (link in refs.distinct()) {
             val type = link.string("type") ?: return null
-            val id = link.string("id") ?: return null
+            val id = link.string("id")?.takeIf(String::isNotBlank) ?: return null
             if (type !in setOf("mediaStaff", "mangaStaff", "manga-staff") || !seen.add(type to id)) return null
             val credit = resources[type to id]?.singleOrNull() ?: return null
-            val role = credit.attributes?.string("role") ?: return null
+            val role = credit.attributes?.string("role")?.takeIf(String::isNotBlank) ?: return null
             for (relationship in listOf("manga", "media")) {
-                val owner = (credit.relationships?.get(relationship) as? JsonObject)?.get("data")
+                val relation = credit.relationships?.get(relationship) ?: continue
+                val owner = (relation as? JsonObject ?: return null)["data"]
                 if (owner != null && owner != JsonNull) {
                     val ownerRef = owner as? JsonObject ?: return null
                     if (ownerRef.string("type") != "manga" || ownerRef.string("id") != expectedId) return null
@@ -51,7 +52,7 @@ internal data class KitsuRestCreatorDocument(
             }
             val personRef = (credit.relationships?.get("person") as? JsonObject)?.get("data") as? JsonObject
                 ?: return null
-            val personId = personRef.string("id") ?: return null
+            val personId = personRef.string("id")?.takeIf(String::isNotBlank) ?: return null
             if (personRef.string("type") != "people") return null
             val person = resources["people" to personId]?.singleOrNull() ?: return null
             val name = person.attributes?.string("name") ?: return null
@@ -75,4 +76,5 @@ internal data class KitsuRestCreatorResource(
     val relationships: JsonObject? = null,
 )
 
-private fun JsonObject.string(key: String): String? = (get(key) as? JsonPrimitive)?.contentOrNull
+private fun JsonObject.string(key: String): String? =
+    (get(key) as? JsonPrimitive)?.takeIf(JsonPrimitive::isString)?.contentOrNull
