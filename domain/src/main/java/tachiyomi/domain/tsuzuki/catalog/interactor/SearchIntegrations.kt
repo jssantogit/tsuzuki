@@ -44,6 +44,7 @@ import tachiyomi.domain.tsuzuki.catalog.model.withQuarantinedIdentity
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttribute
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttributeValue
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticCacheStatus
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticCreatorAliasQueryOutcome
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticEventName
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticOutcome
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticStage
@@ -427,7 +428,7 @@ class SearchIntegrations(
                 onDetailsReady(SearchDuplicateEvidence(details = details))
             }
             requireSearchConfiguration(configurationFingerprint)
-            val aliases = fetchVerifiedCreatorAliases(items, details)
+            val aliases = fetchVerifiedCreatorAliases(items, details, trace = trace)
             requireSearchConfiguration(configurationFingerprint)
             SearchDuplicateEvidence(details, aliases)
         }
@@ -441,6 +442,7 @@ class SearchIntegrations(
         items: List<CatalogItem>,
         details: Map<Pair<String, String>, CatalogItem>,
         existing: Map<Pair<String, String>, List<SearchCreatorAliasGroup>> = emptyMap(),
+        trace: DiagnosticTrace? = null,
     ): Map<Pair<String, String>, List<SearchCreatorAliasGroup>> = coroutineScope {
         val configurationFingerprint = registry.configurationFingerprint()
         val providers = registry.metadataProviders().associateBy { it.integrationId.value }
@@ -469,31 +471,99 @@ class SearchIntegrations(
             if (detail.authors.isEmpty() && detail.artists.isEmpty()) return@mapNotNull null
             detail to provider
         }.distinctBy { (item, _) -> item.provider to item.providerId }.take(4)
+        if (trace != null && diagnosticRecorder.detailedCaptureActive) {
+            trace.child().event(
+                subsystem = DiagnosticSubsystem.CATALOG,
+                name = DiagnosticEventName.CATALOG_CREATOR_ALIAS_BATCH,
+                stage = DiagnosticStage.MATCH,
+                outcome = if (aliasCandidates.isEmpty()) DiagnosticOutcome.EMPTY else DiagnosticOutcome.CANDIDATES,
+                attributes = mapOf(
+                    DiagnosticAttribute.CREATOR_ALIAS_CANDIDATE_COUNT to
+                        DiagnosticAttributeValue.Number(aliasCandidates.size.toLong()),
+                ),
+            )
+        }
+        data class AliasFetchResult(
+            val groups: List<SearchCreatorAliasGroup>,
+            val outcome: DiagnosticCreatorAliasQueryOutcome,
+        )
         val gate = Semaphore(3)
         aliasCandidates.map { (item, provider) ->
             async {
-                val names = gate.withPermit {
+                val startedAtNanos = System.nanoTime()
+                val fetched = gate.withPermit {
                     requireSearchConfiguration(configurationFingerprint)
                     withTimeoutOrNull(8_000L) {
                         try {
-                            val evidence =
-                                provider.creatorAliases(item.providerId).getOrNullPreservingCancellation()
-                                    ?: return@withTimeoutOrNull emptyList()
-                            val credits = item.authors.map { CreatorCreditRole.AUTHOR to it } +
-                                item.artists.map { CreatorCreditRole.ARTIST to it }
-                            verifiedCatalogCreatorAliasGroups(item.providerId, credits, evidence).flatMap { group ->
-                                group.credits.map { it.first }.distinct().map { role ->
-                                    SearchCreatorAliasGroup(role, group.names)
+                            val result = provider.creatorAliases(item.providerId)
+                            val failure = result.exceptionOrNull()
+                            if (failure is CancellationException) throw failure
+                            if (failure != null) {
+                                AliasFetchResult(emptyList(), DiagnosticCreatorAliasQueryOutcome.FAILED)
+                            } else {
+                                val evidence = result.getOrNull().orEmpty()
+                                val credits = item.authors.map { CreatorCreditRole.AUTHOR to it } +
+                                    item.artists.map { CreatorCreditRole.ARTIST to it }
+                                val groups = verifiedCatalogCreatorAliasGroups(item.providerId, credits, evidence)
+                                    .flatMap { group ->
+                                        group.credits.map { it.first }.distinct().map { role ->
+                                            SearchCreatorAliasGroup(role, group.names)
+                                        }
+                                    }
+                                val outcome = when {
+                                    evidence.isEmpty() -> DiagnosticCreatorAliasQueryOutcome.EMPTY
+                                    groups.isEmpty() -> DiagnosticCreatorAliasQueryOutcome.REJECTED
+                                    else -> DiagnosticCreatorAliasQueryOutcome.SUCCEEDED
                                 }
+                                AliasFetchResult(groups, outcome)
                             }
                         } catch (error: CancellationException) {
                             throw error
                         } catch (_: Exception) {
-                            emptyList()
+                            AliasFetchResult(emptyList(), DiagnosticCreatorAliasQueryOutcome.FAILED)
                         }
-                    }.orEmpty()
+                    }
                 }
-                (item.provider to item.providerId) to names
+                val result = fetched ?: AliasFetchResult(
+                    emptyList(),
+                    DiagnosticCreatorAliasQueryOutcome.TIMEOUT,
+                )
+                if (trace != null && diagnosticRecorder.detailedCaptureActive) {
+                    val attributes = buildMap {
+                        diagnosticRecorder.catalogItemReference(item.provider, item.providerId)?.let {
+                            put(DiagnosticAttribute.CATALOG_ITEM_REF, DiagnosticAttributeValue.Text(it))
+                        }
+                        put(DiagnosticAttribute.PROVIDER_ID, DiagnosticAttributeValue.Text(item.provider))
+                        put(
+                            DiagnosticAttribute.CREATOR_ALIAS_GROUP_COUNT,
+                            DiagnosticAttributeValue.Number(result.groups.size.toLong()),
+                        )
+                        put(
+                            DiagnosticAttribute.CREATOR_ALIAS_NAME_COUNT,
+                            DiagnosticAttributeValue.Number(result.groups.sumOf { it.names.size }.toLong()),
+                        )
+                        put(
+                            DiagnosticAttribute.CREATOR_ALIAS_QUERY_OUTCOME,
+                            DiagnosticAttributeValue.Code(result.outcome),
+                        )
+                    }
+                    val outcome = when (result.outcome) {
+                        DiagnosticCreatorAliasQueryOutcome.SUCCEEDED -> DiagnosticOutcome.SUCCEEDED
+                        DiagnosticCreatorAliasQueryOutcome.EMPTY -> DiagnosticOutcome.EMPTY
+                        DiagnosticCreatorAliasQueryOutcome.REJECTED -> DiagnosticOutcome.REJECTED
+                        DiagnosticCreatorAliasQueryOutcome.TIMEOUT -> DiagnosticOutcome.TIMEOUT
+                        DiagnosticCreatorAliasQueryOutcome.FAILED -> DiagnosticOutcome.FAILED
+                    }
+                    trace.child().event(
+                        subsystem = DiagnosticSubsystem.CATALOG,
+                        name = DiagnosticEventName.CATALOG_CREATOR_ALIAS_RESULT,
+                        stage = DiagnosticStage.MATCH,
+                        outcome = outcome,
+                        durationMillis = (System.nanoTime() - startedAtNanos).div(1_000_000L).coerceAtLeast(0L),
+                        attributes = attributes,
+                    )
+                }
+                (item.provider to item.providerId) to result.groups
             }
         }.awaitAll().toMap().also { requireSearchConfiguration(configurationFingerprint) }
     }
