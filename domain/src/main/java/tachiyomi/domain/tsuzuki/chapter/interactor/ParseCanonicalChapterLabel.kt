@@ -12,8 +12,8 @@ import java.util.Locale
 /**
  * Parses source labels into conservative Tsuzuki chapter semantics.
  *
- * This parser intentionally recognizes only an explicit chapter marker,
- * a number at the start of a label, or a known semantic type. It does not
+ * This parser recognizes explicit chapter markers, corroborated episode
+ * numbers, a number at the start of a label, or a known semantic type. It does not
  * search arbitrary title text for numbers and does not use Mihon's
  * ChapterRecognition implementation.
  */
