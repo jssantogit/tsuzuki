@@ -757,7 +757,7 @@ class CatalogSearchIdentityReplayTest {
     }
 
     @Test
-    fun `minor chapter count divergence retains direct published identity only with complete corroboration`() {
+    fun `chapter count discrepancy retains direct published identity when independently corroborated`() {
         val mal = CatalogItem(
             provider = "mal",
             providerId = "9982",
@@ -777,42 +777,60 @@ class CatalogSearchIdentityReplayTest {
             externalIds = mapOf("mal" to mal.providerId),
             chapterCount = 539,
         )
-        val rows = listOf(mal, ani)
-        listOf(rows, rows.reversed()).forEach { ordered ->
-            val merged = mergeSearchCatalogItemsByVerifiedIdentity(ordered).single()
-            merged.hasIdentityConflict shouldBe false
-            merged.externalIds shouldBe mapOf("mal" to "9982", "anilist" to "39982")
-            merged.chapterCount shouldBe ordered.first().chapterCount
+        listOf(
+            ani,
+            ani.copy(chapterCount = 400),
+            ani.copy(chapterCount = 160),
+            ani.copy(volumeCount = null),
+            ani.copy(endDate = null),
+            ani.copy(authors = emptyList()),
+            ani.copy(provider = "kitsu"),
+        ).forEach { candidate ->
+            val rows = listOf(mal, candidate)
+            listOf(rows, rows.reversed()).forEach { ordered ->
+                val merged = mergeSearchCatalogItemsByVerifiedIdentity(ordered).single()
+                merged.hasIdentityConflict shouldBe false
+                merged.externalIds shouldBe mapOf("mal" to "9982", candidate.provider to candidate.providerId)
+                merged.chapterCount shouldBe ordered.first().chapterCount
+            }
+            val details = rows.associateBy { it.provider to it.providerId }
+            val recovered = recoverVerifiedCatalogIdentity(rows.map { it.withQuarantinedIdentity() }, details)
+            recovered?.hasIdentityConflict shouldBe false
+            recovered?.externalIds shouldBe mapOf("mal" to "9982", candidate.provider to candidate.providerId)
         }
-        val details = rows.associateBy { it.provider to it.providerId }
-        val recovered = recoverVerifiedCatalogIdentity(rows.map { it.withQuarantinedIdentity() }, details)
-        recovered?.hasIdentityConflict shouldBe false
-        recovered?.externalIds shouldBe mapOf("mal" to "9982", "anilist" to "39982")
 
         listOf(
             ani.copy(externalIds = emptyMap()),
             ani.copy(externalIds = mapOf("mal" to "different")),
             ani.copy(externalIds = mapOf("mal" to mal.providerId, "anilist" to "wrong")),
-            ani.copy(chapterCount = 538),
-            ani.copy(chapterCount = 160),
             ani.copy(volumeCount = 48),
-            ani.copy(volumeCount = null),
-            ani.copy(endDate = null),
             ani.copy(endDate = "2017-12-20"),
             ani.copy(startDate = "2006-05-12"),
-            ani.copy(status = CatalogItemStatus.ONGOING),
-            ani.copy(authors = emptyList()),
+            ani.copy(startDate = null),
+            ani.copy(authors = emptyList(), artists = emptyList()),
             ani.copy(artists = listOf("Different creator")),
             ani.copy(format = CatalogItemFormat.NOVEL),
             ani.copy(title = "Usogui sequel"),
-            ani.copy(provider = "kitsu"),
         ).forEach { candidate ->
             listOf(listOf(mal, candidate), listOf(candidate, mal)).forEach { ordered ->
                 mergeSearchCatalogItemsByVerifiedIdentity(ordered).size shouldBe 2
             }
         }
-        val short = mal.copy(chapterCount = 50)
-        mergeSearchCatalogItemsByVerifiedIdentity(listOf(short, ani.copy(chapterCount = 49))).size shouldBe 2
+        val ongoing = mal.copy(
+            title = "Fixture ongoing work",
+            status = CatalogItemStatus.ONGOING,
+            endDate = null,
+            chapterCount = 400,
+            volumeCount = null,
+        )
+        val other = ongoing.copy(
+            provider = "anilist",
+            providerId = "fixture-ongoing",
+            externalIds = mapOf("mal" to ongoing.providerId),
+            chapterCount = 800,
+        )
+        mergeSearchCatalogItemsByVerifiedIdentity(listOf(ongoing, other)).single()
+            .hasIdentityConflict shouldBe false
     }
 
     @Test
@@ -824,6 +842,11 @@ class CatalogSearchIdentityReplayTest {
             authors = listOf("Mokumokuren"),
             artists = listOf("Mokumokuren"),
             country = "JP",
+            startDate = "2021-08-31",
+            endDate = "2026-10-20",
+            status = CatalogItemStatus.COMPLETED,
+            chapterCount = 51,
+            volumeCount = 10,
             externalIds = emptyMap(),
         )
         val ani = mal.copy(
@@ -831,6 +854,7 @@ class CatalogSearchIdentityReplayTest {
             providerId = "138603",
             authors = listOf("Mokmok Len"),
             artists = listOf("Mokmok Len"),
+            chapterCount = 160,
             externalIds = mapOf("mal" to mal.providerId),
         )
         val rows = listOf(mal, ani)
