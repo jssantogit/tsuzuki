@@ -14,6 +14,7 @@ import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticSeverity
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticStage
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticSubsystem
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticWebtoonSearchShape
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticWebcomicsResponseShape
 import tachiyomi.domain.tsuzuki.diagnostics.StructuredDiagnosticEvent
 
 /**
@@ -39,7 +40,8 @@ internal fun ProviderHttpDiagnostic.toStructuredDiagnosticEvent(
                 put("mangaall_network_source", DiagnosticAttributeValue.Code(source))
                 val operation = when (host) {
                     "mangaball.net" -> mangaAllOperation ?: mangaBallOperation
-                    "api.mangadex.org", "atsu.moe", "www.webtoons.com" -> mangaAllOperation
+                    "api.mangadex.org", "atsu.moe", "www.webtoons.com", "mangadot.net",
+                    "mangafire.to", "official-website-api.webcomicsapp.com" -> mangaAllOperation
                     else -> null
                 }
                 operation?.let {
@@ -54,6 +56,18 @@ internal fun ProviderHttpDiagnostic.toStructuredDiagnosticEvent(
                             put(
                                 "webtoon_search_shape",
                                 DiagnosticAttributeValue.Code(DiagnosticWebtoonSearchShape.valueOf(shape.name)),
+                            )
+                        }
+                    }
+                    if (host == "official-website-api.webcomicsapp.com" &&
+                        phase == ProviderHttpDiagnosticPhase.SUCCEEDED && statusCode == 200
+                    ) {
+                        webcomicsResponseShape?.let { shape ->
+                            put(
+                                "webcomics_response_shape",
+                                DiagnosticAttributeValue.Code(
+                                    DiagnosticWebcomicsResponseShape.valueOf(shape.name),
+                                ),
                             )
                         }
                     }

@@ -374,6 +374,7 @@ enum class DiagnosticAttribute {
     HTTP_RESPONSE_CONTENT_LENGTH_BYTES,
     HTTP_RESPONSE_CHARS_OBSERVED,
     WEBTOON_SEARCH_SHAPE,
+    WEBCOMICS_RESPONSE_SHAPE,
 
     OBSERVATION_COUNT,
     ITEM_COUNT,
@@ -773,6 +774,35 @@ enum class DiagnosticWebtoonSearchShape : DiagnosticSafeCode {
     OTHER_WITHOUT_MARKERS,
 }
 
+enum class DiagnosticWebcomicsResponseShape : DiagnosticSafeCode {
+    EMPTY,
+    UTF8_BYTES_OVER_192K,
+    INVALID_JSON,
+    NON_OBJECT,
+    MISSING_INTEGER_CODE,
+    LOCKED_1208,
+    OTHER_CODE,
+    SUCCESS_DATA_MISSING,
+    SUCCESS_DATA_NOT_OBJECT,
+    SEARCH_LIST_MISSING,
+    SEARCH_LIST_TOO_LARGE,
+    SEARCH_PAGINATION_INVALID,
+    SEARCH_VALID,
+    DETAIL_NAME_MISSING,
+    DETAIL_BOOK_ID_MISMATCH,
+    DETAIL_VALID,
+    INVENTORY_LIST_MISSING,
+    INVENTORY_LIST_TOO_LARGE,
+    INVENTORY_PAGINATION_INVALID,
+    INVENTORY_BOOK_ID_MISMATCH,
+    INVENTORY_VALID,
+    READER_IMAGES_MISSING,
+    READER_IMAGES_EMPTY,
+    READER_IMAGES_TOO_LARGE,
+    READER_VALID,
+    SUCCESS_OTHER_SHAPE,
+}
+
 enum class DiagnosticProviderPageFailureStage : DiagnosticSafeCode {
     INVALID_CHAPTER_ID,
     CHAPTER_DETAIL_REQUEST_FAILED,
@@ -936,8 +966,11 @@ object StructuredDiagnosticSanitizer {
     private val httpOperationSources = setOf(
         DiagnosticMangaAllNetworkSource.MANGABALL,
         DiagnosticMangaAllNetworkSource.MANGADEX,
+        DiagnosticMangaAllNetworkSource.MANGADOT,
+        DiagnosticMangaAllNetworkSource.MANGAFIRE,
         DiagnosticMangaAllNetworkSource.ATSUMARU,
         DiagnosticMangaAllNetworkSource.WEBTOON,
+        DiagnosticMangaAllNetworkSource.WEBCOMICS,
     )
     private val httpOperations = setOf(
         DiagnosticRouterHttpOperation.SEARCH,
@@ -998,6 +1031,13 @@ object StructuredDiagnosticSanitizer {
             if (attribute == DiagnosticAttribute.WEBTOON_SEARCH_SHAPE &&
                 !(validHttpOperation && httpSource == DiagnosticMangaAllNetworkSource.WEBTOON &&
                     httpOperation == DiagnosticRouterHttpOperation.SEARCH &&
+                    event.outcome == DiagnosticOutcome.SUCCEEDED &&
+                    event.attributes["http_status"] == DiagnosticAttributeValue.Number(200))
+            ) {
+                return@mapNotNull null
+            }
+            if (attribute == DiagnosticAttribute.WEBCOMICS_RESPONSE_SHAPE &&
+                !(validHttpOperation && httpSource == DiagnosticMangaAllNetworkSource.WEBCOMICS &&
                     event.outcome == DiagnosticOutcome.SUCCEEDED &&
                     event.attributes["http_status"] == DiagnosticAttributeValue.Number(200))
             ) {
@@ -1267,6 +1307,8 @@ object StructuredDiagnosticSanitizer {
             }
         DiagnosticAttribute.WEBTOON_SEARCH_SHAPE -> (value as? DiagnosticAttributeValue.Code)
             ?.takeIf { it.value is DiagnosticWebtoonSearchShape }
+        DiagnosticAttribute.WEBCOMICS_RESPONSE_SHAPE -> (value as? DiagnosticAttributeValue.Code)
+            ?.takeIf { it.value is DiagnosticWebcomicsResponseShape }
         DiagnosticAttribute.PROVIDER_HTTP_REDIRECT_REASON -> (value as? DiagnosticAttributeValue.Code)
             ?.takeIf { it.value is DiagnosticProviderHttpRedirectReason }
         DiagnosticAttribute.READER_PRESENTATION_PHASE -> (value as? DiagnosticAttributeValue.Code)

@@ -53,6 +53,7 @@ internal class MangaAllTraceSummary(
         val redirectReasons = sortedSetOf<String>()
         val httpOperations = sortedSetOf<String>()
         val webtoonSearchShapes = sortedSetOf<String>()
+        val webcomicsResponseShapes = sortedSetOf<String>()
         val responseSizeMaxima = sortedMapOf<String, Long>()
     }
 
@@ -312,6 +313,12 @@ internal class MangaAllTraceSummary(
                     attrs.value("webtoon_search_shape")?.takeIf { it in WEBTOON_SEARCH_SHAPES }
                         ?.let(item.webtoonSearchShapes::add)
                 }
+                if (source == "WEBCOMICS" && outcome == "succeeded" &&
+                    attrs.value("http_status") == "200"
+                ) {
+                    attrs.value("webcomics_response_shape")?.takeIf { it in WEBCOMICS_RESPONSE_SHAPES }
+                        ?.let(item.webcomicsResponseShapes::add)
+                }
             }
         }
     }
@@ -421,6 +428,12 @@ internal class MangaAllTraceSummary(
                 put(
                     "webtoonSearchShapes",
                     buildJsonArray { item.webtoonSearchShapes.forEach { add(JsonPrimitive(it)) } },
+                )
+            }
+            if (item.webcomicsResponseShapes.isNotEmpty()) {
+                put(
+                    "webcomicsResponseShapes",
+                    buildJsonArray { item.webcomicsResponseShapes.forEach { add(JsonPrimitive(it)) } },
                 )
             }
         }
@@ -578,11 +591,22 @@ internal class MangaAllTraceSummary(
     }
 
     private companion object {
-        val HTTP_OPERATION_SOURCES = setOf("MANGABALL", "MANGADEX", "ATSUMARU", "WEBTOON")
+        val HTTP_OPERATION_SOURCES = setOf(
+            "MANGABALL", "MANGADEX", "MANGADOT", "MANGAFIRE", "ATSUMARU", "WEBTOON", "WEBCOMICS",
+        )
         val HTTP_OPERATIONS = setOf("SEARCH", "DETAIL", "INVENTORY", "READER_ACCESS")
         val HTTP_SIZE_COUNTERS = listOf("http_response_content_length_bytes", "http_response_chars_observed")
         val WEBTOON_SEARCH_SHAPES = setOf(
             "EMPTY", "UTF8_BYTES_OVER_192K", "EXPECTED_MARKERS", "HTML_WITHOUT_MARKERS", "OTHER_WITHOUT_MARKERS",
+        )
+        val WEBCOMICS_RESPONSE_SHAPES = setOf(
+            "EMPTY", "UTF8_BYTES_OVER_192K", "INVALID_JSON", "NON_OBJECT", "MISSING_INTEGER_CODE", "LOCKED_1208",
+            "OTHER_CODE", "SUCCESS_DATA_MISSING", "SUCCESS_DATA_NOT_OBJECT", "SEARCH_LIST_MISSING",
+            "SEARCH_LIST_TOO_LARGE", "SEARCH_PAGINATION_INVALID", "SEARCH_VALID", "DETAIL_NAME_MISSING",
+            "DETAIL_BOOK_ID_MISMATCH", "DETAIL_VALID", "INVENTORY_LIST_MISSING", "INVENTORY_LIST_TOO_LARGE",
+            "INVENTORY_PAGINATION_INVALID", "INVENTORY_BOOK_ID_MISMATCH", "INVENTORY_VALID",
+            "READER_IMAGES_MISSING", "READER_IMAGES_EMPTY", "READER_IMAGES_TOO_LARGE", "READER_VALID",
+            "SUCCESS_OTHER_SHAPE",
         )
         val EVIDENCE_NAMES = setOf(
             "provider_reading_reconciled_writes",
