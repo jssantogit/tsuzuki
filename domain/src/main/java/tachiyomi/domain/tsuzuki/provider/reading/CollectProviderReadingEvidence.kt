@@ -613,6 +613,7 @@ class CollectProviderReadingEvidence private constructor(
     ) {
         val repository = provisionalCursorRepository ?: return
         for (advance in progress) {
+            val persistenceOperation = UUID.randomUUID().toString()
             fun report(reason: DiagnosticSourceScheduleReason, outcome: DiagnosticOutcome) =
                 traceSourceSchedule(
                     advance.canonicalTitleId,
@@ -620,6 +621,7 @@ class CollectProviderReadingEvidence private constructor(
                     reason,
                     outcome,
                     name = DiagnosticEventName.PROVIDER_READING_CURSOR_PERSISTENCE,
+                    operationId = persistenceOperation,
                 )
 
             val registration = providerRegistry.registration(advance.ref.providerId)
@@ -934,6 +936,7 @@ class CollectProviderReadingEvidence private constructor(
                         page = lastPageNumber,
                         received = page.size,
                         accepted = accepted.size,
+                        operationId = target.operationId,
                     )
                     pageObservedAt = observedAt
                     if (proofActive) {
@@ -951,6 +954,7 @@ class CollectProviderReadingEvidence private constructor(
                         DiagnosticEventName.PROVIDER_READING_CURSOR_STATE,
                         page = acceptedPages + (saved?.completedPages ?: 0),
                         terminal = next == null,
+                        operationId = target.operationId,
                     )
                     if (proofActive) {
                         val extended = pageKeys?.let { keys ->
@@ -1692,6 +1696,7 @@ class CollectProviderReadingEvidence private constructor(
                             ref,
                             DiagnosticSourceScheduleReason.CURSOR_PAGE_LIMIT,
                             DiagnosticOutcome.PARTIAL,
+                            operationId = target.operationId,
                         )
                         continue
                     }
@@ -2391,6 +2396,7 @@ class CollectProviderReadingEvidence private constructor(
                 source.ref,
                 if (queued) DiagnosticSourceScheduleReason.QUEUED else DiagnosticSourceScheduleReason.CONTENDER_LIMIT,
                 if (queued) DiagnosticOutcome.ACCEPTED else DiagnosticOutcome.PARTIAL,
+                operationId = target.operationId,
             )
         }
         // Keep the production deadline unchanged; explicitly identify queued sources
@@ -2412,6 +2418,7 @@ class CollectProviderReadingEvidence private constructor(
                         source.ref,
                         DiagnosticSourceScheduleReason.IDENTITY_OR_EDITION_REJECTED,
                         DiagnosticOutcome.REJECTED,
+                        operationId = target.operationId,
                     )
                     return@collectSourceLanes
                 }
@@ -2442,6 +2449,7 @@ class CollectProviderReadingEvidence private constructor(
                         source.ref,
                         DiagnosticSourceScheduleReason.AUTHORIZATION_CHANGED,
                         DiagnosticOutcome.REJECTED,
+                        operationId = target.operationId,
                     )
                     return@collectSourceLanes
                 }
@@ -2456,6 +2464,7 @@ class CollectProviderReadingEvidence private constructor(
                         source.ref,
                         DiagnosticSourceScheduleReason.CURSOR_PAGE_LIMIT,
                         DiagnosticOutcome.PARTIAL,
+                        operationId = target.operationId,
                     )
                     return@collectSourceLanes
                 }
@@ -2465,6 +2474,7 @@ class CollectProviderReadingEvidence private constructor(
                         source.ref,
                         DiagnosticSourceScheduleReason.STALE_PREVIEW,
                         DiagnosticOutcome.REJECTED,
+                        operationId = target.operationId,
                     )
                     return@collectSourceLanes
                 }
@@ -2546,6 +2556,7 @@ class CollectProviderReadingEvidence private constructor(
                     source.ref,
                     DiagnosticSourceScheduleReason.COLLECTION_STARTED,
                     DiagnosticOutcome.STARTED,
+                    operationId = target.operationId,
                 )
                 suspend fun publishAcceptedPages(terminalScan: Boolean = false) = publicationMutex.withLock {
                     // Revalidate after waiting for another source's publication.
@@ -2559,6 +2570,7 @@ class CollectProviderReadingEvidence private constructor(
                             source.ref,
                             DiagnosticSourceScheduleReason.AUTHORIZATION_CHANGED,
                             DiagnosticOutcome.REJECTED,
+                            operationId = target.operationId,
                         )
                         return@withLock
                     }
@@ -2581,6 +2593,7 @@ class CollectProviderReadingEvidence private constructor(
                             page = index + 1 + (saved?.completedPages ?: 0),
                             received = page.size,
                             accepted = accepted.size,
+                            operationId = target.operationId,
                         )
                     }
                     if (trustedPages.isNotEmpty() && acceptedPages > 0) {
@@ -2660,6 +2673,7 @@ class CollectProviderReadingEvidence private constructor(
                                     DiagnosticEventName.PROVIDER_READING_CURSOR_STATE,
                                     page = acceptedPages + (saved?.completedPages ?: 0),
                                     terminal = nextCursor == null,
+                                    operationId = target.operationId,
                                 )
                             },
                             onPageStarted = { index ->
@@ -2798,6 +2812,7 @@ class CollectProviderReadingEvidence private constructor(
                         }
                     },
                     observed = trustedPages.sumOf { it.first.size },
+                    operationId = target.operationId,
                 )
                 publishAcceptedPages(terminalScan = terminal)
             }
@@ -2808,6 +2823,7 @@ class CollectProviderReadingEvidence private constructor(
                     ref,
                     DiagnosticSourceScheduleReason.COLLECTION_DEFERRED,
                     DiagnosticOutcome.PARTIAL,
+                    operationId = target.operationId,
                 )
             }
         }
@@ -3656,6 +3672,7 @@ class CollectProviderReadingEvidence private constructor(
         received: Int? = null,
         accepted: Int? = null,
         terminal: Boolean? = null,
+        operationId: String? = null,
     ) {
         if (!diagnostics.detailedCaptureActive || ref.providerId.value != "app.tsuzuki.mangaall") return
         runCatching {
@@ -3674,7 +3691,7 @@ class CollectProviderReadingEvidence private constructor(
                     subsystem = DiagnosticSubsystem.CHAPTER,
                     name = name,
                     sessionId = diagnostics.sessionId,
-                    operationId = null,
+                    operationId = operationId,
                     stage = DiagnosticStage.READ,
                     outcome = outcome,
                     attributes = buildMap {
