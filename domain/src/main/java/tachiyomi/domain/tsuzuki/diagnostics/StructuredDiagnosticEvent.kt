@@ -380,6 +380,8 @@ enum class DiagnosticAttribute {
     CREATOR_ALIAS_CANDIDATE_COUNT,
     CREATOR_ALIAS_GROUP_COUNT,
     CREATOR_ALIAS_NAME_COUNT,
+    CREATOR_ALIAS_RESOLVED_IDENTITY_GROUP_COUNT,
+    CREATOR_ALIAS_UNRESOLVED_IDENTITY_GROUP_COUNT,
     CREATOR_ALIAS_QUERY_OUTCOME,
 
     OBSERVATION_COUNT,
@@ -1062,14 +1064,23 @@ object StructuredDiagnosticSanitizer {
                 return@mapNotNull null
             }
             if (attribute == DiagnosticAttribute.CREATOR_ALIAS_GROUP_COUNT &&
-                (!validCreatorAliasResult ||
-                    (value as? DiagnosticAttributeValue.Number)?.value?.let { it !in 0L..64L } != false)
+                (!(validCreatorAliasResult || validCreatorAliasBatch) ||
+                    (value as? DiagnosticAttributeValue.Number)?.value?.let { it !in 0L..256L } != false)
             ) {
                 return@mapNotNull null
             }
             if (attribute == DiagnosticAttribute.CREATOR_ALIAS_NAME_COUNT &&
-                (!validCreatorAliasResult ||
-                    (value as? DiagnosticAttributeValue.Number)?.value?.let { it !in 0L..4096L } != false)
+                (!(validCreatorAliasResult || validCreatorAliasBatch) ||
+                    (value as? DiagnosticAttributeValue.Number)?.value?.let { it !in 0L..16_384L } != false)
+            ) {
+                return@mapNotNull null
+            }
+            if (attribute in setOf(
+                    DiagnosticAttribute.CREATOR_ALIAS_RESOLVED_IDENTITY_GROUP_COUNT,
+                    DiagnosticAttribute.CREATOR_ALIAS_UNRESOLVED_IDENTITY_GROUP_COUNT,
+                ) &&
+                (!validCreatorAliasBatch ||
+                    (value as? DiagnosticAttributeValue.Number)?.value?.let { it !in 0L..1_000L } != false)
             ) {
                 return@mapNotNull null
             }
@@ -1200,6 +1211,8 @@ object StructuredDiagnosticSanitizer {
         DiagnosticAttribute.CREATOR_ALIAS_CANDIDATE_COUNT,
         DiagnosticAttribute.CREATOR_ALIAS_GROUP_COUNT,
         DiagnosticAttribute.CREATOR_ALIAS_NAME_COUNT,
+        DiagnosticAttribute.CREATOR_ALIAS_RESOLVED_IDENTITY_GROUP_COUNT,
+        DiagnosticAttribute.CREATOR_ALIAS_UNRESOLVED_IDENTITY_GROUP_COUNT,
         DiagnosticAttribute.ROUTER_AUTHOR_PRESENT_COUNT,
         DiagnosticAttribute.ROUTER_REJECTED_DETAIL_VERIFIED_COUNT,
         DiagnosticAttribute.ROUTER_REJECTED_DETAIL_FAILED_COUNT,
