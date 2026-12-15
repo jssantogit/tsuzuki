@@ -61,7 +61,7 @@ class RefreshChapterEvidenceProviderReadingTest {
         )
         val rows = listOf(row("mangadot:uploads:1"), row("mangadot:uploads:2"))
         fun verifies(persisted: List<ChapterEvidence>, expected: List<ChapterEvidence> = rows) =
-            verifiesTechnicalInventory(titleId, progress, expected, persisted)
+            verifiesFreshTechnicalInventory(titleId, progress, expected, persisted)
 
         verifies(rows) shouldBe true
         verifies(rows + row("mangadot:uploads:3", 41L)) shouldBe true
@@ -84,16 +84,16 @@ class RefreshChapterEvidenceProviderReadingTest {
             expectedCursor = ProviderCursor("m1:317:en:0123456789abcdef:1"),
             terminalNativePrefix = prefix,
         )
-        verifiesTechnicalInventory(titleId, resumed, rows.drop(1), rows) shouldBe true
-        verifiesTechnicalInventory(titleId, resumed, rows.drop(1), rows.drop(1)) shouldBe false
-        verifiesTechnicalInventory(titleId, resumed, rows.take(1), rows) shouldBe false
-        verifiesTechnicalInventory(titleId, resumed, rows.drop(1), rows.map { it.copy(observedAt = 43L) }) shouldBe
+        verifiesFreshTechnicalInventory(titleId, resumed, rows.drop(1), rows) shouldBe true
+        verifiesFreshTechnicalInventory(titleId, resumed, rows.drop(1), rows.drop(1)) shouldBe false
+        verifiesFreshTechnicalInventory(titleId, resumed, rows.take(1), rows) shouldBe false
+        verifiesFreshTechnicalInventory(titleId, resumed, rows.drop(1), rows.map { it.copy(observedAt = 43L) }) shouldBe
             false
         val emptyTerminal = resumed.copy(
             technicalInventory = ProviderTechnicalInventoryReceipt(42L, 2, 1),
         )
-        verifiesTechnicalInventory(titleId, emptyTerminal, emptyList(), rows.take(1)) shouldBe true
-        verifiesTechnicalInventory(
+        verifiesFreshTechnicalInventory(titleId, emptyTerminal, emptyList(), rows.take(1)) shouldBe true
+        verifiesFreshTechnicalInventory(
             titleId,
             progress.copy(technicalInventory = null),
             rows,
