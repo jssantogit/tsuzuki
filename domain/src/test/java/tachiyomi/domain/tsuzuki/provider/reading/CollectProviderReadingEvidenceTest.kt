@@ -4178,7 +4178,7 @@ class CollectProviderReadingEvidenceTest {
                                     listOf(
                                         ProviderChapterObservation("mangadot:uploads:2", "Chapter 2", language = "en"),
                                     ),
-                                    second,
+                                    second.takeUnless { mode == "terminal" },
                                 ),
                             )
                         }
@@ -4222,6 +4222,18 @@ class CollectProviderReadingEvidenceTest {
             listOf("mangadot:uploads:1", "mangadot:uploads:2")
         resumed.cursorProgress.single().nextCursor shouldBe second
         resumed.complete shouldBe false
+        bindings.getByTitle(canonicalTitle.id) shouldBe emptyList()
+
+        mode = "terminal"
+        val terminal = collector().execute(canonicalTitle.id)
+        terminal.snapshots shouldBe emptyList()
+        terminal.complete shouldBe false
+        terminal.partialEvidence.single().externalChapterKey shouldBe "mangadot:uploads:2"
+        val advance = terminal.cursorProgress.single()
+        advance.nextCursor shouldBe null
+        advance.expectedCursor shouldBe next
+        advance.terminalNativePrefix shouldBe prefix
+        advance.technicalInventory shouldBe ProviderTechnicalInventoryReceipt(42L, 2, 2)
         bindings.getByTitle(canonicalTitle.id) shouldBe emptyList()
     }
 
