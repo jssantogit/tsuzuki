@@ -1562,6 +1562,7 @@ internal fun mergeSearchCatalogItemsByVerifiedIdentity(
         checked,
         rejectPublicationConflicts = true,
         creatorConflict = creatorConflict,
+        preferRichestCoverageRepresentative = true,
     )
 }
 
