@@ -547,13 +547,15 @@ class RefreshChapterEvidence private constructor(
                         val progress = collected.cursorProgress.filterNot {
                             it.ref in rejectedCheckpoints || it.ref.evidenceProducerId() in rejectedInventories
                         }
-                        if (progress.isNotEmpty()) {
+                        if (progress.any { it.technicalInventory != null }) {
                             val verifiedTechnicalInventories = reconcileChapterEvidence.verifyTechnicalInventoryReceipts(
                                 canonicalTitleId,
                                 progress,
                                 collected.partialEvidence,
                             )
                             providerReadingEvidence?.commitProvisionalCursors(progress, verifiedTechnicalInventories)
+                        } else if (progress.isNotEmpty()) {
+                            providerReadingEvidence?.commitProvisionalCursors(progress)
                         }
                         collected.copy(
                             snapshots = reconciledSnapshots,
