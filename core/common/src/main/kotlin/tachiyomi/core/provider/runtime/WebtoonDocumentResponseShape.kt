@@ -38,20 +38,22 @@ internal object WebtoonDocumentResponseShape {
         return if (operation == ProviderMangaAllHttpOperation.INVENTORY) {
             when {
                 !hasIdentity -> ProviderWebtoonDocumentShape.INVENTORY_NO_IDENTITY_MARKER
-                identity == ReferenceShape.REGIONAL_ONLY ->
-                    ProviderWebtoonDocumentShape.INVENTORY_REGIONAL_REFERENCE_ONLY
                 identity == ReferenceShape.MISMATCH -> ProviderWebtoonDocumentShape.INVENTORY_IDENTITY_MISMATCH
                 !episodeMarker.containsMatchIn(text) -> ProviderWebtoonDocumentShape.INVENTORY_NO_EPISODE_MARKER
+                // Regional-only evidence is useful for the draft only when
+                // the remaining structural parser prerequisites are present.
+                identity == ReferenceShape.REGIONAL_ONLY ->
+                    ProviderWebtoonDocumentShape.INVENTORY_REGIONAL_REFERENCE_ONLY
                 else -> ProviderWebtoonDocumentShape.INVENTORY_MARKERS_PRESENT
             }
         } else {
             when {
                 !hasIdentity -> ProviderWebtoonDocumentShape.VIEWER_NO_IDENTITY_MARKER
-                identity == ReferenceShape.REGIONAL_ONLY ->
-                    ProviderWebtoonDocumentShape.VIEWER_REGIONAL_REFERENCE_ONLY
                 identity == ReferenceShape.MISMATCH -> ProviderWebtoonDocumentShape.VIEWER_IDENTITY_MISMATCH
                 !imageContainer.containsMatchIn(text) -> ProviderWebtoonDocumentShape.VIEWER_NO_IMAGE_CONTAINER
                 !imageUrlMarker.containsMatchIn(text) -> ProviderWebtoonDocumentShape.VIEWER_NO_IMAGE_URL_MARKER
+                identity == ReferenceShape.REGIONAL_ONLY ->
+                    ProviderWebtoonDocumentShape.VIEWER_REGIONAL_REFERENCE_ONLY
                 else -> ProviderWebtoonDocumentShape.VIEWER_MARKERS_PRESENT
             }
         }

@@ -66,6 +66,26 @@ class WebtoonSearchResponseShapeTest {
     }
 
     @Test
+    fun `regional reference without the required episode or image markers is not evidence of a domain-only failure`() {
+        val work = "/en/fantasy/fixture"
+        val origin = "https://usw.webtoons.com"
+        val list = "<link rel='canonical' href='$origin$work/list?title_no=42'>"
+        val inventory = ProviderMangaAllHttpOperation.INVENTORY
+        WebtoonDocumentResponseShape.inspect(list, inventory, "$work/list", "42") shouldBe
+            ProviderWebtoonDocumentShape.INVENTORY_NO_EPISODE_MARKER
+        val path = "$work/episode/viewer"
+        val canonical = "<link rel='canonical' href='$origin$path?title_no=42&amp;episode_no=3'>"
+        val viewer = ProviderMangaAllHttpOperation.READER_ACCESS
+        fun shape(html: String) = WebtoonDocumentResponseShape.inspect(html, viewer, path, "42", "3")
+        shape(canonical) shouldBe ProviderWebtoonDocumentShape.VIEWER_NO_IMAGE_CONTAINER
+        shape(canonical + "<div id='_imageList'>") shouldBe ProviderWebtoonDocumentShape.VIEWER_NO_IMAGE_URL_MARKER
+        shape(canonical + "<div id='_imageList'><img data-url='image'>") shouldBe
+            ProviderWebtoonDocumentShape.VIEWER_REGIONAL_REFERENCE_ONLY
+        shape(canonical.replace("episode_no=3", "episode_no=4")) shouldBe
+            ProviderWebtoonDocumentShape.VIEWER_IDENTITY_MISMATCH
+    }
+
+    @Test
     fun `classifies parser prerequisites without keeping HTML or URLs`() {
         WebtoonSearchResponseShape.inspect("") shouldBe ProviderWebtoonSearchShape.EMPTY
         WebtoonSearchResponseShape.inspect("<HTML><body>unrecognized</body></HTML>") shouldBe
