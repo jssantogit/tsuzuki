@@ -41,7 +41,8 @@ internal fun ProviderHttpDiagnostic.toStructuredDiagnosticEvent(
                 val operation = when (host) {
                     "mangaball.net" -> mangaAllOperation ?: mangaBallOperation
                     "api.mangadex.org", "atsu.moe", "www.webtoons.com", "mangadot.net",
-                    "mangafire.to", "official-website-api.webcomicsapp.com" -> mangaAllOperation
+                    "mangafire.to", "official-website-api.webcomicsapp.com",
+                    -> mangaAllOperation
                     else -> null
                 }
                 operation?.let {
