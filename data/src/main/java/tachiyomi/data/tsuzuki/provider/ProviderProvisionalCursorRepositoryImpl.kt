@@ -103,7 +103,8 @@ class ProviderProvisionalCursorRepositoryImpl(
                     mapper = { cursor, pages, encoded -> Triple(cursor, pages, encoded) },
                 ).awaitAsOneOrNull()
                 checkpoint != null && checkpoint.first == expectedCursor &&
-                    checkpoint.second < progress.completedPages.toLong() &&
+                    checkpoint.second <= progress.completedPages.toLong() &&
+                    (progress.technicalInventory == null || checkpoint.second < progress.completedPages.toLong()) &&
                     NativeMangaDotInventoryPrefix.decode(checkpoint.third) == prefix
             }
             progress.technicalInventory?.takeIf { receiptAuthorized }?.let { receipt ->
