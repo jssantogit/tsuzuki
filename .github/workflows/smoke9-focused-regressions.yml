@@ -1,0 +1,101 @@
+name: Smoke9 focused regression gate
+
+on:
+  push:
+    branches: ['test/smoke9-focused-20261216']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: smoke9-focused-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  regressions:
+    name: Focused ${{ matrix.module }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - module: domain
+            task: ':domain:testDebugUnitTest'
+            filters: >-
+              --tests tachiyomi.domain.tsuzuki.catalog.interactor.ResolveIndependentCatalogItemForPersistenceTest
+              --tests tachiyomi.domain.tsuzuki.library.interactor.AddCatalogItemToLibraryTest
+              --tests tachiyomi.domain.tsuzuki.provider.reading.ResolveProviderChapterReadingTest
+            reports: domain/build/test-results/testDebugUnitTest
+            expected: 'ResolveIndependentCatalogItemForPersistenceTest AddCatalogItemToLibraryTest ResolveProviderChapterReadingTest'
+          - module: app
+            task: ':app:testDebugUnitTest'
+            filters: >-
+              --tests eu.kanade.tachiyomi.data.tsuzuki.diagnostics.MangaAllSmokeReportTest
+              --tests eu.kanade.tachiyomi.data.tsuzuki.diagnostics.MangaAllTraceSummaryTest
+            reports: app/build/test-results/testDebugUnitTest
+            expected: 'MangaAllSmokeReportTest MangaAllTraceSummaryTest'
+          - module: core-common
+            task: ':core:common:testDebugUnitTest'
+            filters: '--tests tachiyomi.core.provider.runtime.WebtoonSearchResponseShapeTest'
+            reports: core/common/build/test-results/testDebugUnitTest
+            expected: 'WebtoonSearchResponseShapeTest'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6
+        with:
+          java-version-file: .github/.java-version
+          distribution: temurin
+      - uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb
+        with:
+          cache-read-only: true
+      - name: Execute exact regression classes
+        env:
+          TASK: ${{ matrix.task }}
+          FILTERS: ${{ matrix.filters }}
+        run: bash .github/scripts/gradle-maven-retry.sh "$TASK" $FILTERS --stacktrace
+      - name: Verify all expected classes actually executed
+        env:
+          REPORTS: ${{ matrix.reports }}
+          EXPECTED: ${{ matrix.expected }}
+        run: |
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          results = [ET.parse(p).getroot() for p in Path(os.environ['REPORTS']).glob('TEST-*.xml')]
+          for cls in os.environ['EXPECTED'].split():
+              found = [r for r in results if r.attrib.get('name','').endswith('.'+cls)]
+              assert found, f'No report for {cls}'
+              tests = sum(int(r.attrib.get('tests',0)) for r in found)
+              assert tests > 0
+              assert all(int(r.attrib.get(k,0)) == 0 for r in found for k in ('skipped','failures','errors'))
+              print(f'{cls}: {tests} passed')
+          PY
+      - name: Retain test reports
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: focused-${{ matrix.module }}-${{ github.sha }}
+          path: ${{ matrix.reports }}/TEST-*.xml
+          if-no-files-found: ignore
+          retention-days: 7
+
+  format:
+    name: Format
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6
+        with:
+          java-version-file: .github/.java-version
+          distribution: temurin
+      - uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb
+        with:
+          cache-read-only: true
+      - run: bash .github/scripts/gradle-maven-retry.sh spotlessCheck --continue
