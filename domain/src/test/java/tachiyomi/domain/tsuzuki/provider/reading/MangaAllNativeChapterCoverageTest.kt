@@ -79,7 +79,10 @@ class MangaAllNativeChapterCoverageTest {
         selected.all { it.size == 3 && it.distinct().size == 3 } shouldBe true
         selected.flatten().toSet() shouldBe assessments.toSet()
         selected.first() shouldBe MangaAllNativeChapterCoverage.selectPreviewSources(
-            assessments.reversed(), "title", 0L, 3,
+            assessments.reversed(),
+            "title",
+            0L,
+            3,
         )
         MangaAllNativeChapterCoverage.selectPreviewSources(assessments.take(2), "title", 0L, 3) shouldBe
             assessments.take(2)

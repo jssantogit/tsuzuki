@@ -257,8 +257,10 @@ class CollectProviderReadingEvidence private constructor(
             val metadata = if (useCached) {
                 canonicalAuthorState = DiagnosticProviderCanonicalAuthorState.UNVERIFIED_CACHED
                 val partialCredits = cached != null &&
-                    (verifiedCreatorNames(cached, cached.authors).isEmpty() ||
-                        verifiedCreatorNames(cached, cached.artists).isEmpty())
+                    (
+                        verifiedCreatorNames(cached, cached.authors).isEmpty() ||
+                            verifiedCreatorNames(cached, cached.artists).isEmpty()
+                        )
                 if (partialCredits && canonicalMetadataResolver != null && targets.any {
                         it.registration.descriptor.id.value == "app.tsuzuki.mangaall" &&
                             it.registration.descriptor.version.code in 17L..18L
@@ -662,8 +664,10 @@ class CollectProviderReadingEvidence private constructor(
                     report(DiagnosticSourceScheduleReason.CURSOR_COMMIT_SKIPPED, DiagnosticOutcome.SKIPPED)
                     false
                 } else if (!provisionalAssociationAuthorized(advance.canonicalTitleId, advance.ref) ||
-                    (MangaAllNativeChapterCoverage.supports(advance.providerVersionCode, advance.ref) &&
-                        !gateway.supportsNativeChapterCoverage(advance.ref, advance.providerVersionCode))
+                    (
+                        MangaAllNativeChapterCoverage.supports(advance.providerVersionCode, advance.ref) &&
+                            !gateway.supportsNativeChapterCoverage(advance.ref, advance.providerVersionCode)
+                        )
                 ) {
                     report(DiagnosticSourceScheduleReason.CURSOR_COMMIT_SKIPPED, DiagnosticOutcome.REJECTED)
                     false

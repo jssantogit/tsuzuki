@@ -303,8 +303,10 @@ internal class MangaAllTraceSummary(
             hostEvidenceWithoutCorrelation++
             return
         }
-        if (nativePage && (attrs.value("catalog_item_ref").isNullOrBlank() ||
-                attrs.value("requested_language").isNullOrBlank())
+        if (nativePage && (
+                attrs.value("catalog_item_ref").isNullOrBlank() ||
+                    attrs.value("requested_language").isNullOrBlank()
+                )
         ) {
             hostEvidenceWithoutCorrelation++
             return
@@ -781,11 +783,18 @@ internal class MangaAllTraceSummary(
             "VIEWER_MARKERS_PRESENT",
         )
         val WEBCOMICS_TITLE_REASONS = setOf(
-            "matched", "rejectedPrefixUnqualified", "rejectedContainsNotPrefix",
-            "rejectedTokenOverlapOnly", "rejectedNoUsableTitle", "rejectedNoTokenOverlap",
+            "matched",
+            "rejectedPrefixUnqualified",
+            "rejectedContainsNotPrefix",
+            "rejectedTokenOverlapOnly",
+            "rejectedNoUsableTitle",
+            "rejectedNoTokenOverlap",
         )
         val WEBCOMICS_DETAIL_OUTCOMES = setOf(
-            "NOT_QUERIED", "VERIFIED_WITH_ALIASES", "VERIFIED_NO_ALIASES", "DETAIL_FAILED",
+            "NOT_QUERIED",
+            "VERIFIED_WITH_ALIASES",
+            "VERIFIED_NO_ALIASES",
+            "DETAIL_FAILED",
         )
         val WEBCOMICS_COMMON_SHAPES = setOf(
             "EMPTY", "UTF8_BYTES_OVER_192K", "INVALID_JSON", "NON_OBJECT", "MISSING_INTEGER_CODE", "LOCKED_1208",
@@ -823,6 +832,7 @@ internal class MangaAllTraceSummary(
             "provider_http_request",
             "provider_browser_request",
         )
+
         // Page maxima are not unique inventory counts: a page may be retried.
         val NATIVE_PAGE_COUNTERS = listOf(
             "provider_page_missing_number_count",

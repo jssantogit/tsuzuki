@@ -1515,7 +1515,9 @@ class CollectProviderReadingEvidenceTest {
                 providerRegistry = registry(provider = mangaAll, versionCode = 18L),
                 gateway = gateway(
                     lookupHandler = {
-                        ProviderCallResult.Success(ProviderPage(listOf(candidate.copy(authors = listOf(sourceCreator))), null))
+                        ProviderCallResult.Success(
+                            ProviderPage(listOf(candidate.copy(authors = listOf(sourceCreator))), null),
+                        )
                     },
                     chaptersHandler = { request ->
                         reads += request.binding
@@ -1552,8 +1554,11 @@ class CollectProviderReadingEvidenceTest {
                     it.outcome == DiagnosticOutcome.STARTED
             }
             summary.attributes["provider_canonical_credit_basis"] shouldBe DiagnosticAttributeValue.Code(
-                if (expectArtist) DiagnosticProviderCanonicalCreditBasis.AUTHOR_AND_ARTIST
-                else DiagnosticProviderCanonicalCreditBasis.AUTHOR_ONLY,
+                if (expectArtist) {
+                    DiagnosticProviderCanonicalCreditBasis.AUTHOR_AND_ARTIST
+                } else {
+                    DiagnosticProviderCanonicalCreditBasis.AUTHOR_ONLY
+                },
             )
         }
     }
@@ -6023,7 +6028,10 @@ class CollectProviderReadingEvidenceTest {
                             ProviderPage(
                                 listOf(
                                     ProviderChapterObservation(
-                                        "mangafire:failed-1", "Chapter 1", 1.0, language = "en",
+                                        "mangafire:failed-1",
+                                        "Chapter 1",
+                                        1.0,
+                                        language = "en",
                                     ),
                                 ),
                                 ProviderCursor("next"),
@@ -6035,7 +6043,10 @@ class CollectProviderReadingEvidenceTest {
                             ProviderPage(
                                 listOf(
                                     ProviderChapterObservation(
-                                        "mangafire:healthy-2", "Chapter 2", 2.0, language = "en",
+                                        "mangafire:healthy-2",
+                                        "Chapter 2",
+                                        2.0,
+                                        language = "en",
                                     ),
                                 ),
                                 null,
@@ -6109,7 +6120,10 @@ class CollectProviderReadingEvidenceTest {
                         ProviderPage(
                             listOf(
                                 ProviderChapterObservation(
-                                    "mangafire:healthy-2", "Chapter 2", 2.0, language = "en",
+                                    "mangafire:healthy-2",
+                                    "Chapter 2",
+                                    2.0,
+                                    language = "en",
                                 ),
                             ),
                             null,

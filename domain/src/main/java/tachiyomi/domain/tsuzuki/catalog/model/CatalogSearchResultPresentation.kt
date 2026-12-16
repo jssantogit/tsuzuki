@@ -606,8 +606,10 @@ private fun hasCorroboratedChapterCountDisagreement(
     }
     val start = runCatching { LocalDate.parse(left.startDate.orEmpty()) }.getOrNull() ?: return false
     val otherStart = runCatching { LocalDate.parse(right.startDate.orEmpty()) }.getOrNull() ?: return false
-    if (start != otherStart && (!allowAdjacentStartDate || start.year != otherStart.year ||
-            kotlin.math.abs(ChronoUnit.DAYS.between(start, otherStart)) != 1L)
+    if (start != otherStart && (
+            !allowAdjacentStartDate || start.year != otherStart.year ||
+                kotlin.math.abs(ChronoUnit.DAYS.between(start, otherStart)) != 1L
+            )
     ) {
         return false
     }
@@ -1543,14 +1545,16 @@ internal fun mergeSearchCatalogItemsByVerifiedIdentity(
             creatorConflictInVerifiedIdentityGroup(left, right, items, creatorConflict)
         }
         return formatConflict || conflictsCatalogOrigin(item, target) ||
-            (hasConflictingSearchExtent(item, target) &&
-                !hasCorroboratedChapterCountDisagreement(
-                    item,
-                    target,
-                    groupCreatorConflict,
-                    allowAdjacentStartDate = !publicationConflict,
-                    allowSharedMalProxy = true,
-                )) ||
+            (
+                hasConflictingSearchExtent(item, target) &&
+                    !hasCorroboratedChapterCountDisagreement(
+                        item,
+                        target,
+                        groupCreatorConflict,
+                        allowAdjacentStartDate = !publicationConflict,
+                        allowSharedMalProxy = true,
+                    )
+                ) ||
             publicationConflict ||
             hasDistinctPrimaryEdition(item, target) ||
             creatorConflictInVerifiedIdentityGroup(item, target, items, creatorConflict)

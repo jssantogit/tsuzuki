@@ -620,7 +620,13 @@ class MangaAllTraceSummaryTest {
             "mangaall_webcomics_title_sample",
             session,
             "invocation",
-            if (reason == null) "started" else if (reason == "matched") "accepted" else "rejected",
+            if (reason == null) {
+                "started"
+            } else if (reason == "matched") {
+                "accepted"
+            } else {
+                "rejected"
+            },
             buildJsonObject {
                 put("provider_id", value("app.tsuzuki.mangaall"))
                 put("mangaall_network_source", value(source))

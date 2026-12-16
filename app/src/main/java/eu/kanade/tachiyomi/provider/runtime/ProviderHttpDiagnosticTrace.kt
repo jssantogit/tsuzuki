@@ -62,8 +62,10 @@ internal fun ProviderHttpDiagnostic.toStructuredDiagnosticEvent(
                         }
                     }
                     if (host == "www.webtoons.com" &&
-                        (it == ProviderMangaAllHttpOperation.INVENTORY ||
-                            it == ProviderMangaAllHttpOperation.READER_ACCESS) &&
+                        (
+                            it == ProviderMangaAllHttpOperation.INVENTORY ||
+                                it == ProviderMangaAllHttpOperation.READER_ACCESS
+                            ) &&
                         phase == ProviderHttpDiagnosticPhase.SUCCEEDED && statusCode == 200
                     ) {
                         webtoonDocumentShape?.let { shape ->

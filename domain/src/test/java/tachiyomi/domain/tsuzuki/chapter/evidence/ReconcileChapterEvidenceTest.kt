@@ -303,7 +303,11 @@ class ReconcileChapterEvidenceTest {
             listOf(
                 ProviderChapterObservation("mangadot:uploads:42", "Ch. 42 42", 42.0, title = "42", language = "en"),
                 ProviderChapterObservation(
-                    "mangadot:chapters:42", "Ch. 42 (Opening)", 42.0, title = "(Opening)", language = "en",
+                    "mangadot:chapters:42",
+                    "Ch. 42 (Opening)",
+                    42.0,
+                    title = "(Opening)",
+                    language = "en",
                 ),
             ),
             10L,
