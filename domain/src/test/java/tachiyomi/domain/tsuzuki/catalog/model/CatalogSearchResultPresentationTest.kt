@@ -402,7 +402,10 @@ class CatalogSearchResultPresentationTest {
         applySearchDuplicateEvidenceWithGroups(items, emptyMap(), collapse = true).items shouldBe items
         val projection = applySearchDuplicateEvidenceWithGroups(items, mapOf(key to mapped), collapse = true)
         projection.items shouldBe listOf(mal)
-        projection.groups.single().suppressed shouldBe listOf(shikimori)
+        val attestedShikimori = shikimori.copy(
+            metadataEvidence = listOf(CatalogMetadataEvidence("shikimori", "107931", CatalogItemFormat.MANGA, null)),
+        )
+        projection.groups.single().suppressed shouldBe listOf(attestedShikimori)
         projection.groups.single().suppressedEvidenceRetained shouldBe emptySet()
 
         val wrong = mapped.copy(externalIds = mapOf("mal" to "999"))

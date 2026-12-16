@@ -15,6 +15,7 @@ import tachiyomi.domain.tsuzuki.catalog.cache.RatingEnrichmentCache
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogIdentityEvidence
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogMetadataEvidence
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogPage
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogQuery
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogScore
@@ -2148,7 +2149,16 @@ class SearchIntegrationsTest {
             subsystem = DiagnosticSubsystem.CATALOG,
         )
         val rejectedEvidence = rejected.fetchSearchDuplicateEvidence(rows, trace = rejectedTrace)
-        rejected.projectSearchResults(rows, rejectedEvidence) shouldBe rows
+        // A rejected creator alias does not invalidate independently verified native bibliography.
+        val expectedUpdates = updates.copy(
+            metadataEvidence = listOf(
+                CatalogMetadataEvidence("mangaupdates", "55099564912", CatalogItemFormat.MANGA, null),
+            ),
+        )
+        val expectedBangumi = bangumi.copy(
+            metadataEvidence = listOf(CatalogMetadataEvidence("bangumi", "3510", CatalogItemFormat.MANGA, null)),
+        )
+        rejected.projectSearchResults(rows, rejectedEvidence) shouldBe listOf(kitsu, expectedUpdates, expectedBangumi)
         val rejectedAliasEvents = rejectedRecorder.events.filter {
             it.name == DiagnosticEventName.CATALOG_CREATOR_ALIAS_RESULT &&
                 it.attributes["creator_alias_query_outcome"] ==
@@ -2172,7 +2182,8 @@ class SearchIntegrationsTest {
             listOf(CreatorCreditRole.ARTIST)
         // An artist-only row does not disprove the identity of an author-only pair.
         // Preserve all candidates while the third native record is unresolved.
-        roleAware.projectSearchResults(roleRows, roleEvidence) shouldBe roleRows
+        val expectedArtist = artistItem.copy(metadataEvidence = expectedBangumi.metadataEvidence)
+        roleAware.projectSearchResults(roleRows, roleEvidence) shouldBe listOf(kitsu, expectedUpdates, expectedArtist)
         aliasCalls shouldBe 2
         roleAware.fetchVerifiedCreatorAliases(
             roleRows,
