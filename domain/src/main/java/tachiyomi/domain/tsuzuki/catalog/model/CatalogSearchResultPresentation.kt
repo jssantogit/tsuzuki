@@ -542,6 +542,13 @@ private fun creatorConflictWithVerifiedAliases(
     }
 }
 
+/** Use only aliases fetched for the exact native records in the current search operation. */
+internal fun contradictsCreatorRolesWithVerifiedAliases(
+    left: CatalogItem,
+    right: CatalogItem,
+    aliases: Map<Pair<String, String>, List<SearchCreatorAliasGroup>>,
+): Boolean = creatorConflictWithVerifiedAliases(left, right, aliases)
+
 private fun sharesPublishedSearchIdentity(left: CatalogItem, right: CatalogItem): Boolean {
     if (left.externalIds[left.provider]?.let { it != left.providerId } == true ||
         right.externalIds[right.provider]?.let { it != right.providerId } == true

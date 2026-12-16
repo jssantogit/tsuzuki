@@ -140,6 +140,8 @@ class TsuzukiSearchScreenModel(
     private var operation: Job? = null
     private var operationGeneration = 0L
     private var activeQuery: String? = null
+    @Volatile
+    private var currentSearchDuplicateEvidence = SearchDuplicateEvidence()
 
     // Shared by every Discover block so a single screen load cannot fan out provider requests without a bound.
     private val discoveryRequestGate = Semaphore(DISCOVER_NETWORK_CONCURRENCY)
@@ -179,6 +181,7 @@ class TsuzukiSearchScreenModel(
     private fun startSearch(normalized: String, recordHistory: Boolean): Job {
         operation?.cancel()
         activeQuery = normalized.takeIf(String::isNotEmpty)
+        currentSearchDuplicateEvidence = SearchDuplicateEvidence()
         if (recordHistory && normalized.isNotEmpty()) searchPreferences.recordSearch(normalized)
         val generation = ++operationGeneration
         _state.value = SearchState.Loading
@@ -231,6 +234,15 @@ class TsuzukiSearchScreenModel(
                         trace,
                         normalized,
                         RATING_PUBLICATION_WINDOW_MS,
+                        onDuplicateEvidence = { evidence ->
+                            withContext(Dispatchers.Main.immediate) {
+                                if (generation == operationGeneration &&
+                                    registry.configurationFingerprint() == configurationFingerprint
+                                ) {
+                                    currentSearchDuplicateEvidence = evidence
+                                }
+                            }
+                        },
                     ) { ordered ->
                         withContext(Dispatchers.Main.immediate) {
                             if (generation == operationGeneration &&
@@ -274,6 +286,7 @@ class TsuzukiSearchScreenModel(
     fun loadDiscover(): Job {
         operation?.cancel()
         activeQuery = null
+        currentSearchDuplicateEvidence = SearchDuplicateEvidence()
         val generation = ++operationGeneration
         _state.value = SearchState.Loading
         operation = viewModelScope.launch {
@@ -287,7 +300,7 @@ class TsuzukiSearchScreenModel(
     fun saveResult(item: CatalogItem): Job = viewModelScope.launch {
         val success = librarySaveGate.withLock {
             try {
-                addCatalogItemToLibrary.execute(item)
+                addCatalogItemToLibrary.execute(item, searchEvidence = searchEvidenceForCurrentResult(item))
                 true
             } catch (error: CancellationException) {
                 throw error
@@ -302,7 +315,7 @@ class TsuzukiSearchScreenModel(
         val materializer = materializeCanonicalTitleFromCatalog ?: return null
         return viewModelScope.launch {
             try {
-                val title = materializer.execute(item)
+                val title = materializer.execute(item, searchEvidenceForCurrentResult(item))
                 eventChannel.send(
                     TsuzukiSearchEvent.OpenCanonicalTitle(title.id),
                 )
@@ -316,6 +329,17 @@ class TsuzukiSearchScreenModel(
                     eventChannel.send(TsuzukiSearchEvent.OpenTitleFailed)
                 }
             }
+        }
+    }
+
+    private fun searchEvidenceForCurrentResult(item: CatalogItem): SearchDuplicateEvidence? {
+        if (!item.provider.equals("anilist", ignoreCase = true)) return null
+        val currentResults = _state.value as? SearchState.Results ?: return null
+        if (currentResults.items.none { it.provider == item.provider && it.providerId == item.providerId }) {
+            return null
+        }
+        return currentSearchDuplicateEvidence.takeIf {
+            it.configurationFingerprint == registry.configurationFingerprint()
         }
     }
 

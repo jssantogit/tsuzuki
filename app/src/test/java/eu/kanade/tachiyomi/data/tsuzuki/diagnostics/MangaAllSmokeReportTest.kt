@@ -15,6 +15,49 @@ import tachiyomi.domain.tsuzuki.chapter.diagnostics.ChapterInventoryDiagnosticSt
 
 class MangaAllSmokeReportTest {
     @Test
+    fun `reader funnel exports identity and authorization rejection subreasons`() {
+        val report = MangaAllSmokeReport(
+            runId = "reader-diagnostics",
+            startedAtMillis = 1L,
+            works = listOf(
+                SmokeWorkReport(
+                    query = "Fixture",
+                    stages = emptyList(),
+                    readerSamples = listOf(
+                        SmokeReaderSample(
+                            chapterNumber = "1",
+                            chapterVolume = null,
+                            facets = listOf(
+                                SmokeReaderFacet(
+                                    source = "MANGAFIRE",
+                                    language = "en",
+                                    observed = true,
+                                    knownWorks = 1,
+                                    eligibleWorks = 0,
+                                    mappedRows = 1,
+                                    matchingUnmapped = 0,
+                                    matchingOtherChapter = 0,
+                                    preDedup = 0,
+                                    options = 0,
+                                    labelEligible = 0,
+                                    rejections = mapOf("SOURCE_NOT_AUTHORIZED" to 1),
+                                    identityRejections = mapOf("CHAPTER_IDENTITY_MISMATCH" to 1),
+                                    authorizationRejections = mapOf("BIBLIOGRAPHIC_REVALIDATION_REQUIRED" to 1),
+                                ),
+                            ),
+                            unattributedMapped = 0,
+                        ),
+                    ),
+                ),
+            ),
+        )
+
+        val encoded = Json.encodeToString(MangaAllSmokeReport.serializer(), report)
+        encoded.contains("\"identityRejections\":{\"CHAPTER_IDENTITY_MISMATCH\":1}") shouldBe true
+        encoded.contains("\"authorizationRejections\":{\"BIBLIOGRAPHIC_REVALIDATION_REQUIRED\":1}") shouldBe true
+    }
+
+    @Test
     fun `corpus accepts quoted commas and newlines without repeating titles`() {
         parseSmokeCorpus(" The Boxer, \"Hello, World\"\nTHE BOXER, Oshi no Ko ") shouldBe
             listOf("The Boxer", "Hello, World", "Oshi no Ko")
@@ -23,6 +66,25 @@ class MangaAllSmokeReportTest {
         assertThrows(IllegalArgumentException::class.java) {
             parseSmokeCorpus((1..51).joinToString(",") { "Title $it" })
         }
+    }
+
+    @Test
+    fun `independent catalog materialization failures use safe diagnostic codes`() {
+        smokeFailureReason(
+            IllegalStateException("No independently published provider identity is available for this catalog item"),
+        ) shouldBe "INDEPENDENT_IDENTITY_UNAVAILABLE"
+        smokeFailureReason(
+            IllegalStateException("No enabled independent metadata provider verified this catalog identity"),
+        ) shouldBe "INDEPENDENT_IDENTITY_UNVERIFIED"
+        smokeFailureReason(
+            IllegalStateException("Independent providers returned identities that could not be reconciled safely"),
+        ) shouldBe "INDEPENDENT_IDENTITY_CONFLICT"
+        smokeFailureReason(
+            IllegalStateException("Current search details conflict with an independent catalog identity"),
+        ) shouldBe "CURRENT_SEARCH_IDENTITY_CONFLICT"
+        smokeFailureReason(
+            IllegalStateException("Do not export arbitrary exception text"),
+        ) shouldBe "IllegalStateException"
     }
 
     @Test
@@ -713,7 +775,17 @@ class MangaAllSmokeReportTest {
         val inventory = SmokeWorkInventory(
             outcome = "CAPTURED",
             facets = listOf(
-                SmokeWorkInventoryFacet("SOURCE_A", "en", 1, 10, 2, 1, 3, 4),
+                SmokeWorkInventoryFacet(
+                    "SOURCE_A",
+                    "en",
+                    1,
+                    10,
+                    2,
+                    1,
+                    3,
+                    4,
+                    unmappedReasonCounts = mapOf("UNIQUE_CURRENT_SNAPSHOT_CANDIDATE" to 2),
+                ),
                 SmokeWorkInventoryFacet("SOURCE_B", "pt-br", 1, 5, 5, 0, 0, 0),
             ),
             unattributedProviderRows = 2,
@@ -729,6 +801,8 @@ class MangaAllSmokeReportTest {
         audit.mappedPresented shouldBe 4L
         audit.unattributedRows shouldBe 2
         audit.persistedCanonicalChapters shouldBe 7
+        Json.encodeToString(MangaAllSmokeReport.serializer(), MangaAllSmokeReport("test", 1, listOf(work)))
+            .contains("\"unmappedReasonCounts\":{\"UNIQUE_CURRENT_SNAPSHOT_CANDIDATE\":2}") shouldBe true
         summarizeSmokeInventoryAudit(inventory.copy(outcome = "TIMEOUT")) shouldBe null
         summarizeSmokeInventoryAudit(inventory.copy(outcome = "FAILED")) shouldBe null
         summarizeSmokeInventoryAudit(null) shouldBe null

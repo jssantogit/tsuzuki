@@ -7,9 +7,13 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.tsuzuki.catalog.interactor.ResolveIndependentCatalogItemForPersistence
+import tachiyomi.domain.tsuzuki.catalog.interactor.SearchDuplicateEvidence
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogIdentityEvidence
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
+import tachiyomi.domain.tsuzuki.catalog.model.SearchCreatorAliasGroup
 import tachiyomi.domain.tsuzuki.integration.ChapterEvidenceProvider
+import tachiyomi.domain.tsuzuki.integration.CreatorCreditRole
 import tachiyomi.domain.tsuzuki.integration.DiscoveryProvider
 import tachiyomi.domain.tsuzuki.integration.IntegrationId
 import tachiyomi.domain.tsuzuki.integration.IntegrationRegistry
@@ -264,6 +268,71 @@ class AddCatalogItemToLibraryTest {
         result.title.displayTitle shouldBe "MAL verified title"
         titleRepository.identities.map { it.provider to it.externalId } shouldBe listOf("mal" to "123")
         libraryRepository.get("canonical-independent") shouldBe result.entry
+    }
+
+    @Test
+    fun `library materialization reuses matching current-search details only while provider is enabled`() = runTest {
+        val titleRepository = FakeCanonicalTitleRepository()
+        val libraryRepository = FakeCanonicalLibraryRepository()
+        var requestedId: String? = null
+        val provider = object : MetadataProvider {
+            override val integrationId = IntegrationId("mal")
+            override suspend fun getDetails(externalId: String): Result<CatalogItem> {
+                requestedId = externalId
+                return Result.success(CatalogItem("mal", externalId, "Unexpected refetch"))
+            }
+        }
+        val registry = object : IntegrationRegistry {
+            override fun configurationFingerprint() = "search-settings"
+            override fun searchProviders(): List<SearchProvider> = emptyList()
+            override fun discoveryProviders(): List<DiscoveryProvider> = emptyList()
+            override fun metadataProviders(): List<MetadataProvider> = listOf(provider)
+            override fun metadataProviders(capability: IntegrationCapability): List<MetadataProvider> =
+                if (capability == IntegrationCapability.METADATA_BASIC) listOf(provider) else emptyList()
+            override fun chapterEvidenceProviders(): List<ChapterEvidenceProvider> = emptyList()
+            override fun ratingsProviders(): List<RatingsProvider> = emptyList()
+            override fun trackingProviders(): List<TrackingProvider> = emptyList()
+        }
+        val interactor = AddCatalogItemToLibrary(
+            materializeCanonicalTitleFromCatalog = MaterializeCanonicalTitleFromCatalog(
+                MaterializeCanonicalTitle(titleRepository, { "canonical-from-search" }, { 900L }),
+            ),
+            canonicalLibraryRepository = libraryRepository,
+            clock = { 1000L },
+            resolveIndependentCatalogItemForPersistence = ResolveIndependentCatalogItemForPersistence(registry),
+        )
+        val source = CatalogItem(
+            provider = "anilist",
+            providerId = "3",
+            title = "Hikaru ga Shinda Natsu",
+            format = CatalogItemFormat.MANGA,
+            authors = listOf("Mokmok Len"),
+            externalIds = mapOf("mal" to "123"),
+            identityEvidence = listOf(CatalogIdentityEvidence("anilist", "3", "mal", "123")),
+        )
+        val searchDetail = CatalogItem(
+            provider = "mal",
+            providerId = "123",
+            title = "Hikaru ga Shinda Natsu",
+            format = CatalogItemFormat.MANGA,
+            authors = listOf("Mokumokuren"),
+            externalIds = mapOf("anilist" to "3"),
+        )
+        val evidence = SearchDuplicateEvidence(
+            details = mapOf(("mal" to "123") to searchDetail),
+            creatorAliases = mapOf(
+                ("anilist" to "3") to listOf(
+                    SearchCreatorAliasGroup(CreatorCreditRole.AUTHOR, setOf("Mokmok Len", "Mokumokuren")),
+                ),
+            ),
+            configurationFingerprint = "search-settings",
+        )
+
+        val result = interactor.execute(source, searchEvidence = evidence)
+
+        requestedId shouldBe null
+        result.title.id shouldBe "canonical-from-search"
+        titleRepository.identities.map { it.provider to it.externalId } shouldBe listOf("mal" to "123")
     }
 
     private class FakeCanonicalTitleRepository : CanonicalTitleRepository {

@@ -4,6 +4,7 @@ import dev.zacsweers.metro.Inject
 import tachiyomi.domain.tsuzuki.artwork.model.TitleArtworkObservation
 import tachiyomi.domain.tsuzuki.artwork.repository.TitleArtworkRepository
 import tachiyomi.domain.tsuzuki.catalog.interactor.ResolveIndependentCatalogItemForPersistence
+import tachiyomi.domain.tsuzuki.catalog.interactor.SearchDuplicateEvidence
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
 import tachiyomi.domain.tsuzuki.catalog.model.allowsPersistentCatalogContent
@@ -67,9 +68,13 @@ class MaterializeCanonicalTitleFromCatalog internal constructor(
         titleNameObservationRepository = null,
     )
 
-    suspend fun execute(catalogItem: CatalogItem): CanonicalTitle {
+    suspend fun execute(
+        catalogItem: CatalogItem,
+        searchEvidence: SearchDuplicateEvidence? = null,
+    ): CanonicalTitle {
         val persistentItem = if (catalogItem.provider.equals("anilist", ignoreCase = true)) {
-            resolveIndependentCatalogItemForPersistence?.execute(catalogItem) ?: catalogItem
+            resolveIndependentCatalogItemForPersistence?.execute(catalogItem, searchEvidence)
+                ?: catalogItem
         } else {
             catalogItem
         }

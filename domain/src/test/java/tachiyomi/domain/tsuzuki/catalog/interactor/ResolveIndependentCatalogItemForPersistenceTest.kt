@@ -9,9 +9,11 @@ import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogMetadataEvidence
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogTitleEvidence
+import tachiyomi.domain.tsuzuki.catalog.model.SearchCreatorAliasGroup
 import tachiyomi.domain.tsuzuki.catalog.model.allowsPersistentCatalogContent
 import tachiyomi.domain.tsuzuki.catalog.model.safeExternalIdsOrNull
 import tachiyomi.domain.tsuzuki.integration.ChapterEvidenceProvider
+import tachiyomi.domain.tsuzuki.integration.CreatorCreditRole
 import tachiyomi.domain.tsuzuki.integration.DiscoveryProvider
 import tachiyomi.domain.tsuzuki.integration.IntegrationId
 import tachiyomi.domain.tsuzuki.integration.IntegrationRegistry
@@ -39,6 +41,171 @@ class ResolveIndependentCatalogItemForPersistenceTest {
         result.allowsPersistentCatalogContent() shouldBe true
         result.safeExternalIdsOrNull() shouldBe emptyMap()
         provider.requestedIds shouldBe listOf("123")
+    }
+
+    @Test
+    fun `AniList materialization reuses an exact independently fetched and verified detail`() = runTest {
+        val provider = FakeMetadataProvider("mal") { error("cached exact detail should be reused") }
+        val resolver = ResolveIndependentCatalogItemForPersistence(FakeRegistry(listOf(provider)))
+        val exactDetail = CatalogItem(
+            provider = "mal",
+            providerId = "123",
+            title = "MAL-owned title",
+            format = CatalogItemFormat.MANGA,
+            authors = listOf("Author"),
+            externalIds = mapOf("anilist" to "3"),
+            identityEvidence = listOf(CatalogIdentityEvidence("mal", "123", "anilist", "3")),
+        )
+        val source = anilistItem().copy(
+            format = CatalogItemFormat.MANGA,
+            authors = listOf("Author"),
+        )
+
+        val searchEvidence = SearchDuplicateEvidence(
+            details = mapOf(("mal" to "123") to exactDetail),
+            configurationFingerprint = "enabled",
+        )
+        resolver.execute(source, searchEvidence) shouldBe exactDetail
+        provider.requestedIds shouldBe emptyList()
+    }
+
+    @Test
+    fun `current search verified role alias permits matching creator transliteration`() = runTest {
+        val provider = FakeMetadataProvider("mal") { error("verified current detail should be reused") }
+        val resolver = ResolveIndependentCatalogItemForPersistence(FakeRegistry(listOf(provider)))
+        val source = anilistItem().copy(format = CatalogItemFormat.MANGA, authors = listOf("Mokmok Len"))
+        val exactDetail = CatalogItem(
+            provider = "mal",
+            providerId = "123",
+            title = "Hikaru ga Shinda Natsu",
+            format = CatalogItemFormat.MANGA,
+            authors = listOf("Mokumokuren"),
+            externalIds = mapOf("anilist" to "3"),
+        )
+        val evidence = SearchDuplicateEvidence(
+            details = mapOf(("mal" to "123") to exactDetail),
+            creatorAliases = mapOf(
+                ("anilist" to "3") to listOf(
+                    SearchCreatorAliasGroup(
+                        CreatorCreditRole.AUTHOR,
+                        setOf("Mokmok Len", "Mokumokuren"),
+                    ),
+                ),
+            ),
+            configurationFingerprint = "enabled",
+        )
+
+        resolver.execute(source, evidence) shouldBe exactDetail
+        provider.requestedIds shouldBe emptyList()
+    }
+
+    @Test
+    fun `cached independent detail cannot bypass identity or author conflict checks`() = runTest {
+        val provider = FakeMetadataProvider("mal") { error("exact cached detail should be checked first") }
+        val resolver = ResolveIndependentCatalogItemForPersistence(FakeRegistry(listOf(provider)))
+        val source = anilistItem().copy(format = CatalogItemFormat.MANGA, authors = listOf("Author"))
+        val conflictingDetail = CatalogItem(
+            provider = "mal",
+            providerId = "123",
+            title = "Different edition",
+            format = CatalogItemFormat.MANGA,
+            authors = listOf("Different author"),
+            externalIds = mapOf("anilist" to "999"),
+        )
+
+        val searchEvidence = SearchDuplicateEvidence(
+            details = mapOf(("mal" to "123") to conflictingDetail),
+            configurationFingerprint = "enabled",
+        )
+        val result = runCatching { resolver.execute(source, searchEvidence) }
+
+        (result.exceptionOrNull() is IllegalStateException) shouldBe true
+        provider.requestedIds shouldBe emptyList()
+    }
+
+    @Test
+    fun `conflicting current exact detail fails closed despite another matching crosswalk`() = runTest {
+        val mal = FakeMetadataProvider("mal") { error("mal detail came from current search") }
+        val kitsu = FakeMetadataProvider("kitsu") { error("kitsu detail came from current search") }
+        val resolver = ResolveIndependentCatalogItemForPersistence(FakeRegistry(listOf(mal, kitsu)))
+        val source = anilistItem().copy(
+            format = CatalogItemFormat.MANGA,
+            authors = listOf("Author"),
+            externalIds = mapOf("mal" to "123", "kitsu" to "k1"),
+            identityEvidence = listOf(
+                CatalogIdentityEvidence("anilist", "3", "mal", "123"),
+                CatalogIdentityEvidence("anilist", "3", "kitsu", "k1"),
+            ),
+        )
+        val details = SearchDuplicateEvidence(
+            details = mapOf(
+                ("mal" to "123") to CatalogItem(
+                    "mal", "123", "Conflicting MAL detail", format = CatalogItemFormat.MANGA,
+                    authors = listOf("Different author"),
+                ),
+                ("kitsu" to "k1") to CatalogItem(
+                    "kitsu", "k1", "Matching Kitsu detail", format = CatalogItemFormat.MANGA,
+                    authors = listOf("Author"),
+                ),
+            ),
+            configurationFingerprint = "enabled",
+        )
+
+        val result = runCatching { resolver.execute(source, details) }
+
+        (result.exceptionOrNull() is IllegalStateException) shouldBe true
+        mal.requestedIds shouldBe emptyList()
+        kitsu.requestedIds shouldBe emptyList()
+    }
+
+    @Test
+    fun `details from a stale integration configuration are not reused`() = runTest {
+        val provider = FakeMetadataProvider("mal") { id ->
+            CatalogItem("mal", id, "Fresh independent detail")
+        }
+        val resolver = ResolveIndependentCatalogItemForPersistence(FakeRegistry(listOf(provider)))
+        val source = anilistItem()
+        val staleDetail = CatalogItem("mal", "123", "Stale cached detail")
+        val searchEvidence = SearchDuplicateEvidence(
+            details = mapOf(("mal" to "123") to staleDetail),
+            configurationFingerprint = "previous-settings",
+        )
+
+        resolver.execute(source, searchEvidence).title shouldBe "Fresh independent detail"
+        provider.requestedIds shouldBe listOf("123")
+    }
+
+    @Test
+    fun `details from a disabled independent provider are not reused`() = runTest {
+        val disabledDetail = CatalogItem("mal", "123", "Previously fetched detail")
+        val resolver = ResolveIndependentCatalogItemForPersistence(
+            FakeRegistry(listOf(FakeMetadataProvider("kitsu") { id -> CatalogItem("kitsu", id, "Other") })),
+        )
+        val searchEvidence = SearchDuplicateEvidence(
+            details = mapOf(("mal" to "123") to disabledDetail),
+            configurationFingerprint = "enabled",
+        )
+
+        val result = runCatching { resolver.execute(anilistItem(), searchEvidence) }
+
+        (result.exceptionOrNull() is IllegalStateException) shouldBe true
+    }
+
+    @Test
+    fun `details are not reused when the provider registration is ambiguous`() = runTest {
+        val first = FakeMetadataProvider("mal") { error("ambiguous provider registration") }
+        val second = FakeMetadataProvider("mal") { error("ambiguous provider registration") }
+        val resolver = ResolveIndependentCatalogItemForPersistence(FakeRegistry(listOf(first, second)))
+        val evidence = SearchDuplicateEvidence(
+            details = mapOf(("mal" to "123") to CatalogItem("mal", "123", "Previously fetched detail")),
+            configurationFingerprint = "enabled",
+        )
+
+        val result = runCatching { resolver.execute(anilistItem(), evidence) }
+
+        (result.exceptionOrNull() is IllegalStateException) shouldBe true
+        first.requestedIds shouldBe emptyList()
+        second.requestedIds shouldBe emptyList()
     }
 
     @Test
@@ -184,6 +351,8 @@ class ResolveIndependentCatalogItemForPersistenceTest {
     private class FakeRegistry(
         private val providers: List<MetadataProvider>,
     ) : IntegrationRegistry {
+        override fun configurationFingerprint(): String = "enabled"
+
         override fun searchProviders(): List<SearchProvider> = emptyList()
         override fun discoveryProviders(): List<DiscoveryProvider> = emptyList()
         override fun metadataProviders(): List<MetadataProvider> = providers

@@ -106,4 +106,29 @@ class WebtoonSearchResponseShapeTest {
         (wide.length < ProviderHttpProtocol.MAX_RESPONSE_BODY_CHARS) shouldBe true
         WebtoonSearchResponseShape.inspect(wide) shouldBe ProviderWebtoonSearchShape.UTF8_BYTES_OVER_192K
     }
+
+    @Test
+    fun `classifies explicit non-content HTML failure markers`() {
+        WebtoonSearchResponseShape.inspect("<html><body>challenge-platform</body></html>") shouldBe
+            ProviderWebtoonSearchShape.HTML_WITH_CHALLENGE_MARKER
+        WebtoonSearchResponseShape.inspect("<html><head><meta http-equiv='refresh' content='0'></head></html>") shouldBe
+            ProviderWebtoonSearchShape.HTML_WITH_REDIRECT_MARKER
+        WebtoonSearchResponseShape.inspect("<html><script>location.href = '/search'</script></html>") shouldBe
+            ProviderWebtoonSearchShape.HTML_WITH_REDIRECT_MARKER
+        WebtoonSearchResponseShape.inspect("<html><script>location.replace('/search')</script></html>") shouldBe
+            ProviderWebtoonSearchShape.HTML_WITH_REDIRECT_MARKER
+        WebtoonSearchResponseShape.inspect(
+            "<html><form action='/login'><input type='password'></form></html>",
+        ) shouldBe ProviderWebtoonSearchShape.HTML_WITH_LOGIN_FORM_MARKER
+    }
+
+    @Test
+    fun `valid search markers take priority over auxiliary HTML markers`() {
+        WebtoonSearchResponseShape.inspect(
+            "<html><div class='webtoon_list'></div><form><input type='password'></form></html>",
+        ) shouldBe ProviderWebtoonSearchShape.EXPECTED_MARKERS
+        WebtoonSearchResponseShape.inspect(
+            "<html><div class='search_result'></div><script>challenge-platform</script></html>",
+        ) shouldBe ProviderWebtoonSearchShape.EXPECTED_MARKERS
+    }
 }

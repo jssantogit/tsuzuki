@@ -272,6 +272,19 @@ internal fun smokeChapterInventoryOutcome(report: String?): String {
     }
 }
 
+/** Stable, content-free failure codes for the user-triggered smoke report. */
+internal fun smokeFailureReason(error: Throwable): String = when ((error as? IllegalStateException)?.message) {
+    "No independently published provider identity is available for this catalog item" ->
+        "INDEPENDENT_IDENTITY_UNAVAILABLE"
+    "No enabled independent metadata provider verified this catalog identity" ->
+        "INDEPENDENT_IDENTITY_UNVERIFIED"
+    "Independent providers returned identities that could not be reconciled safely" ->
+        "INDEPENDENT_IDENTITY_CONFLICT"
+    "Current search details conflict with an independent catalog identity" ->
+        "CURRENT_SEARCH_IDENTITY_CONFLICT"
+    else -> error.javaClass.simpleName
+}
+
 /** Transport identity verification does not make contradictory metadata clean. */
 internal fun smokeBibliographyDetailStageOutcome(
     values: Collection<SmokeBibliographyDetailEvidence>,
@@ -449,6 +462,8 @@ data class SmokeReaderFacet(
     val labelEligible: Int,
     val rejections: Map<String, Int>,
     val observedRows: Int? = null,
+    val identityRejections: Map<String, Int> = emptyMap(),
+    val authorizationRejections: Map<String, Int> = emptyMap(),
 )
 
 @Serializable
@@ -461,6 +476,7 @@ data class SmokeWorkInventoryFacet(
     val mappedMissingChapter: Int,
     val mappedNotPresented: Int,
     val mappedPresented: Int,
+    val unmappedReasonCounts: Map<String, Int> = emptyMap(),
 )
 
 @Serializable

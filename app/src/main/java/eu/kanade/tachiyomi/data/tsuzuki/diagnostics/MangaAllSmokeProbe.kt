@@ -98,7 +98,7 @@ class MangaAllSmokeProbe(
                     }
                     throw error
                 } catch (error: Exception) {
-                    finish(stage, SmokeOutcome.FAILED, started, reason = error.javaClass.simpleName)
+                    finish(stage, SmokeOutcome.FAILED, started, reason = smokeFailureReason(error))
                     null
                 }
             }
@@ -346,7 +346,9 @@ class MangaAllSmokeProbe(
                 return@withContext report
             }
             val presentation = rows.singleOrNull { it.provider == item.provider && it.providerId == item.providerId }
-            val title = attempt("bibliography", LOCAL_LIMIT_MS) { materializeTitle.execute(item) }
+            val title = attempt("bibliography", LOCAL_LIMIT_MS) {
+                materializeTitle.execute(item, searchResult.duplicateEvidence)
+            }
                 ?: return@withContext report
             report = report.copy(
                 canonicalTitleRef = recorder.canonicalTitleReference(title.id),
@@ -551,6 +553,8 @@ class MangaAllSmokeProbe(
                                 mappedMissingChapter = counts.mappedMissingChapter,
                                 mappedNotPresented = counts.mappedNotPresented,
                                 mappedPresented = counts.mappedPresented,
+                                unmappedReasonCounts = counts.unmappedReasonCounts.entries
+                                    .associate { (reason, count) -> reason.name to count },
                             )
                         },
                         unattributedProviderRows = audit.unattributedProviderRows,
@@ -612,6 +616,14 @@ class MangaAllSmokeProbe(
                         options = counts.finalOptions,
                         labelEligible = eligible[facet] ?: 0,
                         rejections = counts.rejections.entries.groupBy { it.key.reason.name }
+                            .mapValues { (_, reasons) -> reasons.sumOf { it.value } },
+                        identityRejections = counts.rejections.entries
+                            .filter { it.key.identityReason != null }
+                            .groupBy { it.key.identityReason!!.name }
+                            .mapValues { (_, reasons) -> reasons.sumOf { it.value } },
+                        authorizationRejections = counts.rejections.entries
+                            .filter { it.key.authorizationReason != null }
+                            .groupBy { it.key.authorizationReason!!.name }
                             .mapValues { (_, reasons) -> reasons.sumOf { it.value } },
                     )
                 }

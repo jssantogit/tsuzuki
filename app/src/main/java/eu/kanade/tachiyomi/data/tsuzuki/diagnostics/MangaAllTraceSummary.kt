@@ -669,6 +669,41 @@ internal class MangaAllTraceSummary(
                         }.distinctBy { Triple(it.source, it.language, it.sourceWorkRef) }
                         put("retainedVerifiedTechnicalSourceCount", technicalSources.size)
                         put(
+                            "technicalCoverageEvidence",
+                            JsonArray(
+                                linkedEvidence.filter {
+                                    it.name == "provider_reading_source_schedule" ||
+                                        it.name == "provider_reading_cursor_persistence" ||
+                                        it.name == "provider_reading_source_association" ||
+                                        it.name == "provider_reading_cursor_state"
+                                }.map { key ->
+                                    buildJsonObject {
+                                        put("sessionId", key.session)
+                                        put("operationId", key.operation)
+                                        put("event", key.name)
+                                        key.source?.let { put("source", it) }
+                                        key.language?.let { put("language", it) }
+                                        key.sourceWorkRef?.let { put("sourceWorkRef", it) }
+                                        key.reason?.let { put("scheduleReason", it) }
+                                        key.verification?.let { put("workVerification", it) }
+                                        key.editionQualification?.let { put("editionQualification", it) }
+                                        if (key.name == "provider_reading_cursor_state") {
+                                            put("terminalPageObserved", evidence[key]?.terminalPageObserved == true)
+                                            put("continuationPageObserved", evidence[key]?.continuationPageObserved == true)
+                                        }
+                                        put(
+                                            "outcomes",
+                                            buildJsonObject {
+                                                evidence[key]?.outcomes?.forEach { (outcome, count) ->
+                                                    put(outcome, count)
+                                                }
+                                            },
+                                        )
+                                    }
+                                },
+                            ),
+                        )
+                        put(
                             "hostInvocationsWithoutRouterTelemetry",
                             linkedInvocations.count { it.value.outcomes.isNotEmpty() && !it.value.routerObserved },
                         )
@@ -764,6 +799,9 @@ internal class MangaAllTraceSummary(
             "EXPECTED_MARKERS",
             "NO_RESULT_MARKERS",
             "MIXED_RESULT_MARKERS",
+            "HTML_WITH_CHALLENGE_MARKER",
+            "HTML_WITH_REDIRECT_MARKER",
+            "HTML_WITH_LOGIN_FORM_MARKER",
             "HTML_WITHOUT_MARKERS",
             "OTHER_WITHOUT_MARKERS",
         )

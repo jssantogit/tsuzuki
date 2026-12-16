@@ -4,10 +4,11 @@ import dev.zacsweers.metro.Inject
 import kotlinx.coroutines.CancellationException
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
+import tachiyomi.domain.tsuzuki.catalog.model.SearchCreatorAliasGroup
 import tachiyomi.domain.tsuzuki.catalog.model.allowsPersistentCatalogContent
 import tachiyomi.domain.tsuzuki.catalog.model.conflictsCatalogOrigin
 import tachiyomi.domain.tsuzuki.catalog.model.conflictsVerifiedPublicationDate
-import tachiyomi.domain.tsuzuki.catalog.model.contradictsCreatorRoles
+import tachiyomi.domain.tsuzuki.catalog.model.contradictsCreatorRolesWithVerifiedAliases
 import tachiyomi.domain.tsuzuki.catalog.model.hasDistinctPrimaryEdition
 import tachiyomi.domain.tsuzuki.catalog.model.mergeCatalogItemsByVerifiedIdentity
 import tachiyomi.domain.tsuzuki.catalog.model.safeExternalIdsOrNull
@@ -27,7 +28,15 @@ class ResolveIndependentCatalogItemForPersistence(
     private val registry: IntegrationRegistry,
 ) {
 
-    suspend fun execute(item: CatalogItem): CatalogItem {
+    /**
+     * Reuses exact provider details already fetched and verified by the current search flow.
+     * The details are still checked against the requested provider ID and source metadata here;
+     * callers cannot make an AniList crosswalk authoritative by passing an arbitrary row.
+     */
+    suspend fun execute(
+        item: CatalogItem,
+        searchEvidence: SearchDuplicateEvidence? = null,
+    ): CatalogItem {
         if (
             !item.provider.equals(ANILIST_PROVIDER_ID, ignoreCase = true) &&
             item.allowsPersistentCatalogContent()
@@ -48,9 +57,34 @@ class ResolveIndependentCatalogItemForPersistence(
             .filterNot { it.integrationId.value.equals(ANILIST_PROVIDER_ID, ignoreCase = true) }
             .groupBy { it.integrationId.value }
         requireCurrentConfiguration(fingerprint)
+        val reusableDetails = searchEvidence
+            ?.takeIf { it.configurationFingerprint == fingerprint }
+            ?.details
+            .orEmpty()
+        val verifiedCreatorAliases = searchEvidence
+            ?.takeIf { it.configurationFingerprint == fingerprint }
+            ?.creatorAliases
+            .orEmpty()
+        var conflictingCurrentDetails = false
         val resolved = candidates.mapNotNull { candidate ->
             requireCurrentConfiguration(fingerprint)
             val provider = providers[candidate.provider]?.singleOrNull() ?: return@mapNotNull null
+            val cachedMatches = reusableDetails.values.filter {
+                it.provider == candidate.provider && it.providerId == candidate.externalId
+            }
+            if (cachedMatches.size > 1) {
+                conflictingCurrentDetails = true
+                return@mapNotNull null
+            }
+            val cached = cachedMatches.singleOrNull()
+            if (cached != null) {
+                requireCurrentConfiguration(fingerprint)
+                if (!isVerifiedIndependentDetail(item, candidate, cached, verifiedCreatorAliases)) {
+                    conflictingCurrentDetails = true
+                    return@mapNotNull null
+                }
+                return@mapNotNull cached
+            }
             val result = try {
                 provider.getDetails(candidate.externalId)
             } catch (error: CancellationException) {
@@ -62,10 +96,13 @@ class ResolveIndependentCatalogItemForPersistence(
             if (error is CancellationException || error is Error) throw error
             requireCurrentConfiguration(fingerprint)
             val details = result.getOrNull() ?: return@mapNotNull null
-            details.takeIf { isVerifiedIndependentDetail(item, candidate, it) }
+            details.takeIf { isVerifiedIndependentDetail(item, candidate, it, verifiedCreatorAliases) }
         }
 
         requireCurrentConfiguration(fingerprint)
+        if (conflictingCurrentDetails) {
+            throw IllegalStateException("Current search details conflict with an independent catalog identity")
+        }
         if (resolved.isEmpty()) {
             throw IllegalStateException("No enabled independent metadata provider verified this catalog identity")
         }
@@ -138,6 +175,7 @@ class ResolveIndependentCatalogItemForPersistence(
         source: CatalogItem,
         requested: ProviderWorkIdentity,
         details: CatalogItem,
+        verifiedCreatorAliases: Map<Pair<String, String>, List<SearchCreatorAliasGroup>>,
     ): Boolean {
         if (
             details.provider != requested.provider ||
@@ -157,7 +195,8 @@ class ResolveIndependentCatalogItemForPersistence(
         }
 
         if (conflictsCatalogOrigin(source, details) || conflictsVerifiedPublicationDate(source, details) ||
-            contradictsCreatorRoles(source, details) || hasDistinctPrimaryEdition(source, details)
+            contradictsCreatorRolesWithVerifiedAliases(source, details, verifiedCreatorAliases) ||
+            hasDistinctPrimaryEdition(source, details)
         ) {
             return false
         }

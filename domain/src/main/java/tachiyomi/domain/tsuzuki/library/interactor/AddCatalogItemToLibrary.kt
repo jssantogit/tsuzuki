@@ -2,6 +2,7 @@ package tachiyomi.domain.tsuzuki.library.interactor
 
 import dev.zacsweers.metro.Inject
 import tachiyomi.domain.tsuzuki.catalog.interactor.ResolveIndependentCatalogItemForPersistence
+import tachiyomi.domain.tsuzuki.catalog.interactor.SearchDuplicateEvidence
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.interactor.MaterializeCanonicalTitleFromCatalog
 import tachiyomi.domain.tsuzuki.library.model.CanonicalLibraryItem
@@ -41,8 +42,9 @@ class AddCatalogItemToLibrary internal constructor(
     suspend fun execute(
         item: CatalogItem,
         status: LibraryStatus = LibraryStatus.PLANNING,
+        searchEvidence: SearchDuplicateEvidence? = null,
     ): CanonicalLibraryItem {
-        val persistentItem = resolveIndependentCatalogItemForPersistence?.execute(item) ?: item
+        val persistentItem = resolveIndependentCatalogItemForPersistence?.execute(item, searchEvidence) ?: item
         val title = materializeCanonicalTitleFromCatalog.execute(persistentItem)
         val existingEntry = canonicalLibraryRepository.get(title.id)
         val entry = if (existingEntry != null) {

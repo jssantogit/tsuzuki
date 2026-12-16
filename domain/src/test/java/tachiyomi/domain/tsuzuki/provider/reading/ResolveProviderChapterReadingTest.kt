@@ -1,5 +1,6 @@
 package tachiyomi.domain.tsuzuki.provider.reading
 
+import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -619,7 +620,13 @@ class ResolveProviderChapterReadingTest {
         )
         val observed = evidence(anchored, "chapter-1", chapter.id)
         val stale = resolver(listOf(anchored), listOf(observed), sourceAssociations = listOf(association))
-        stale.options(chapter.id) shouldBe emptyList()
+        val staleEvaluation = stale.optionsWithFunnel(chapter.id)
+        staleEvaluation.options shouldBe emptyList()
+        staleEvaluation.funnel.facets.getValue(ReaderCandidateFacet.from(anchored.ref)).rejections.keys shouldContain
+            ProviderReadingOptionRejection(
+                ProviderReadingOptionRejectionReason.SOURCE_NOT_AUTHORIZED,
+                authorizationReason = ProviderReadingSourceAuthorizationRejectionReason.BIBLIOGRAPHIC_REVALIDATION_REQUIRED,
+            )
         val audit = stale.auditNoMatch(chapter.id)
         audit.eligibleSourceCount shouldBe 0
         audit.mappedKnownSourceCount shouldBe 1
@@ -641,6 +648,22 @@ class ResolveProviderChapterReadingTest {
             sourceAssociations = listOf(association.copy(observedAt = 201L)),
         )
         renewed.options(chapter.id).single().bindingId shouldBe anchored.id
+    }
+
+    @Test
+    fun `healthy registered source that became unavailable is not diagnosed as unregistered`() = runBlocking<Unit> {
+        val unavailable = binding.copy(availability = ProviderBindingAvailability.UNAVAILABLE)
+        val evaluation = resolver(
+            bindings = listOf(unavailable),
+            evidence = listOf(evidence(unavailable, "chapter-1", chapter.id)),
+        ).optionsWithFunnel(chapter.id)
+
+        evaluation.options shouldBe emptyList()
+        evaluation.funnel.facets.getValue(ReaderCandidateFacet.from(unavailable.ref)).rejections.keys shouldContain
+            ProviderReadingOptionRejection(
+                ProviderReadingOptionRejectionReason.SOURCE_NOT_AUTHORIZED,
+                authorizationReason = ProviderReadingSourceAuthorizationRejectionReason.BINDING_UNAVAILABLE,
+            )
     }
 
     @Test
@@ -1636,6 +1659,11 @@ class ResolveProviderChapterReadingTest {
             bindings = listOf(mangaAll, binding),
             evidence = listOf(
                 evidence(mangaAll, "first", null),
+                evidence(mangaAll, "identity-unavailable", null).let { persisted ->
+                    persisted.copy(
+                        evidence = persisted.evidence.copy(rawLabel = "Unnumbered source row", rawNumber = null),
+                    )
+                },
                 evidence(mangaAll, "second", chapter.id),
                 evidence(mangaAll, "third", "missing-chapter"),
                 evidence(binding, "other-provider", chapter.id),
@@ -1646,8 +1674,12 @@ class ResolveProviderChapterReadingTest {
         val audit = reader.auditMangaAllWorkInventory(chapter.canonicalTitleId, emptySet())
         val counts = audit.facets.getValue(ReaderCandidateFacet.from(mangaAll.ref))
         counts.knownWorks shouldBe 1
-        counts.persistedRows shouldBe 3
-        counts.unmappedRows shouldBe 1
+        counts.persistedRows shouldBe 4
+        counts.unmappedRows shouldBe 2
+        counts.unmappedReasonCounts shouldBe mapOf(
+            ReaderWorkInventoryUnmappedReason.UNIQUE_CURRENT_SNAPSHOT_CANDIDATE to 1,
+            ReaderWorkInventoryUnmappedReason.IDENTITY_UNAVAILABLE to 1,
+        )
         counts.mappedMissingChapter shouldBe 1
         counts.mappedNotPresented shouldBe 1
         counts.mappedPresented shouldBe 0

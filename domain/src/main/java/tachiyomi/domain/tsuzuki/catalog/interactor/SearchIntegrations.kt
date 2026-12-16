@@ -69,6 +69,8 @@ import tachiyomi.domain.tsuzuki.integration.verifiedCatalogCreatorAliasGroups
 data class SearchDuplicateEvidence(
     val details: Map<Pair<String, String>, CatalogItem> = emptyMap(),
     val creatorAliases: Map<Pair<String, String>, List<SearchCreatorAliasGroup>> = emptyMap(),
+    /** Settings identity under which these details were fetched; null means legacy/untrusted. */
+    val configurationFingerprint: String? = null,
 )
 
 @Inject
@@ -425,12 +427,17 @@ class SearchIntegrations(
             requireSearchConfiguration(configurationFingerprint)
             // Native details can settle duplicates without waiting for the separate alias phase.
             if (details.isNotEmpty()) {
-                onDetailsReady(SearchDuplicateEvidence(details = details))
+                onDetailsReady(
+                    SearchDuplicateEvidence(
+                        details = details,
+                        configurationFingerprint = configurationFingerprint,
+                    ),
+                )
             }
             requireSearchConfiguration(configurationFingerprint)
             val aliases = fetchVerifiedCreatorAliases(items, details, trace = trace)
             requireSearchConfiguration(configurationFingerprint)
-            SearchDuplicateEvidence(details, aliases)
+            SearchDuplicateEvidence(details, aliases, configurationFingerprint)
         }
 
     /**

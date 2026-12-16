@@ -12,6 +12,31 @@ import org.junit.jupiter.api.Test
 
 class MangaAllTraceSummaryTest {
     @Test
+    fun `WEBTOON transport projection retains only closed subtype marker codes`() {
+        val summary = MangaAllTraceSummary()
+        summary.record(
+            event(
+                "provider_http_request",
+                "session",
+                "webtoon-op",
+                "succeeded",
+                buildJsonObject {
+                    put("provider_id", value("app.tsuzuki.mangaall"))
+                    put("mangaall_network_source", value("WEBTOON"))
+                    put("provider_http_operation", value("SEARCH"))
+                    put("http_status", value("200"))
+                    put("webtoon_search_shape", value("HTML_WITH_REDIRECT_MARKER"))
+                },
+            ),
+        )
+
+        val report = Json.parseToJsonElement(summary.encode("export_complete=true")).jsonObject
+        val operation = report.getValue("transportOperations").jsonArray.single().jsonObject
+        operation.getValue("webtoonSearchShapes").jsonArray.single().jsonPrimitive.content shouldBe
+            "HTML_WITH_REDIRECT_MARKER"
+    }
+
+    @Test
     fun `correlates late host markers without mixing sessions or guessing absent telemetry`() {
         val summary = MangaAllTraceSummary()
         val rows = listOf(
@@ -521,6 +546,7 @@ class MangaAllTraceSummaryTest {
         summary.record(receipt("four", "work-two", "en", "TECHNICAL_INVENTORY_NOT_VERIFIED", "partial"))
         summary.record(receipt("five", "work-three", "en", "CURSOR_READBACK_MATCHED", "succeeded"))
         summary.record(receipt("six", "work-four", "en", "TECHNICAL_INVENTORY_RECORDED", "failed"))
+        summary.record(receipt("seven", "work-five", "pt-br", "AUTHORIZATION_CHANGED", "partial"))
         val smoke = MangaAllSmokeReport(
             runId = "test",
             startedAtMillis = 1,
@@ -530,6 +556,18 @@ class MangaAllTraceSummaryTest {
         val work = result.getValue("works").jsonArray.single().jsonObject
         work.getValue("retainedVerifiedTechnicalSourceCount").jsonPrimitive.content shouldBe "2"
         work.getValue("association").jsonPrimitive.content shouldBe "TITLE_REFERENCE_ONLY"
+        val coverage = work.getValue("technicalCoverageEvidence").jsonArray.map { it.jsonObject }
+        coverage.size shouldBe 7
+        coverage.any {
+            it.getValue("operationId").jsonPrimitive.content == "seven" &&
+                it.getValue("scheduleReason").jsonPrimitive.content == "AUTHORIZATION_CHANGED" &&
+                it.getValue("language").jsonPrimitive.content == "pt-br"
+        } shouldBe true
+        coverage.any {
+            it.getValue("operationId").jsonPrimitive.content == "six" &&
+                it.getValue("scheduleReason").jsonPrimitive.content == "TECHNICAL_INVENTORY_RECORDED" &&
+                it.getValue("outcomes").jsonObject.getValue("failed").jsonPrimitive.content == "1"
+        } shouldBe true
     }
 
     @Test

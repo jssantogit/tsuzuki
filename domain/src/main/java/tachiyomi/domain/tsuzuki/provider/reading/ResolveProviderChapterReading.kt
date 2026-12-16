@@ -7,13 +7,19 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onStart
+import tachiyomi.domain.tsuzuki.chapter.evidence.ChapterEvidence
 import tachiyomi.domain.tsuzuki.chapter.evidence.ChapterEvidenceAuthority
 import tachiyomi.domain.tsuzuki.chapter.evidence.ChapterEvidenceRepository
 import tachiyomi.domain.tsuzuki.chapter.evidence.PersistedChapterEvidence
 import tachiyomi.domain.tsuzuki.chapter.evidence.ProducerKind
+import tachiyomi.domain.tsuzuki.chapter.interactor.CanonicalChapterCandidateResolution
+import tachiyomi.domain.tsuzuki.chapter.interactor.CanonicalChapterCandidateResolver
 import tachiyomi.domain.tsuzuki.chapter.interactor.ParseCanonicalChapterLabel
 import tachiyomi.domain.tsuzuki.chapter.interactor.ParseCanonicalChapterVolume
 import tachiyomi.domain.tsuzuki.chapter.interactor.hasConflictingIntegerChapterHint
+import tachiyomi.domain.tsuzuki.chapter.interactor.isUnsafeProvisionalChapterEvidence
+import tachiyomi.domain.tsuzuki.chapter.model.CanonicalChapter
+import tachiyomi.domain.tsuzuki.chapter.model.CanonicalChapterIdentity
 import tachiyomi.domain.tsuzuki.chapter.model.CanonicalChapterType
 import tachiyomi.domain.tsuzuki.chapter.repository.CanonicalChapterRepository
 import tachiyomi.domain.tsuzuki.provider.ProviderCapabilities
@@ -154,9 +160,26 @@ enum class ProviderReadingOptionRejectionReason {
     SOURCE_KEY_OR_FACET_REJECTED,
 }
 
+/** Closed explanation for a known persisted source row that lacks a current Reader grant. */
+enum class ProviderReadingSourceAuthorizationRejectionReason {
+    BINDING_UNAVAILABLE,
+    BIBLIOGRAPHIC_REVALIDATION_REQUIRED,
+    FOREIGN_CANONICAL_OWNERSHIP,
+    WORK_IDENTITY_NOT_CORROBORATED,
+    EDITION_NOT_ELIGIBLE,
+    PROVIDER_NOT_REGISTERED,
+    PROVIDER_NOT_ENABLED,
+    PROVIDER_RUNTIME_UNSUPPORTED,
+    READING_CAPABILITY_MISSING,
+    FACET_UNAVAILABLE,
+    LANGUAGE_UNSUPPORTED,
+    SOURCE_REFERENCE_NOT_CURRENT,
+}
+
 data class ProviderReadingOptionRejection(
     val reason: ProviderReadingOptionRejectionReason,
     val identityReason: ProviderReadingIdentityRejectionReason? = null,
+    val authorizationReason: ProviderReadingSourceAuthorizationRejectionReason? = null,
 )
 
 /** Count-only persisted inventory audit, independent of the existence of a Reader chapter. */
@@ -167,7 +190,18 @@ data class ReaderWorkInventoryFacet(
     var mappedMissingChapter: Int = 0,
     var mappedNotPresented: Int = 0,
     var mappedPresented: Int = 0,
+    val unmappedReasonCounts: MutableMap<ReaderWorkInventoryUnmappedReason, Int> = mutableMapOf(),
 )
+
+/** Closed, source-scoped explanation derived from already loaded chapter and evidence projections. */
+enum class ReaderWorkInventoryUnmappedReason {
+    PARSER_REJECTED,
+    IDENTITY_UNAVAILABLE,
+    CANONICAL_MATCH_AMBIGUOUS,
+    CANONICAL_MATCH_UNAVAILABLE,
+    UNIQUE_CURRENT_SNAPSHOT_CANDIDATE,
+    UNCLASSIFIED,
+}
 
 data class ReaderWorkInventoryAudit(
     val facets: Map<ReaderCandidateFacet, ReaderWorkInventoryFacet>,
@@ -225,8 +259,9 @@ class ResolveProviderChapterReading(
                 putIfAbsent(it.ref.evidenceProducerId(), it.ref)
             }
         }
-        val canonicalIds = canonicalChapterRepository.getByCanonicalTitleId(canonicalTitleId)
-            .mapTo(hashSetOf()) { it.id }
+        val canonicalChapters = canonicalChapterRepository.getByCanonicalTitleId(canonicalTitleId)
+        val canonicalIds = canonicalChapters.mapTo(hashSetOf()) { it.id }
+        val chaptersByIdentity = canonicalChapters.filter { it.identity.isSpecific }.groupBy { it.identity }
         val facets = linkedMapOf<ReaderCandidateFacet, ReaderWorkInventoryFacet>()
         knownRefs.values.filter { it.providerId.value == "app.tsuzuki.mangaall" }.forEach { ref ->
             facets.getOrPut(ReaderCandidateFacet.from(ref)) { ReaderWorkInventoryFacet() }.knownWorks++
@@ -250,13 +285,57 @@ class ResolveProviderChapterReading(
             row.persistedRows++
             val mapped = persisted.mappedCanonicalChapterId
             when {
-                mapped == null -> row.unmappedRows++
+                mapped == null -> {
+                    row.unmappedRows++
+                    val reason = unmappedEvidenceReason(evidence, chaptersByIdentity)
+                    row.unmappedReasonCounts[reason] = (row.unmappedReasonCounts[reason] ?: 0) + 1
+                }
                 mapped !in canonicalIds -> row.mappedMissingChapter++
                 mapped !in presentedChapterIds -> row.mappedNotPresented++
                 else -> row.mappedPresented++
             }
         }
         return ReaderWorkInventoryAudit(facets, unattributed, canonicalIds.size)
+    }
+
+    private fun unmappedEvidenceReason(
+        evidence: ChapterEvidence,
+        chaptersByIdentity: Map<CanonicalChapterIdentity, List<CanonicalChapter>>,
+    ): ReaderWorkInventoryUnmappedReason {
+        val parsed = try {
+            chapterLabelParser.execute(evidence.rawLabel, evidence.rawNumber)
+        } catch (_: Exception) {
+            return ReaderWorkInventoryUnmappedReason.PARSER_REJECTED
+        }
+        // Keep aligned with ReconcileChapterEvidence.RELIABLE_CONFIDENCE (0.95).
+        val reliableIdentity = evidence.confidence >= MIN_CANONICAL_MAPPING_CONFIDENCE &&
+            parsed.confidence >= MIN_CANONICAL_MAPPING_CONFIDENCE &&
+            parsed.identity.isSpecific &&
+            !hasConflictingIntegerChapterHint(parsed, evidence.rawNumber) &&
+            !(evidence.authority == ChapterEvidenceAuthority.PROVIDER_PROVISIONAL &&
+                isUnsafeProvisionalChapterEvidence(parsed, evidence.rawLabel, evidence.rawNumber, evidence.volume))
+        if (!reliableIdentity) return ReaderWorkInventoryUnmappedReason.IDENTITY_UNAVAILABLE
+        val candidates = if (parsed.identity.isNumbered) {
+            chaptersByIdentity[parsed.identity].orEmpty()
+        } else {
+            emptyList()
+        }
+        return when (
+            CanonicalChapterCandidateResolver.resolve(
+                candidates = candidates,
+                observedVolume = evidence.volume,
+                hasExplicitVolumePrefix = evidence.volume == null &&
+                    volumeParser.hasExplicitVolumePrefix(evidence.rawLabel),
+                allowUnqualifiedCandidateCreation = evidence.authority == ChapterEvidenceAuthority.PROVIDER_PROVISIONAL,
+            )
+        ) {
+            CanonicalChapterCandidateResolution.Ambiguous ->
+                ReaderWorkInventoryUnmappedReason.CANONICAL_MATCH_AMBIGUOUS
+            CanonicalChapterCandidateResolution.NoMatch ->
+                ReaderWorkInventoryUnmappedReason.CANONICAL_MATCH_UNAVAILABLE
+            is CanonicalChapterCandidateResolution.UniqueMatch ->
+                ReaderWorkInventoryUnmappedReason.UNIQUE_CURRENT_SNAPSHOT_CANDIDATE
+        }
     }
 
     /** Uses exactly the same decision pipeline as Reader, without opening pages. */
@@ -377,8 +456,9 @@ class ResolveProviderChapterReading(
             persisted: PersistedChapterEvidence,
             reason: ProviderReadingOptionRejectionReason,
             identityReason: ProviderReadingIdentityRejectionReason? = null,
+            authorizationReason: ProviderReadingSourceAuthorizationRejectionReason? = null,
         ): ProviderChapterReadingOption? {
-            val rejection = ProviderReadingOptionRejection(reason, identityReason)
+            val rejection = ProviderReadingOptionRejection(reason, identityReason, authorizationReason)
             val ref = knownRefs[persisted.evidence.producerId]
             audit?.invoke(ref, rejection)
             if (ref != null) funnel?.reject(ref, rejection)
@@ -426,7 +506,20 @@ class ResolveProviderChapterReading(
                 val providerChapterId = persisted.evidence.externalChapterKey
                     ?: return@mapNotNull reject(persisted, ProviderReadingOptionRejectionReason.MISSING_CHAPTER_KEY)
                 val (bindingId, ref) = sources[persisted.evidence.producerId]
-                    ?: return@mapNotNull reject(persisted, ProviderReadingOptionRejectionReason.SOURCE_NOT_AUTHORIZED)
+                    ?: return@mapNotNull reject(
+                        persisted,
+                        ProviderReadingOptionRejectionReason.SOURCE_NOT_AUTHORIZED,
+                        authorizationReason = sourceAuthorizationRejectionReason(
+                            producerId = persisted.evidence.producerId,
+                            knownRef = knownRefs[persisted.evidence.producerId],
+                            bindings = allBindings,
+                            associations = associations,
+                            conflictingWorkProducers = conflictingWorkProducers,
+                            attestedVariantProducers = attestedVariantProducers,
+                            foreignOwned = foreignOwned,
+                            registrations = registrations,
+                        ),
+                    )
                 val language = persisted.evidence.providerMetadata?.language
                 if (!MangaAllReadingIdentity.accepts(
                         ref,
@@ -947,6 +1040,78 @@ class ResolveProviderChapterReading(
         }
     }
 
+    private fun sourceAuthorizationRejectionReason(
+        producerId: String,
+        knownRef: ProviderBindingRef?,
+        bindings: List<ProviderReadingBinding>,
+        associations: List<ProviderWorkSourceAssociation>,
+        conflictingWorkProducers: Set<String>,
+        attestedVariantProducers: Set<String>,
+        foreignOwned: Set<String>,
+        registrations: Map<ProviderId, ProviderRegistration>,
+    ): ProviderReadingSourceAuthorizationRejectionReason {
+        if (producerId in conflictingWorkProducers) {
+            return ProviderReadingSourceAuthorizationRejectionReason.WORK_IDENTITY_NOT_CORROBORATED
+        }
+        if (producerId in foreignOwned) {
+            return ProviderReadingSourceAuthorizationRejectionReason.FOREIGN_CANONICAL_OWNERSHIP
+        }
+        if (producerId in attestedVariantProducers) {
+            return ProviderReadingSourceAuthorizationRejectionReason.EDITION_NOT_ELIGIBLE
+        }
+        val matchingBindings = bindings.filter { it.ref.evidenceProducerId() == producerId }
+        val matchingAssociations = associations.filter { it.ref.evidenceProducerId() == producerId }
+        val registrationReason = knownRef?.let { ref ->
+            val registration = registrations[ref.providerId]
+                ?: return ProviderReadingSourceAuthorizationRejectionReason.PROVIDER_NOT_REGISTERED
+            when {
+                registration.lifecycleStatus != ProviderLifecycleStatus.ENABLED ->
+                    ProviderReadingSourceAuthorizationRejectionReason.PROVIDER_NOT_ENABLED
+                registration.descriptor.runtime != ProviderRuntimeKind.SCRIPT ->
+                    ProviderReadingSourceAuthorizationRejectionReason.PROVIDER_RUNTIME_UNSUPPORTED
+                !REQUIRED_READING_CAPABILITIES.all { it in registration.enabledCapabilities } ->
+                    ProviderReadingSourceAuthorizationRejectionReason.READING_CAPABILITY_MISSING
+                registration.facets.isEmpty() && ref.facetId != null ->
+                    ProviderReadingSourceAuthorizationRejectionReason.FACET_UNAVAILABLE
+                registration.facets.isNotEmpty() && registration.facets.none { it.facetId == ref.facetId } ->
+                    ProviderReadingSourceAuthorizationRejectionReason.FACET_UNAVAILABLE
+                ref.providerId.value == "app.tsuzuki.mangaall" &&
+                    !MangaAllReadingIdentity.supportsRequestedLanguage(ref, registration.descriptor.version.code) ->
+                    ProviderReadingSourceAuthorizationRejectionReason.LANGUAGE_UNSUPPORTED
+                else -> null
+            }
+        }
+        if (registrationReason != null) return registrationReason
+        if (matchingAssociations.any { it.requiresBibliographicRevalidation }) {
+            return ProviderReadingSourceAuthorizationRejectionReason.BIBLIOGRAPHIC_REVALIDATION_REQUIRED
+        }
+        if (matchingBindings.any {
+                it.needsBibliographicRevalidation(matchingAssociations.associateBy { association -> association.ref }[it.ref])
+            }
+        ) {
+            return ProviderReadingSourceAuthorizationRejectionReason.BIBLIOGRAPHIC_REVALIDATION_REQUIRED
+        }
+        if (
+            matchingBindings.isNotEmpty() &&
+                matchingBindings.none { it.availability == ProviderBindingAvailability.AVAILABLE }
+        ) {
+            return ProviderReadingSourceAuthorizationRejectionReason.BINDING_UNAVAILABLE
+        }
+        if (matchingAssociations.isNotEmpty() && matchingAssociations.none {
+                it.workVerification == ProviderWorkVerification.AUTHOR_CORROBORATED
+            }
+        ) {
+            return ProviderReadingSourceAuthorizationRejectionReason.WORK_IDENTITY_NOT_CORROBORATED
+        }
+        if (matchingAssociations.isNotEmpty() && matchingAssociations.none {
+                it.editionQualification == ProviderSourceEditionQualification.UNRESOLVED
+            }
+        ) {
+            return ProviderReadingSourceAuthorizationRejectionReason.EDITION_NOT_ELIGIBLE
+        }
+        return ProviderReadingSourceAuthorizationRejectionReason.SOURCE_REFERENCE_NOT_CURRENT
+    }
+
     private fun ProviderRegistration.isEligibleForReading(ref: ProviderBindingRef): Boolean =
         (
             ref.providerId.value != "app.tsuzuki.mangaall" ||
@@ -968,6 +1133,7 @@ class ResolveProviderChapterReading(
         )
         val SOURCE_VOLUME_TITLE = Regex("^vol(?:ume)?\\.?\\s*[0-9]+(?:$|[\\s:.-].*)$", RegexOption.IGNORE_CASE)
         const val MIN_READING_IDENTITY_CONFIDENCE = 0.90
+        const val MIN_CANONICAL_MAPPING_CONFIDENCE = 0.95
 
         // Only a delivery shape safety limit, not a chapter-count/identity inference.
         // A54 code11 physically exposed a 102-page false Chapter 0 (One Punch-Man).
