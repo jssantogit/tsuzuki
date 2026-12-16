@@ -259,6 +259,7 @@ class RefreshChapterEvidenceProviderReadingTest {
             )
             coEvery { collector.commitProvisionalCursors(listOf(progress), verified) } coAnswers {
                 operations += "cursor"
+                emptySet()
             }
             val reconcile = mockk<ReconcileChapterEvidence>(relaxed = true)
             coEvery { reconcile.execute(titleId, listOf(evidence)) } coAnswers { operations += "additive" }
@@ -306,6 +307,7 @@ class RefreshChapterEvidenceProviderReadingTest {
             )
             coEvery { collector.commitProvisionalCursors(listOf(progress)) } coAnswers {
                 operations += "cursor"
+                emptySet()
             }
             val reconcile = mockk<ReconcileChapterEvidence>(relaxed = true)
             coEvery { reconcile.executeProviderSnapshotAndReport(titleId, producerId, 42L, emptyList()) } coAnswers {
@@ -381,6 +383,7 @@ class RefreshChapterEvidenceProviderReadingTest {
                 ),
             )
             coEvery { collector.canPublishResumedSnapshot(checkpoint) } returns authorized
+            coEvery { collector.commitProvisionalCursors(listOf(progress)) } returns emptySet()
             val reconcile = mockk<ReconcileChapterEvidence>(relaxed = true)
             coEvery { reconcile.executeResumedProviderSnapshotAndReport(checkpoint, listOf(suffix)) } returns null
             val registry = mockk<IntegrationRegistry>(relaxed = true)

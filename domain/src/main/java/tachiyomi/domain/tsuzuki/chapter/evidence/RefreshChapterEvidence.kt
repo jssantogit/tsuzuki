@@ -547,14 +547,20 @@ class RefreshChapterEvidence private constructor(
                         val progress = collected.cursorProgress.filterNot {
                             it.ref in rejectedCheckpoints || it.ref.evidenceProducerId() in rejectedInventories
                         }
-                        val rejectedCursors: Set<ProviderBindingRef> = if (progress.any { it.technicalInventory != null }) {
+                        val rejectedCursors: Set<ProviderBindingRef> = if (progress.any {
+                                it.technicalInventory != null
+                            }
+                        ) {
                             val verifiedTechnicalInventories =
                                 reconcileChapterEvidence.verifyTechnicalInventoryReceipts(
                                     canonicalTitleId,
                                     progress,
                                     collected.partialEvidence,
                                 )
-                            providerReadingEvidence?.commitProvisionalCursors(progress, verifiedTechnicalInventories).orEmpty()
+                            providerReadingEvidence?.commitProvisionalCursors(
+                                progress,
+                                verifiedTechnicalInventories,
+                            ).orEmpty()
                         } else if (progress.isNotEmpty()) {
                             providerReadingEvidence?.commitProvisionalCursors(progress).orEmpty()
                         } else {
