@@ -15,6 +15,7 @@ import tachiyomi.core.provider.packageformat.ProviderPackageContractValidator
 import tachiyomi.core.provider.runtime.MangaAllInventoryContinuationCache
 import tachiyomi.core.provider.runtime.MangaAllInventoryTransportPolicy
 import tachiyomi.core.provider.runtime.MangaAllLookupBudget
+import tachiyomi.core.provider.runtime.MangaAllPagesBudget
 import tachiyomi.core.provider.runtime.MangaBallInventoryScope
 import tachiyomi.core.provider.runtime.ProviderInvocationAdmission
 import tachiyomi.core.provider.runtime.ProviderPackageValidationRequest
@@ -197,7 +198,8 @@ class ProviderRuntimeClient(
             val inventoryContinuation = inventoryContinuations.open(request, inputJson, packageBytes)
             val hostInvocation = hostInvocationFactory.create(
                 policy = hostPolicy,
-                invocationTimeoutMs = MangaAllLookupBudget.hostTimeout(request),
+                invocationTimeoutMs = MangaAllPagesBudget.hostTimeout(request)
+                    ?: MangaAllLookupBudget.hostTimeout(request),
                 mangaBallInventoryScope = MangaBallInventoryScope.fromInvocation(request, inputJson),
                 mangaAllCode17InventoryProjection = MangaAllInventoryTransportPolicy.applies(request),
                 inventoryContinuation = inventoryContinuation,

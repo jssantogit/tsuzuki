@@ -23,6 +23,7 @@ import tachiyomi.core.provider.runtime.ProviderHostModule
 import tachiyomi.core.provider.runtime.ProviderRuntimeFailureCode
 import tachiyomi.core.provider.runtime.ProviderRuntimeInvocationRequest
 import tachiyomi.core.provider.runtime.ProviderRuntimeInvocationResponse
+import tachiyomi.core.provider.runtime.ProviderRuntimeLimitsDto
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttributeValue
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticEventName
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticOutcome
@@ -234,6 +235,72 @@ class ScriptProviderReadingGatewayTest {
                 .error.code shouldBe ProviderErrorCode.UNAVAILABLE
         }
         invoked shouldBe listOf("reading.chapters", "reading.pages")
+    }
+
+    @Test
+    fun `reviewed page capability has bounded time without widening permissions`() = runBlocking {
+        val id = ProviderId("app.tsuzuki.mangaall")
+        val defaultLimits = ProviderRuntimeLimitsDto()
+        val customLimits = defaultLimits.copy(wallClockTimeoutMs = 9_000L)
+        val origins = setOf("https://mangadot.net")
+        for ((code, supplied) in listOf(18L to defaultLimits, 19L to defaultLimits, 19L to customLimits)) {
+            val versionName = if (code == 18L) "0.7.5" else "0.7.6"
+            val version = ProviderManifestVersion(versionName, code)
+            val active = activePackage.copy(
+                versionCode = code,
+                parsed = activePackage.parsed.copy(
+                    manifest = manifest.copy(
+                        id = id.value,
+                        version = version,
+                        minHostApi = 2,
+                        permissions = ProviderManifestPermissions(
+                            network = ProviderManifestNetworkPermission(origins = origins, localNetwork = false),
+                        ),
+                    ),
+                ),
+            )
+            val descriptor = ProviderDescriptor(
+                id = id,
+                name = "MangaALL",
+                version = ProviderVersion(versionName, code),
+                origin = ProviderOrigin.Repository("repo.example"),
+                runtime = ProviderRuntimeKind.SCRIPT,
+                capabilities = setOf(ProviderCapabilities.ReadingPagesV1),
+                permissions = ProviderPermissionSet(),
+                settings = emptyList(),
+                contentLanguages = setOf("en"),
+            )
+            var invocations = 0
+            val gateway = gateway(
+                providerIdOverride = id,
+                packageOverride = active,
+                descriptorOverride = descriptor,
+                runtimeLimits = supplied,
+            ) { request, _, _, policy ->
+                invocations++
+                request.capabilityId shouldBe "reading.pages"
+                request.capabilityVersion shouldBe 1
+                request.limits shouldBe if (code == 19L && supplied == defaultLimits) {
+                    defaultLimits.copy(wallClockTimeoutMs = 6_500L, jsExecutionTimeoutMs = 6_000L)
+                } else {
+                    supplied
+                }
+                policy.networkOrigins shouldBe origins
+                policy.allowLocalNetwork shouldBe false
+                (ProviderHostModule.MANGAALL_CHAPTER_SNAPSHOT in request.hostModules) shouldBe false
+                ProviderRuntimeInvocationResponse.success(
+                    """{"type":"page_list","pages":[{"url":"https://mangadot.net/001.jpg"}]}""",
+                )
+            }
+            val binding = ProviderBindingRef(id, "en", "mangadot:131")
+            val request = ProviderReadingPagesRequest(binding, "mangadot:uploads:7")
+            val result = gateway.pages(id, request) as ProviderCallResult.Success
+            val pages = result.value as ProviderReadingDelivery.PageList
+            pages.pages.single().url shouldBe "https://mangadot.net/001.jpg"
+            val denied = gateway.pages(id, request.copy(binding = binding.copy(facetId = "es-la")))
+            (denied is ProviderCallResult.Failure) shouldBe true
+            invocations shouldBe 1
+        }
     }
 
     @Test
@@ -857,6 +924,7 @@ class ScriptProviderReadingGatewayTest {
         enabledCapabilities: Set<ProviderCapabilityRef>? = null,
         enabledCapabilitiesProvider: (() -> Set<ProviderCapabilityRef>)? = null,
         diagnostics: StructuredDiagnosticRecorder = NoOpStructuredDiagnosticRecorder,
+        runtimeLimits: ProviderRuntimeLimitsDto = ProviderRuntimeLimitsDto(),
         invoke: suspend (
             ProviderRuntimeInvocationRequest,
             ByteArray,
@@ -900,6 +968,7 @@ class ScriptProviderReadingGatewayTest {
             invokePackage = ProviderPackageCapabilityInvoker { request, bytes, input, policy ->
                 invoke(request, bytes, input, policy)
             },
+            limits = runtimeLimits,
             invocationIdFactory = { "reading-test" },
             managedResources = managedResources,
             diagnostics = diagnostics,
