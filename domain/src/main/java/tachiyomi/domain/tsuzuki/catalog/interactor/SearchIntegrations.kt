@@ -23,6 +23,7 @@ import tachiyomi.domain.tsuzuki.catalog.model.CatalogPage
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogPresentationProjection
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogQuery
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogScore
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogSort
 import tachiyomi.domain.tsuzuki.catalog.model.SearchCreatorAliasGroup
 import tachiyomi.domain.tsuzuki.catalog.model.applySearchDuplicateEvidence
 import tachiyomi.domain.tsuzuki.catalog.model.applySearchDuplicateEvidenceWithGroups
@@ -30,6 +31,7 @@ import tachiyomi.domain.tsuzuki.catalog.model.canSeparateUnrefreshedCatalogRecor
 import tachiyomi.domain.tsuzuki.catalog.model.catalogIdentityRecoveryGroups
 import tachiyomi.domain.tsuzuki.catalog.model.collapseCorroboratedSearchDuplicates
 import tachiyomi.domain.tsuzuki.catalog.model.conflictsCatalogOrigin
+import tachiyomi.domain.tsuzuki.catalog.model.exactCatalogSearchName
 import tachiyomi.domain.tsuzuki.catalog.model.mergeSearchCatalogItemsByVerifiedIdentity
 import tachiyomi.domain.tsuzuki.catalog.model.mergeVerifiedNativeBibliographyMetadata
 import tachiyomi.domain.tsuzuki.catalog.model.mergeVerifiedNativeRatingMetadata
@@ -39,6 +41,7 @@ import tachiyomi.domain.tsuzuki.catalog.model.recoverVerifiedCatalogIdentity
 import tachiyomi.domain.tsuzuki.catalog.model.safeExternalIdsOrNull
 import tachiyomi.domain.tsuzuki.catalog.model.safeScores
 import tachiyomi.domain.tsuzuki.catalog.model.searchDuplicateCandidateGroups
+import tachiyomi.domain.tsuzuki.catalog.model.sparseManhuaNativeSearchHint
 import tachiyomi.domain.tsuzuki.catalog.model.verifiesNativeCatalogDetail
 import tachiyomi.domain.tsuzuki.catalog.model.withQuarantinedIdentity
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttribute
@@ -617,6 +620,35 @@ class SearchIntegrations(
      * The cache stores the native rows, never the lossy merged projection.
      */
     suspend fun executeBaseProgressivelyWithNativeRows(
+        query: CatalogQuery,
+        onVisibleItems: suspend (List<CatalogItem>) -> Unit,
+    ): List<CatalogItem> {
+        val fingerprint = registry.configurationFingerprint()
+        val original = executeBaseProgressivelySingleQuery(query, onVisibleItems)
+        requireSearchConfiguration(fingerprint)
+        if (query.offset != 0 || query.sort != CatalogSort.RELEVANCE) return original
+        val target = query.query ?: return original
+        val hint = sparseManhuaNativeSearchHint(target, original) ?: return original
+        // The source-attested native spelling is only a retrieval hint. Keep the
+        // original search results and never infer a published crosswalk from it.
+        val additional = withTimeoutOrNull(5_000L) {
+            executeBaseProgressivelySingleQuery(query.copy(query = hint)) { }
+        }.orEmpty()
+        requireSearchConfiguration(fingerprint)
+        val known = original.map { it.provider to it.providerId }.toSet()
+        val discovered = additional.filter {
+            (it.provider to it.providerId) !in known &&
+                exactCatalogSearchName(target, it) &&
+                exactCatalogSearchName(hint, it)
+        }
+        if (discovered.isEmpty()) return original
+        val combined = original + discovered.distinctBy { it.provider to it.providerId }
+        onVisibleItems(projectBaseItems(query, combined))
+        requireSearchConfiguration(fingerprint)
+        return combined
+    }
+
+    private suspend fun executeBaseProgressivelySingleQuery(
         query: CatalogQuery,
         onVisibleItems: suspend (List<CatalogItem>) -> Unit,
     ): List<CatalogItem> {

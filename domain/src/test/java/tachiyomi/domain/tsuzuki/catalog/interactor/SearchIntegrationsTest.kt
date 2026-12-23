@@ -19,7 +19,9 @@ import tachiyomi.domain.tsuzuki.catalog.model.CatalogMetadataEvidence
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogPage
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogQuery
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogScore
+import tachiyomi.domain.tsuzuki.catalog.model.CatalogSort
 import tachiyomi.domain.tsuzuki.catalog.model.collapseCorroboratedSearchDuplicates
+import tachiyomi.domain.tsuzuki.catalog.model.sparseManhuaNativeSearchHint
 import tachiyomi.domain.tsuzuki.catalog.model.verifiesNativeCatalogDetail
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttribute
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttributeValue
@@ -1475,6 +1477,64 @@ class SearchIntegrationsTest {
         }
 
         results.size shouldBe 2
+    }
+
+    @Test
+    fun `sparse manhua native alias retrieves independent candidates without inventing a crosswalk`() = runTest {
+        val primary = CatalogItem(
+            "kitsu",
+            "54237",
+            "The Last Human",
+            titles = mapOf("zh_cn" to "末世凡人"),
+            format = CatalogItemFormat.MANHUA,
+            externalIds = mapOf("kitsu" to "54237"),
+        )
+        sparseManhuaNativeSearchHint(primary.title, listOf(primary)) shouldBe "末世凡人"
+        sparseManhuaNativeSearchHint(primary.title, listOf(primary.copy(authors = listOf("Creator")))) shouldBe null
+        sparseManhuaNativeSearchHint(
+            primary.title,
+            listOf(primary.copy(externalIds = mapOf("mal" to "123"))),
+        ) shouldBe null
+        sparseManhuaNativeSearchHint(
+            primary.title,
+            listOf(primary, primary.copy(providerId = "other")),
+        ) shouldBe null
+        val discovered = CatalogItem(
+            "mal",
+            "fixture-native",
+            "末世凡人",
+            titles = mapOf("en" to "The Last Human"),
+            format = CatalogItemFormat.MANHUA,
+        )
+        val unrelated = discovered.copy(providerId = "other", titles = emptyMap())
+        val requests = mutableListOf<String?>()
+        val kitsu = object : SearchProvider {
+            override val integrationId = IntegrationId("kitsu")
+            override suspend fun search(query: CatalogQuery): Result<CatalogPage> = Result.success(page(primary))
+        }
+        val mal = object : SearchProvider {
+            override val integrationId = IntegrationId("mal")
+            override suspend fun search(query: CatalogQuery): Result<CatalogPage> {
+                requests += query.query
+                return Result.success(
+                    if (query.query == "末世凡人") {
+                        CatalogPage(items = listOf(discovered, unrelated), hasNextPage = false)
+                    } else {
+                        CatalogPage(items = emptyList(), hasNextPage = false)
+                    },
+                )
+            }
+        }
+        val search = SearchIntegrations(registry(kitsu, mal))
+        val published = mutableListOf<List<CatalogItem>>()
+        val query = CatalogQuery(query = primary.title, sort = CatalogSort.RELEVANCE)
+        val results = search.executeBaseProgressivelyWithNativeRows(query) { published += it }
+
+        requests shouldBe listOf(primary.title, "末世凡人")
+        results shouldBe listOf(primary, discovered)
+        published.last().size shouldBe 2
+        published.last().first { it.provider == "kitsu" }.externalIds.keys shouldBe setOf("kitsu")
+        published.last().first { it.provider == "mal" }.externalIds.keys.all { it == "mal" } shouldBe true
     }
 
     @Test

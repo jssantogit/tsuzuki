@@ -27,6 +27,36 @@ private fun CatalogItem.searchNames(): List<String> = listOf(title) + titles.val
 private fun CatalogItem.searchNameKeys(): Set<String> =
     searchNames().map(::searchTitleKey).filter(String::isNotBlank).toSet()
 
+/** An exact normalized title/alias match, not independent work identity. */
+internal fun exactCatalogSearchName(query: String, item: CatalogItem): Boolean =
+    searchTitleKey(query).let { it.isNotBlank() && it in item.searchNameKeys() }
+
+/**
+ * One native retrieval opportunity for an exact, sparse manhua record.
+ * Do not expand ambiguous searches or records with independent crosswalks/credits.
+ */
+internal fun sparseManhuaNativeSearchHint(query: String, items: List<CatalogItem>): String? {
+    val candidate = items.filter { exactCatalogSearchName(query, it) }.singleOrNull() ?: return null
+    if (candidate.format != CatalogItemFormat.MANHUA || candidate.hasIdentityConflict ||
+        candidate.identityConflict || candidate.authors.isNotEmpty() || candidate.artists.isNotEmpty()
+    ) {
+        return null
+    }
+    val ids = candidate.safeExternalIdsOrNull() ?: return null
+    if (ids.any { (provider, id) -> provider != candidate.provider || id != candidate.providerId }) return null
+    return candidate.titles.entries.asSequence()
+        .filter { (key, _) ->
+            val normalized = key.lowercase(Locale.ROOT).replace('-', '_')
+            normalized == "zh" || normalized.startsWith("zh_")
+        }
+        .sortedBy { it.key }
+        .map { it.value.trim() }
+        .firstOrNull { hint ->
+            hint.length in 2..128 && searchTitleKey(hint) != searchTitleKey(query) &&
+                hint.any { Character.UnicodeScript.of(it.code) == Character.UnicodeScript.HAN }
+        }
+}
+
 private const val UNRELATED_SEARCH_RANK = 6
 
 private fun searchRelevance(key: String, item: CatalogItem): Int {
