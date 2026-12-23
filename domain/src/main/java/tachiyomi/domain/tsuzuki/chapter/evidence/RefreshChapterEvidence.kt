@@ -262,7 +262,26 @@ class RefreshChapterEvidence private constructor(
             } else {
                 refreshConfigurationFingerprint()
             }
+            suspend fun replayPersistedMappings() {
+                val collector = providerReadingEvidence ?: return
+                val repaired = reconcileChapterEvidence.reconcilePersistedProviderMappings(canonicalTitleId) {
+                    collector.replayableMangaAllRefs(canonicalTitleId)
+                }
+                if (repaired == 0) return
+                invalidateContentOptionsAfterChapterRefresh(
+                    invalidateInFlight = { inFlightContentResolution?.invalidateTitle(canonicalTitleId) },
+                    invalidateCache = { contentOptionCache?.invalidateTitle(canonicalTitleId) },
+                )
+                try {
+                    onStageReconciled()
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (_: Throwable) {
+                    // Progressive publication is observational.
+                }
+            }
             if (!forceRefresh && isFresh(canonicalTitleId, configurationFingerprint)) {
+                replayPersistedMappings()
                 // Cached completion is not a new inventory observation.
                 recordInventoryResult(
                     canonicalTitleId,
@@ -631,6 +650,8 @@ class RefreshChapterEvidence private constructor(
                     provider = providerEvidence.await(),
                 )
             }
+            // Local mapping replay runs even if every source failed to refresh.
+            replayPersistedMappings()
             val evidence = (
                 collections.integration.evidence +
                     collections.addon.evidence +

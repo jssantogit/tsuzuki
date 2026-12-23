@@ -34,6 +34,116 @@ import tachiyomi.domain.tsuzuki.provider.reading.evidenceProducerId
 class ReconcileChapterEvidenceTest {
 
     @Test
+    fun `persisted labels replay into verified chapters without new inventory or raw changes`() = runTest {
+        val fixture = fixture()
+        val ref = ProviderBindingRef(ProviderId("app.tsuzuki.mangaall"), "en", "mangadot:317")
+        val producer = ref.evidenceProducerId()
+        fixture.reconciler.execute(
+            "title",
+            (1..5).map { number ->
+                fixture.editorialEvidence(
+                    id = "editorial-$number",
+                    rawLabel = "Chapter $number",
+                    externalKey = "editorial-$number",
+                )
+            },
+        )
+        val chapters = fixture.chapterRepository.getByCanonicalTitleId("title")
+        fun row(number: Int, title: String, observedAt: Long = 10L) = ChapterEvidence(
+            id = "cached-$number",
+            canonicalTitleId = "title",
+            producerKind = ProducerKind.PROVIDER,
+            producerId = producer,
+            externalChapterKey = "mangadot:uploads:$number",
+            rawLabel = "Ch. $number $title",
+            rawNumber = number.toDouble(),
+            volume = null,
+            title = title,
+            observedAt = observedAt,
+            confidence = 0.95,
+            authority = ChapterEvidenceAuthority.PROVIDER_PROVISIONAL,
+            providerMetadata = ProviderEvidenceMetadata(language = "en"),
+        )
+        val legacy = listOf(
+            row(1, "(1r0n)"),
+            row(2, "2. Let's. Get. Married."),
+            row(3, "4. Conflicting ordinal"),
+            row(4, "4. Part 2"),
+            row(5, "(1r0n)", observedAt = 9L),
+        )
+        legacy.forEach { fixture.evidenceRepository.upsert(it, mappedCanonicalChapterId = null) }
+        fixture.evidenceRepository.markProviderInventoryComplete("title", producer, 10L)
+
+        fixture.reconciler.reconcilePersistedProviderMappings("title") { emptyList() } shouldBe 0
+        var checks = 0
+        fixture.reconciler.reconcilePersistedProviderMappings("title") {
+            if (++checks == 1) listOf(ref) else emptyList()
+        } shouldBe 0
+        fixture.reconciler.reconcilePersistedProviderMappings("title") { listOf(ref) } shouldBe 2
+        fixture.reconciler.reconcilePersistedProviderMappings("title") { listOf(ref) } shouldBe 0
+        fixture.chapterRepository.getByCanonicalTitleId("title") shouldBe chapters
+        fixture.evidenceRepository.providerInventoryWatermarks("title")[producer] shouldBe 10L
+        val stored = fixture.evidenceRepository.getByCanonicalTitleId("title").filter {
+            it.evidence.producerId == producer
+        }
+        stored.map { it.evidence } shouldBe legacy
+        stored.filter { it.mappedCanonicalChapterId != null }.map { it.evidence.id } shouldBe
+            listOf("cached-1", "cached-2")
+        stored.filter { it.mappedCanonicalChapterId != null }.map { it.mappedCanonicalChapterId } shouldBe
+            chapters.filter { it.baseNumber == 1 || it.baseNumber == 2 }.map { it.id }
+    }
+
+    @Test
+    fun `mapping replay does not consult source grants for fully mapped inventories`() = runTest {
+        val fixture = fixture()
+        fixture.reconciler.execute(
+            "title",
+            listOf(fixture.editorialEvidence(rawLabel = "Chapter 4", externalKey = "editorial")),
+        )
+        fixture.reconciler.reconcilePersistedProviderMappings("title") {
+            error("No unresolved Provider observation warrants grant lookup")
+        } shouldBe 0
+    }
+
+    @Test
+    fun `retained observations disambiguate only a consistently attested volume`() = runTest {
+        val fixture = fixture()
+        val ref = ProviderBindingRef(ProviderId("app.tsuzuki.mangaall"), "en", "mangaball:work")
+        val first = existingChapter("volume-one", volume = 1)
+        val second = existingChapter("volume-two", volume = 2)
+        fixture.chapterRepository.upsert(first)
+        fixture.chapterRepository.upsert(second)
+        fixture.evidenceRepository.upsert(
+            fixture.editorialEvidence(id = "editorial-one", rawLabel = "Chapter 4", externalKey = "first")
+                .copy(volume = 1),
+            mappedCanonicalChapterId = first.id,
+        )
+        fixture.evidenceRepository.upsert(
+            fixture.editorialEvidence(id = "editorial-two", rawLabel = "Chapter 4", externalKey = "second")
+                .copy(volume = 2),
+            mappedCanonicalChapterId = second.id,
+        )
+        val adapter = ProviderChapterEvidenceAdapter()
+        val rows = adapter.toEvidence(
+            "title",
+            ref,
+            listOf(
+                ProviderChapterObservation("mangaball:1", "Vol. 2 Ch. 4", 4.0, language = "en"),
+                ProviderChapterObservation("mangaball:2", "Chapter 4", 4.0, language = "en"),
+                ProviderChapterObservation("mangaball:3", "Vol. 1 Ch. 4 - Vol. 2 edition", 4.0, language = "en"),
+                ProviderChapterObservation("mangaball:4", "Vol. 2 Ch. 4", 4.0, volume = 1, language = "en"),
+            ),
+        )
+        rows.forEach { fixture.evidenceRepository.upsert(it, mappedCanonicalChapterId = null) }
+        fixture.reconciler.reconcilePersistedProviderMappings("title") { listOf(ref) } shouldBe 1
+        val stored = fixture.evidenceRepository.getByCanonicalTitleId("title").filter {
+            it.evidence.producerId == ref.evidenceProducerId()
+        }
+        stored.map { it.evidence } shouldBe rows
+        stored.map { it.mappedCanonicalChapterId } shouldBe listOf(second.id, null, null, null)
+    }
+
+    @Test
     fun `stale legacy label cannot fork a previously mapped exact decimal chapter`() = runTest {
         val fixture = fixture()
         val exact = existingChapter("exact-v2").copy(

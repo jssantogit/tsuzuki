@@ -62,9 +62,10 @@ internal class ChapterEvidenceParseCache(
     private val values = mutableMapOf<Key, ParsedChapterLabel>()
 
     fun parse(evidence: ChapterEvidence): ParsedChapterLabel {
-        val key = Key(evidence.rawLabel, evidence.rawNumber)
+        val label = evidence.canonicalParsingLabel()
+        val key = Key(label, evidence.rawNumber)
         return values.getOrPut(key) {
-            parse(evidence.rawLabel, evidence.rawNumber)
+            parse(label, evidence.rawNumber)
         }
     }
 }

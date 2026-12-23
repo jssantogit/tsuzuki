@@ -12,6 +12,7 @@ import tachiyomi.domain.tsuzuki.chapter.evidence.ChapterEvidenceAuthority
 import tachiyomi.domain.tsuzuki.chapter.evidence.ChapterEvidenceRepository
 import tachiyomi.domain.tsuzuki.chapter.evidence.PersistedChapterEvidence
 import tachiyomi.domain.tsuzuki.chapter.evidence.ProducerKind
+import tachiyomi.domain.tsuzuki.chapter.evidence.canonicalParsingLabel
 import tachiyomi.domain.tsuzuki.chapter.interactor.CanonicalChapterCandidateResolution
 import tachiyomi.domain.tsuzuki.chapter.interactor.CanonicalChapterCandidateResolver
 import tachiyomi.domain.tsuzuki.chapter.interactor.ParseCanonicalChapterLabel
@@ -307,7 +308,7 @@ class ResolveProviderChapterReading(
         chaptersByIdentity: Map<CanonicalChapterIdentity, List<CanonicalChapter>>,
     ): ReaderWorkInventoryUnmappedReason {
         val parsed = try {
-            chapterLabelParser.execute(evidence.rawLabel, evidence.rawNumber)
+            chapterLabelParser.execute(evidence.canonicalParsingLabel(), evidence.rawNumber)
         } catch (_: Exception) {
             return ReaderWorkInventoryUnmappedReason.PARSER_REJECTED
         }
@@ -321,7 +322,12 @@ class ResolveProviderChapterReading(
             hasConflictingIntegerChapterHint(parsed, evidence.rawNumber) ->
                 ReaderWorkInventoryUnmappedReason.NUMERIC_HINT_CONFLICT
             evidence.authority == ChapterEvidenceAuthority.PROVIDER_PROVISIONAL &&
-                isUnsafeProvisionalChapterEvidence(parsed, evidence.rawLabel, evidence.rawNumber, evidence.volume) ->
+                isUnsafeProvisionalChapterEvidence(
+                    parsed,
+                    evidence.canonicalParsingLabel(),
+                    evidence.rawNumber,
+                    evidence.volume,
+                ) ->
                 ReaderWorkInventoryUnmappedReason.UNSAFE_PROVISIONAL_LABEL
             else -> null
         }
@@ -583,7 +589,7 @@ class ResolveProviderChapterReading(
         chapter: tachiyomi.domain.tsuzuki.chapter.model.CanonicalChapter,
         evidence: tachiyomi.domain.tsuzuki.chapter.evidence.ChapterEvidence,
     ): ProviderReadingIdentityRejectionReason? {
-        val parsed = chapterLabelParser.execute(evidence.rawLabel, evidence.rawNumber)
+        val parsed = chapterLabelParser.execute(evidence.canonicalParsingLabel(), evidence.rawNumber)
         val observedIdentity = if (chapter.numberingKind == null) {
             parsed.identity
         } else {
@@ -771,7 +777,7 @@ class ResolveProviderChapterReading(
 
         val matchingNumberCount = observations.count { persisted ->
             val evidence = persisted.evidence
-            val parsed = chapterLabelParser.execute(evidence.rawLabel, evidence.rawNumber)
+            val parsed = chapterLabelParser.execute(evidence.canonicalParsingLabel(), evidence.rawNumber)
             val identity = if (chapter.numberingKind == null) {
                 parsed.identity
             } else {
