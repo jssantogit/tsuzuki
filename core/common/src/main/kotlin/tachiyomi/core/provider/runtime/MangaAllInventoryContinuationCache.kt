@@ -8,7 +8,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.security.MessageDigest
 
 /**
- * Short-lived, in-memory transport snapshot for code17/18 adapters that download the
+ * Short-lived, in-memory transport snapshot for code17/18/19 adapters that download the
  * entire public inventory for each page. Only a successful runtime response can
  * associate that snapshot with its exact next cursor. A fresh scan always fetches
  * from the network. This cache is not a source association or Reader grant.
@@ -18,6 +18,7 @@ class MangaAllInventoryContinuationCache(
 ) {
     internal data class Scope(
         val packageDigest: List<Byte>,
+        val versionCode: Long,
         val configuration: String,
         val source: String,
         val work: String,
@@ -113,6 +114,7 @@ class MangaAllInventoryContinuationCache(
         if (!valid) return null
         val scope = Scope(
             MessageDigest.getInstance("SHA-256").digest(packageBytes).toList(),
+            request.artifactVersionCode,
             request.configurationFingerprint,
             source,
             work,
