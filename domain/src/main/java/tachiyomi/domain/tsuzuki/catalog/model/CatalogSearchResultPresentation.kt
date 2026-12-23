@@ -1453,7 +1453,6 @@ internal fun canSeparateUnrefreshedCatalogRecord(
         hasDistinctPrimaryEdition(left, right) || creatorConflictWithVerifiedAliases(left, right, creatorAliases)
 }
 
-/** Verify native detail acquisition without claiming that its whole group has recovered. */
 /** Checks native detail provenance and compatibility without adding any identity mapping. */
 fun verifiesNativeCatalogDetail(item: CatalogItem, detail: CatalogItem): Boolean =
     if (item.hasIdentityConflict) {
