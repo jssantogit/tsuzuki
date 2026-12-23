@@ -1,7 +1,10 @@
 package tachiyomi.core.provider.runtime
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.Call
 import okhttp3.Cookie
 import okhttp3.CookieJar
@@ -53,11 +56,15 @@ class DefaultProviderHttpHostService(
     private val mangaAllCode17InventoryProjection: Boolean = false,
     private val inventoryContinuation: MangaAllInventoryContinuationCache.Session? = null,
     private val inventoryReuseSink: () -> Unit = {},
+    private val mangaFireV2Enabled: Boolean = false,
+    private val mangaFireV2MaterialSource: MangaFireV2MaterialSource? = null,
     private val diagnosticSink: (ProviderHttpDiagnostic) -> Unit = {},
 ) : ProviderHttpHostService, AutoCloseable {
 
     private val activeCalls = ConcurrentHashMap.newKeySet<Call>()
     private val closed = AtomicBoolean(false)
+    private val mangaFireV2Lock = Mutex()
+    private var mangaFireV2Session: MangaFireV2RequestSession? = null
     private val invocationDeadlineNanos =
         System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(invocationTimeoutMs)
 
@@ -69,6 +76,8 @@ class DefaultProviderHttpHostService(
         .build()
 
     init {
+        require(!mangaFireV2Enabled || owner.providerId == "app.tsuzuki.mangaall")
+        require(mangaFireV2MaterialSource == null || mangaFireV2Enabled)
         require(maxRedirects >= 0) { "Provider HTTP redirect limit must not be negative" }
         require(maxTextChars in 1..ProviderHttpProtocol.MAX_RESPONSE_BODY_CHARS) {
             "Provider HTTP text limit is outside supported bounds"
@@ -85,6 +94,9 @@ class DefaultProviderHttpHostService(
 
     private suspend fun requestEnvelope(request: ProviderHttpRequest, allowInventoryTransport: Boolean): String =
         withContext(Dispatchers.IO) {
+            if (mangaFireV2Enabled && isMangaFireV2Request(request)) {
+                return@withContext ProviderHttpProtocol.encodeResponse(requestMangaFireV2(request))
+            }
             if (allowInventoryTransport && inventoryContinuation != null && !closed.get() &&
                 System.nanoTime() < invocationDeadlineNanos &&
                 maxTextChars == ProviderHttpProtocol.MAX_RESPONSE_BODY_CHARS
@@ -156,6 +168,34 @@ class DefaultProviderHttpHostService(
                 }
             }
         }
+
+    private fun isMangaFireV2Request(request: ProviderHttpRequest): Boolean {
+        val url = request.url.toHttpUrlOrNull() ?: return false
+        return url.host == "mangafire.to" && url.encodedPath.startsWith("/api/v2/")
+    }
+
+    private suspend fun requestMangaFireV2(request: ProviderHttpRequest): ProviderHttpResponse {
+        policy.validate(request.url, resolveAddress = false)
+        val remaining = TimeUnit.NANOSECONDS.toMillis(invocationDeadlineNanos - System.nanoTime())
+        if (closed.get() || remaining <= 0) {
+            throw ProviderHostServiceException("MangaFire v2 invocation is no longer available")
+        }
+        val source = mangaFireV2MaterialSource
+            ?: throw ProviderHostServiceException("MangaFire v2 session material is unavailable")
+        val session = withTimeoutOrNull(remaining) {
+            mangaFireV2Lock.withLock {
+                mangaFireV2Session ?: source.current()?.open()?.also { mangaFireV2Session = it }
+            }
+        } ?: throw ProviderHostServiceException("MangaFire v2 session material is unavailable")
+        if (closed.get()) throw ProviderHostServiceException("MangaFire v2 invocation is no longer available")
+        return MangaFireV2HostTransport(
+            owner = owner,
+            resources = resources,
+            decoder = ProviderAuthenticatedPayloadDecoder(owner, resources),
+            session = session,
+            requestBinary = ::requestBinaryApi,
+        ).request(request)
+    }
 
     override suspend fun getText(url: String): String = withContext(Dispatchers.IO) {
         execute(

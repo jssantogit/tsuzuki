@@ -13,6 +13,7 @@ import tachiyomi.core.provider.runtime.DefaultProviderHttpHostService
 import tachiyomi.core.provider.runtime.FileProviderStorageHostService
 import tachiyomi.core.provider.runtime.MangaAllFutureSnapshotServiceFactory
 import tachiyomi.core.provider.runtime.MangaAllInventoryContinuationCache
+import tachiyomi.core.provider.runtime.MangaFireV2MaterialSource
 import tachiyomi.core.provider.runtime.MangaBallInventoryScope
 import tachiyomi.core.provider.runtime.ProviderBrowserHostService
 import tachiyomi.core.provider.runtime.ProviderHostModule
@@ -54,6 +55,7 @@ data class ProviderHostInvocationPolicy(
     val maxHostOperations: Int = 256,
     val mangaAllChapterSnapshotLanguages: Set<String> =
         if (mangaAllChapterSnapshotEnabled) setOf("en", "pt-br") else emptySet(),
+    val mangaFireV2Enabled: Boolean = false,
 ) {
     init {
         require(PROVIDER_ID.matches(providerId)) { "Provider ID is invalid" }
@@ -66,6 +68,14 @@ data class ProviderHostInvocationPolicy(
                         !allowLocalNetwork
                     ),
         ) { "Future MangaALL snapshot permission has an invalid Host scope" }
+        require(
+            !mangaFireV2Enabled ||
+                (
+                    providerId == "app.tsuzuki.mangaall" &&
+                        "https://mangafire.to" in networkOrigins &&
+                        !allowLocalNetwork
+                    ),
+        ) { "MangaFire v2 invocation has an invalid Host scope" }
         require(mangaAllChapterSnapshotLanguages.all { it in setOf("en", "pt-br", "pt", "es") })
         require(mangaAllChapterSnapshotEnabled || mangaAllChapterSnapshotLanguages.isEmpty())
         require(maxHostOperations in 1..4096) {
@@ -81,12 +91,18 @@ data class ProviderHostInvocationPolicy(
      *
      * Never widen an existing false grant for any capability.
      */
-    fun forCapability(capabilityId: String): ProviderHostInvocationPolicy =
-        if (capabilityId == "reading.chapters") {
+    fun forCapability(capabilityId: String): ProviderHostInvocationPolicy {
+        val reduced = if (capabilityId == "reading.chapters") {
             this
         } else {
             copy(mangaAllChapterSnapshotEnabled = false, mangaAllChapterSnapshotLanguages = emptySet())
         }
+        return if (capabilityId in setOf("reading.lookup", "reading.chapters", "reading.pages")) {
+            reduced
+        } else {
+            reduced.copy(mangaFireV2Enabled = false)
+        }
+    }
 
     fun allowedHostModules(): Set<ProviderHostModule> = buildSet {
         add(ProviderHostModule.DOM)
@@ -122,6 +138,12 @@ data class ProviderHostInvocationPolicy(
                     manifest.permissions.mangaAllChapterSnapshot.enabled &&
                     manifest.permissions.network?.localNetwork == false &&
                     "https://mangadot.net" in manifest.permissions.network?.origins.orEmpty(),
+                mangaFireV2Enabled =
+                manifest.id == "app.tsuzuki.mangaall" &&
+                    manifest.version.code == 19L &&
+                    manifest.minHostApi >= 2 &&
+                    manifest.permissions.network?.localNetwork == false &&
+                    "https://mangafire.to" in manifest.permissions.network?.origins.orEmpty(),
                 allowedSecrets = manifest.permissions.secrets,
             ).let { policy ->
                 if (policy.mangaAllChapterSnapshotEnabled && manifest.version.code in 12L..18L) {
@@ -153,6 +175,8 @@ class ProviderHostInvocationFactory(
     private val p2pServiceFactory: (String) -> ProviderP2pHostService? = { null },
     private val approvedP2pServiceFactory: ((String, ProviderP2pAcquireRequest?) -> ProviderP2pHostService?)? = null,
     val managedFiles: ProviderManagedFileStore = ProviderManagedFileStore(context.applicationContext),
+    // Host-provided session material only, never resolved or exposed by a script.
+    private val mangaFireV2MaterialSource: MangaFireV2MaterialSource? = null,
     private val routerDiagnosticSink: (String, String, String) -> Unit = { _, _, _ -> },
 ) {
 
@@ -187,6 +211,8 @@ class ProviderHostInvocationFactory(
                     mangaBallInventoryScope = mangaBallInventoryScope,
                     mangaAllCode17InventoryProjection = mangaAllCode17InventoryProjection,
                     inventoryContinuation = inventoryContinuation,
+                    mangaFireV2Enabled = policy.mangaFireV2Enabled,
+                    mangaFireV2MaterialSource = mangaFireV2MaterialSource.takeIf { policy.mangaFireV2Enabled },
                     inventoryReuseSink = { logSink(policy.providerId, "MangaALL inventory continuation reused") },
                     diagnosticSink = { diagnostic ->
                         logSink(policy.providerId, diagnostic.toRuntimeLogMessage())

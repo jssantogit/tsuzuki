@@ -85,6 +85,31 @@ class MangaAllFutureHostBinderPolicyTest {
     }
 
     @Test
+    fun manga_fire_v2_is_scoped_to_future_code19_reading_and_exact_origin() {
+        val enabled = ProviderHostInvocationPolicy.fromManifest(
+            manifest(code = 19, origin = "https://mangafire.to"),
+            "mangafire-v2",
+        )
+        enabled.mangaFireV2Enabled shouldBe true
+        enabled.mangaAllChapterSnapshotEnabled shouldBe false
+        enabled.forCapability("reading.lookup").mangaFireV2Enabled shouldBe true
+        enabled.forCapability("reading.chapters").mangaFireV2Enabled shouldBe true
+        enabled.forCapability("reading.pages").mangaFireV2Enabled shouldBe true
+        enabled.forCapability("discovery").mangaFireV2Enabled shouldBe false
+
+        listOf(
+            manifest(code = 18, origin = "https://mangafire.to"),
+            manifest(code = 20, origin = "https://mangafire.to"),
+            manifest(code = 19, id = "foreign.reader", origin = "https://mangafire.to"),
+            manifest(code = 19, api = 1, origin = "https://mangafire.to"),
+            manifest(code = 19, origin = "https://mangadot.net"),
+            manifest(code = 19, origin = "https://mangafire.to", local = true),
+        ).forEachIndexed { index, candidate ->
+            ProviderHostInvocationPolicy.fromManifest(candidate, "v2-denied-$index").mangaFireV2Enabled shouldBe false
+        }
+    }
+
+    @Test
     fun future_snapshot_and_generic_storage_permissions_are_independent() {
         val normal = ProviderHostInvocationPolicy.fromManifest(
             manifest(code = 10, grant = false, storage = true),
