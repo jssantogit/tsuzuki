@@ -165,6 +165,42 @@ class ResolveIndependentCatalogItemForPersistenceTest {
     }
 
     @Test
+    fun `fresh independent detail conflicts fail closed but unavailable providers do not`() = runTest {
+        val source = anilistItem().copy(
+            format = CatalogItemFormat.MANGA,
+            authors = listOf("Author"),
+            externalIds = mapOf("mal" to "123", "kitsu" to "k1"),
+            identityEvidence = listOf(
+                CatalogIdentityEvidence("anilist", "3", "mal", "123"),
+                CatalogIdentityEvidence("anilist", "3", "kitsu", "k1"),
+            ),
+        )
+        val kitsuDetail = CatalogItem(
+            "kitsu",
+            "k1",
+            "Matching Kitsu detail",
+            format = CatalogItemFormat.MANGA,
+            authors = listOf("Author"),
+        )
+        val kitsu = FakeMetadataProvider("kitsu") { kitsuDetail }
+        val conflictingMal = FakeMetadataProvider("mal") { id ->
+            kitsuDetail.copy(provider = "mal", providerId = id, authors = listOf("Different author"))
+        }
+        val conflicting = ResolveIndependentCatalogItemForPersistence(FakeRegistry(listOf(conflictingMal, kitsu)))
+
+        (runCatching { conflicting.execute(source) }.exceptionOrNull() is IllegalStateException) shouldBe true
+        conflictingMal.requestedIds shouldBe listOf("123")
+        kitsu.requestedIds shouldBe listOf("k1")
+
+        val unavailableMal = FakeMetadataProvider("mal") { error("Unavailable") }
+        val available = ResolveIndependentCatalogItemForPersistence(FakeRegistry(listOf(unavailableMal, kitsu)))
+
+        available.execute(source) shouldBe kitsuDetail
+        unavailableMal.requestedIds shouldBe listOf("123")
+        kitsu.requestedIds shouldBe listOf("k1", "k1")
+    }
+
+    @Test
     fun `details from a stale integration configuration are not reused`() = runTest {
         val provider = FakeMetadataProvider("mal") { id ->
             CatalogItem("mal", id, "Fresh independent detail")

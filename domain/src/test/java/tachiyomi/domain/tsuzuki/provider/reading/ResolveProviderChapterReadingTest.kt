@@ -1717,6 +1717,39 @@ class ResolveProviderChapterReadingTest {
         visible.mappedNotPresented shouldBe 0
     }
 
+    @Test
+    fun `inventory audit separates conservative identity rejection reasons`() = runBlocking {
+        val mangaAll = binding.copy(
+            ref = ProviderBindingRef(ProviderId("app.tsuzuki.mangaall"), "en", "mangadot:317"),
+        )
+        fun row(key: String, label: String, number: Double?, confidence: Double = 0.95): PersistedChapterEvidence {
+            val row = evidence(mangaAll, key, null)
+            return row.copy(evidence = row.evidence.copy(rawLabel = label, rawNumber = number, confidence = confidence))
+        }
+        val reader = resolver(
+            bindings = listOf(mangaAll),
+            evidence = listOf(
+                row("unknown", "Unnumbered source row", null),
+                row("low-confidence", "Chapter 1", 1.0, 0.80),
+                row("decimal", "Chapter 12.54", 12.54),
+                row("conflicting-hint", "Chapter 1", 2.0),
+                row("unsafe", "Ch. 0 - Darkshine vs Garou", 0.0),
+                row("valid", "Chapter 1", 1.0),
+            ),
+        )
+        val audit = reader.auditMangaAllWorkInventory(chapter.canonicalTitleId, emptySet())
+        val counts = audit.facets.getValue(ReaderCandidateFacet.from(mangaAll.ref))
+        counts.unmappedRows shouldBe 6
+        counts.unmappedReasonCounts shouldBe mapOf(
+            ReaderWorkInventoryUnmappedReason.IDENTITY_UNAVAILABLE to 1,
+            ReaderWorkInventoryUnmappedReason.EVIDENCE_CONFIDENCE_BELOW_THRESHOLD to 1,
+            ReaderWorkInventoryUnmappedReason.PARSED_CONFIDENCE_BELOW_THRESHOLD to 1,
+            ReaderWorkInventoryUnmappedReason.NUMERIC_HINT_CONFLICT to 1,
+            ReaderWorkInventoryUnmappedReason.UNSAFE_PROVISIONAL_LABEL to 1,
+            ReaderWorkInventoryUnmappedReason.UNIQUE_CURRENT_SNAPSHOT_CANDIDATE to 1,
+        )
+    }
+
     private fun readingRegistration(
         lifecycle: ProviderLifecycleStatus = ProviderLifecycleStatus.ENABLED,
         facet: String = "en",

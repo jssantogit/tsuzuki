@@ -197,6 +197,10 @@ data class ReaderWorkInventoryFacet(
 enum class ReaderWorkInventoryUnmappedReason {
     PARSER_REJECTED,
     IDENTITY_UNAVAILABLE,
+    EVIDENCE_CONFIDENCE_BELOW_THRESHOLD,
+    PARSED_CONFIDENCE_BELOW_THRESHOLD,
+    NUMERIC_HINT_CONFLICT,
+    UNSAFE_PROVISIONAL_LABEL,
     CANONICAL_MATCH_AMBIGUOUS,
     CANONICAL_MATCH_UNAVAILABLE,
     UNIQUE_CURRENT_SNAPSHOT_CANDIDATE,
@@ -308,15 +312,20 @@ class ResolveProviderChapterReading(
             return ReaderWorkInventoryUnmappedReason.PARSER_REJECTED
         }
         // Keep aligned with ReconcileChapterEvidence.RELIABLE_CONFIDENCE (0.95).
-        val reliableIdentity = evidence.confidence >= MIN_CANONICAL_MAPPING_CONFIDENCE &&
-            parsed.confidence >= MIN_CANONICAL_MAPPING_CONFIDENCE &&
-            parsed.identity.isSpecific &&
-            !hasConflictingIntegerChapterHint(parsed, evidence.rawNumber) &&
-            !(
-                evidence.authority == ChapterEvidenceAuthority.PROVIDER_PROVISIONAL &&
-                    isUnsafeProvisionalChapterEvidence(parsed, evidence.rawLabel, evidence.rawNumber, evidence.volume)
-                )
-        if (!reliableIdentity) return ReaderWorkInventoryUnmappedReason.IDENTITY_UNAVAILABLE
+        val identityRejection = when {
+            !parsed.identity.isSpecific -> ReaderWorkInventoryUnmappedReason.IDENTITY_UNAVAILABLE
+            !(evidence.confidence >= MIN_CANONICAL_MAPPING_CONFIDENCE) ->
+                ReaderWorkInventoryUnmappedReason.EVIDENCE_CONFIDENCE_BELOW_THRESHOLD
+            !(parsed.confidence >= MIN_CANONICAL_MAPPING_CONFIDENCE) ->
+                ReaderWorkInventoryUnmappedReason.PARSED_CONFIDENCE_BELOW_THRESHOLD
+            hasConflictingIntegerChapterHint(parsed, evidence.rawNumber) ->
+                ReaderWorkInventoryUnmappedReason.NUMERIC_HINT_CONFLICT
+            evidence.authority == ChapterEvidenceAuthority.PROVIDER_PROVISIONAL &&
+                isUnsafeProvisionalChapterEvidence(parsed, evidence.rawLabel, evidence.rawNumber, evidence.volume) ->
+                ReaderWorkInventoryUnmappedReason.UNSAFE_PROVISIONAL_LABEL
+            else -> null
+        }
+        if (identityRejection != null) return identityRejection
         val candidates = if (parsed.identity.isNumbered) {
             chaptersByIdentity[parsed.identity].orEmpty()
         } else {

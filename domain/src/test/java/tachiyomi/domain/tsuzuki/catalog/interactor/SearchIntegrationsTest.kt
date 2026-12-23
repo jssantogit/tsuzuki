@@ -189,6 +189,42 @@ class SearchIntegrationsTest {
     }
 
     @Test
+    fun `ambiguous metadata provider registration cannot supply native details or creator aliases`() = runTest {
+        val mal = CatalogItem(
+            "mal",
+            "42",
+            "Work",
+            format = CatalogItemFormat.MANGA,
+            authors = listOf("Creator"),
+            startDate = "2020",
+            chapterCount = 10,
+        )
+        val anilist = mal.copy(provider = "anilist", providerId = "99", authors = listOf("Other Creator"))
+        val detail = anilist.copy(externalIds = mapOf("mal" to "42"))
+        var detailCalls = 0
+        var aliasCalls = 0
+        fun provider() = object : CreatorAliasProvider {
+            override val integrationId = IntegrationId("anilist")
+            override suspend fun getDetails(externalId: String): Result<CatalogItem> {
+                detailCalls++
+                return Result.success(detail)
+            }
+
+            override suspend fun creatorAliases(externalId: String): Result<List<CatalogCreatorAliasEvidence>> {
+                aliasCalls++
+                return Result.success(emptyList())
+            }
+        }
+        val search = SearchIntegrations(registry(metadataProviders = listOf(provider(), provider())))
+        val rows = listOf(mal, anilist)
+
+        search.fetchSearchDuplicateEvidence(rows).details shouldBe emptyMap()
+        search.fetchVerifiedCreatorAliases(rows, mapOf(("anilist" to "99") to detail)) shouldBe emptyMap()
+        detailCalls shouldBe 0
+        aliasCalls shouldBe 0
+    }
+
+    @Test
     fun `native bibliography enrichment retains materializable aliases and extent without crosswalks`() {
         val search = SearchIntegrations(registry())
         val item = CatalogItem(
@@ -2141,6 +2177,13 @@ class SearchIntegrationsTest {
         )
         intermediate.size shouldBe 1
         search.projectSearchResults(rows, evidence) shouldBe listOf(kitsu)
+
+        var ambiguousAliasCalls = 0
+        val duplicate = provider(updates, listOf("ODA Eiichirou"), onAliasCall = { ambiguousAliasCalls++ })
+        val ambiguous = SearchIntegrations(registry(metadataProviders = listOf(mu, duplicate, bgm)))
+        val aliases = ambiguous.fetchVerifiedCreatorAliases(rows, evidence.details)
+        aliases.keys shouldBe setOf(bangumi.provider to bangumi.providerId)
+        ambiguousAliasCalls shouldBe 0
 
         val wrong = provider(bangumi, listOf("Oda Eiichirou"), workId = "other")
         val rejectedRecorder = RecordingStructuredDiagnosticRecorder()

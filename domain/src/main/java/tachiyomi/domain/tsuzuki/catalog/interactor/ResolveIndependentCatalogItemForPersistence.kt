@@ -65,7 +65,7 @@ class ResolveIndependentCatalogItemForPersistence(
             ?.takeIf { it.configurationFingerprint == fingerprint }
             ?.creatorAliases
             .orEmpty()
-        var conflictingCurrentDetails = false
+        var conflictingIndependentDetails = false
         val resolved = candidates.mapNotNull { candidate ->
             requireCurrentConfiguration(fingerprint)
             val provider = providers[candidate.provider]?.singleOrNull() ?: return@mapNotNull null
@@ -73,14 +73,14 @@ class ResolveIndependentCatalogItemForPersistence(
                 it.provider == candidate.provider && it.providerId == candidate.externalId
             }
             if (cachedMatches.size > 1) {
-                conflictingCurrentDetails = true
+                conflictingIndependentDetails = true
                 return@mapNotNull null
             }
             val cached = cachedMatches.singleOrNull()
             if (cached != null) {
                 requireCurrentConfiguration(fingerprint)
                 if (!isVerifiedIndependentDetail(item, candidate, cached, verifiedCreatorAliases)) {
-                    conflictingCurrentDetails = true
+                    conflictingIndependentDetails = true
                     return@mapNotNull null
                 }
                 return@mapNotNull cached
@@ -96,12 +96,16 @@ class ResolveIndependentCatalogItemForPersistence(
             if (error is CancellationException || error is Error) throw error
             requireCurrentConfiguration(fingerprint)
             val details = result.getOrNull() ?: return@mapNotNull null
-            details.takeIf { isVerifiedIndependentDetail(item, candidate, it, verifiedCreatorAliases) }
+            if (!isVerifiedIndependentDetail(item, candidate, details, verifiedCreatorAliases)) {
+                conflictingIndependentDetails = true
+                return@mapNotNull null
+            }
+            details
         }
 
         requireCurrentConfiguration(fingerprint)
-        if (conflictingCurrentDetails) {
-            throw IllegalStateException("Current search details conflict with an independent catalog identity")
+        if (conflictingIndependentDetails) {
+            throw IllegalStateException("Independent catalog details conflict with the requested identity")
         }
         if (resolved.isEmpty()) {
             throw IllegalStateException("No enabled independent metadata provider verified this catalog identity")

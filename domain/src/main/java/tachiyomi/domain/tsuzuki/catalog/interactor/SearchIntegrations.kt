@@ -211,7 +211,7 @@ class SearchIntegrations(
     ): SearchDuplicateEvidence =
         coroutineScope {
             val configurationFingerprint = registry.configurationFingerprint()
-            val providers = registry.metadataProviders().associateBy { it.integrationId.value }
+            val providers = uniqueSearchMetadataProviders()
             requireSearchConfiguration(configurationFingerprint)
             val groups = searchDuplicateCandidateGroups(items)
             // Only these providers publish explicit cross-catalog IDs on native details.
@@ -452,7 +452,7 @@ class SearchIntegrations(
         trace: DiagnosticTrace? = null,
     ): Map<Pair<String, String>, List<SearchCreatorAliasGroup>> = coroutineScope {
         val configurationFingerprint = registry.configurationFingerprint()
-        val providers = registry.metadataProviders().associateBy { it.integrationId.value }
+        val providers = uniqueSearchMetadataProviders()
         requireSearchConfiguration(configurationFingerprint)
         // Explicit quarantined crosswalks can connect translated titles or
         // records with unknown format that never enter visual duplicate groups.
@@ -842,6 +842,11 @@ class SearchIntegrations(
         providerIds = providerIds,
         configurationFingerprint = configurationFingerprint,
     )
+
+    private fun uniqueSearchMetadataProviders() = registry.metadataProviders()
+        .groupBy { it.integrationId.value }
+        .mapNotNull { (id, providers) -> providers.singleOrNull()?.let { id to it } }
+        .toMap()
 
     private fun requireSearchConfiguration(expected: String) {
         if (registry.configurationFingerprint() != expected) {
