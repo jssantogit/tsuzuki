@@ -370,7 +370,7 @@ class ProviderHttpHostServiceTest {
     }
 
     @Test
-    fun `internal binary api preserves bytes and rejects denial redirects and oversized bodies`() = runBlocking {
+    fun `internal binary api preserves bytes and rejects denial redirects and oversized bodies`(): Unit = runBlocking {
         val server = MockWebServer()
         val bytes = byteArrayOf(0, -1, -128, 0x41)
         server.enqueue(

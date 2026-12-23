@@ -11,7 +11,7 @@ class MangaFireV2HostTransportTest {
     private val request = ProviderHttpRequest(ProviderHttpMethod.GET, "https://mangafire.to/api/v2/titles")
 
     @Test
-    fun `one request per attempt and no decoding or retry of refusal`() = runBlocking {
+    fun `one request per attempt and no decoding or retry of refusal`(): Unit = runBlocking {
         val requests = mutableListOf<ProviderHttpRequest>()
         val session = MangaFireV2RequestSession("fixture", key, key) { 0 }
         for (status in listOf(302, 401, 403, 404, 429)) {
@@ -28,7 +28,7 @@ class MangaFireV2HostTransportTest {
     }
 
     @Test
-    fun `releases successful or rejected payload handles`() = runBlocking {
+    fun `releases successful or rejected payload handles`(): Unit = runBlocking {
         val session = MangaFireV2RequestSession("fixture", key, key) { 0 }
         val handle = resources.put(owner, ProviderResourceKind.BINARY, """{"data":[]}""".encodeToByteArray())
         val transport = MangaFireV2HostTransport(
