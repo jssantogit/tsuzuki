@@ -166,6 +166,58 @@ class CatalogSearchIdentityReplayTest {
     }
 
     @Test
+    fun `explicit Kitsu AniList mapping with a shared creator tolerates missing peer extent`() {
+        val mal = CatalogItem(
+            "mal",
+            "106204",
+            "Majo to Yajuu",
+            titles = mapOf("en" to "The Witch and the Beast", "ja" to "魔女と野獣"),
+            format = CatalogItemFormat.MANGA,
+            authors = listOf("Kousuke Satake"),
+            artists = listOf("Kousuke Satake"),
+            startDate = "2016-11-05",
+            chapterCount = 58,
+            volumeCount = 10,
+        )
+        val ani = mal.copy(
+            provider = "anilist",
+            providerId = "100109",
+            externalIds = mapOf("mal" to mal.providerId),
+            startDate = "2016-11-06",
+            chapterCount = null,
+            volumeCount = null,
+        )
+        val kitsu = mal.copy(
+            provider = "kitsu",
+            providerId = "48816",
+            externalIds = mapOf("mal" to mal.providerId, "anilist" to ani.providerId),
+        )
+        conflictsVerifiedPublicationDate(kitsu, ani) shouldBe false
+        val shiki = mal.copy(provider = "shikimori", externalIds = mapOf("mal" to mal.providerId))
+        val hikka = mal.copy(
+            provider = "hikka",
+            providerId = "majo-to-yajuu-691082",
+            externalIds = mapOf("mal" to mal.providerId),
+            authors = emptyList(),
+            artists = emptyList(),
+        )
+        val native = listOf(mal, kitsu, ani, shiki, hikka)
+        val details = native.associateBy { it.provider to it.providerId }
+        val recovered = recoverVerifiedCatalogIdentity(native.map { it.withQuarantinedIdentity() }, details)
+        recovered?.externalIds shouldBe native.associate { it.provider to it.providerId }
+        recovered?.hasIdentityConflict shouldBe false
+        listOf(
+            ani.copy(chapterCount = 1),
+            ani.copy(volumeCount = 2),
+            ani.copy(authors = listOf("Another creator"), artists = listOf("Another artist")),
+            ani.copy(authors = emptyList(), artists = emptyList()),
+            ani.copy(startDate = "2016-11-07"),
+            ani.copy(providerId = "other"),
+        ).forEach { conflictsVerifiedPublicationDate(kitsu, it) shouldBe true }
+        conflictsVerifiedPublicationDate(kitsu.copy(externalIds = mapOf("mal" to mal.providerId)), ani) shouldBe true
+    }
+
+    @Test
     fun `adjacent date exception requires shared MAL and preserves Kitsu extent requirement with Hikka`() {
         val hikka = CatalogItem(
             "hikka",

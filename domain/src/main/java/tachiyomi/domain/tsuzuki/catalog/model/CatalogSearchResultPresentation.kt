@@ -783,7 +783,19 @@ internal fun conflictsVerifiedPublicationDate(
         allowAdjacentStartDate = true,
         allowSharedMalProxy = anilistMalPair,
     )
-    if ((conflictingChapters || (includesKitsu && !sameChapters)) && !corroboratedCoverageDifference) return true
+    // A direct Kitsu -> native peer crosswalk with a shared creator remains
+    // valid when one catalog simply omits its extent. This is not a license
+    // to ignore contradictory positive counts or indirect third-party claims.
+    val corroboratedDirectKitsu = source.provider == "kitsu" &&
+        peer.provider in setOf("mal", "anilist") &&
+        source.externalIds[peer.provider] == peer.providerId &&
+        !conflictingChapters && !hasDistinctPrimaryEdition(source, peer) &&
+        hasSharedRoleCreatorEvidence(source, peer)
+    if ((conflictingChapters || (includesKitsu && !sameChapters)) &&
+        !corroboratedCoverageDifference && !corroboratedDirectKitsu
+    ) {
+        return true
+    }
     val sourceDate = runCatching { LocalDate.parse(source.startDate.orEmpty()) }.getOrNull() ?: return true
     val peerDate = runCatching { LocalDate.parse(peer.startDate.orEmpty()) }.getOrNull() ?: return true
     // Do not treat a different publication year as a confirmed adjacent-date variant.
