@@ -106,6 +106,41 @@ class MangaAllSmokeReportTest {
     }
 
     @Test
+    fun `independent bilingual manhua record can be tested without linking its sparse peer`() {
+        val sparse = CatalogItem(
+            "kitsu",
+            "54237",
+            "The Last Human",
+            titles = mapOf("zh_cn" to "末世凡人"),
+            startDate = "2018-01-01",
+            format = CatalogItemFormat.MANHUA,
+            externalIds = mapOf("kitsu" to "54237"),
+        )
+        val verified = CatalogItem(
+            "mangaupdates",
+            "39390045680",
+            "Mortals of the Doom",
+            titles = mapOf("en" to "The Last Human", "zh" to "末世凡人"),
+            startDate = "2018",
+            format = CatalogItemFormat.MANHUA,
+            authors = listOf("Fixture Creator"),
+            externalIds = mapOf("mangaupdates" to "39390045680"),
+        )
+        fun select(left: CatalogItem, right: CatalogItem): CatalogItem? = selectVerifiedManhuaAliasForSmoke(
+            sparse.title,
+            listOf(left, right),
+            listOf(left, right).associateBy { it.provider to it.providerId },
+        )
+        select(sparse, verified) shouldBe verified
+        select(sparse, verified)?.externalIds shouldBe verified.externalIds
+        select(sparse, verified.copy(startDate = "2020")) shouldBe null
+        select(sparse, verified.copy(titles = mapOf("en" to sparse.title))) shouldBe null
+        select(sparse.copy(authors = listOf("Other Creator")), verified) shouldBe null
+        select(sparse, verified.copy(authors = emptyList())) shouldBe null
+        select(sparse, verified.copy(identityConflict = true)) shouldBe null
+    }
+
+    @Test
     fun `Hikka translated editions remain detail candidates beside direct MAL titles`() {
         val main = CatalogItem(
             "mal",

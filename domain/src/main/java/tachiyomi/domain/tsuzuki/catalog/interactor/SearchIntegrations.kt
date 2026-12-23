@@ -640,6 +640,35 @@ class SearchIntegrations(
             (it.provider to it.providerId) !in known &&
                 exactCatalogSearchName(target, it) &&
                 exactCatalogSearchName(hint, it)
+        }.toMutableList()
+        // MangaUpdates search summaries omit associated titles even when the
+        // independent native detail publishes both exact names. Rank is only
+        // a bounded retrieval hint; the native detail must attest the names.
+        val nativeSummary = additional.firstOrNull { it.provider == "mangaupdates" }
+        if (nativeSummary != null && (nativeSummary.provider to nativeSummary.providerId) !in known &&
+            discovered.none { it.provider == nativeSummary.provider }
+        ) {
+            val owner = registry.metadataProviders().singleOrNull { it.integrationId.value == nativeSummary.provider }
+            if (owner != null) {
+                val detail = withTimeoutOrNull(3_000L) {
+                    try {
+                        owner.getDetails(nativeSummary.providerId).getOrThrow()
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (_: Exception) {
+                        null
+                    }
+                }
+                requireSearchConfiguration(fingerprint)
+                if (detail != null && verifiesNativeCatalogDetail(nativeSummary, detail) &&
+                    detail.format == CatalogItemFormat.MANHUA &&
+                    !detail.hasIdentityConflict && !detail.identityConflict &&
+                    detail.safeExternalIdsOrNull() != null && detail.authors.isNotEmpty() &&
+                    exactCatalogSearchName(target, detail) && exactCatalogSearchName(hint, detail)
+                ) {
+                    discovered += detail
+                }
+            }
         }
         if (discovered.isEmpty()) return original
         val combined = original + discovered.distinctBy { it.provider to it.providerId }

@@ -1538,6 +1538,54 @@ class SearchIntegrationsTest {
     }
 
     @Test
+    fun `native search details must publish both exact names before adding independent result`() = runTest {
+        val primary = CatalogItem(
+            "kitsu",
+            "54237",
+            "The Last Human",
+            titles = mapOf("zh_cn" to "末世凡人"),
+            format = CatalogItemFormat.MANHUA,
+        )
+        val summary = CatalogItem(
+            "mangaupdates",
+            "39390045680",
+            "Mortals of the Doom",
+            format = CatalogItemFormat.MANHUA,
+        )
+        var verified = true
+        val details = object : MetadataProvider {
+            override val integrationId = IntegrationId("mangaupdates")
+            override suspend fun getDetails(externalId: String): Result<CatalogItem> {
+                externalId shouldBe summary.providerId
+                return Result.success(
+                    summary.copy(
+                        titles = if (verified) mapOf("native" to "末世凡人", "en" to "The Last Human") else emptyMap(),
+                        authors = listOf("Fixture Creator"),
+                    ),
+                )
+            }
+        }
+        val kitsu = object : SearchProvider {
+            override val integrationId = IntegrationId("kitsu")
+            override suspend fun search(query: CatalogQuery): Result<CatalogPage> = Result.success(page(primary))
+        }
+        val mu = object : SearchProvider {
+            override val integrationId = IntegrationId("mangaupdates")
+            override suspend fun search(query: CatalogQuery): Result<CatalogPage> = Result.success(
+                if (query.query == "末世凡人") page(summary) else CatalogPage(emptyList(), false),
+            )
+        }
+        val search = SearchIntegrations(registry(kitsu, mu, metadataProviders = listOf(details)))
+        val query = CatalogQuery(query = primary.title, sort = CatalogSort.RELEVANCE)
+        val recovered = search.executeBaseProgressivelyWithNativeRows(query) {}
+        recovered.map { it.provider } shouldBe listOf("kitsu", "mangaupdates")
+        recovered.last().authors shouldBe listOf("Fixture Creator")
+        recovered.last().externalIds.keys.any { it == "kitsu" } shouldBe false
+        verified = false
+        search.executeBaseProgressivelyWithNativeRows(query) {} shouldBe listOf(primary)
+    }
+
+    @Test
     fun `progressive base search keeps native rows while publishing merged cache projections`() = runTest {
         var kitsuCalls = 0
         var malCalls = 0

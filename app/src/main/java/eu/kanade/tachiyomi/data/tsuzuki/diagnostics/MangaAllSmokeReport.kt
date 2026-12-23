@@ -5,8 +5,10 @@ import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItemFormat
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogPresentationProjection
 import tachiyomi.domain.tsuzuki.catalog.model.isPotentialCatalogAliasPeer
+import tachiyomi.domain.tsuzuki.catalog.model.knownCatalogOriginCode
 import tachiyomi.domain.tsuzuki.catalog.model.preferredDisplayTitle
 import tachiyomi.domain.tsuzuki.catalog.model.selectExplicitPrincipalEdition
+import tachiyomi.domain.tsuzuki.catalog.model.verifiesNativeCatalogDetail
 import java.text.Normalizer
 import java.util.Locale
 
@@ -127,6 +129,70 @@ internal fun selectMangaAllSmokeCandidates(
         }
     }
     return SmokeCandidateSelection(exact, primary, fallback, directTitleMatches, aliasMatches, eligible)
+}
+
+/**
+ * A sparse Kitsu record is not a materialization authority. For a manhua
+ * explicitly published under both the requested and native titles by an
+ * independent catalog, test that independently verified record without
+ * attaching Kitsu's ID. Neither UI grouping nor a crosswalk is inferred.
+ */
+internal fun selectVerifiedManhuaAliasForSmoke(
+    query: String,
+    eligible: List<CatalogItem>,
+    details: Map<Pair<String, String>, CatalogItem>,
+): CatalogItem? {
+    if (eligible.size != 2 || eligible.any { it.hasIdentityConflict || it.identityConflict }) return null
+    val sparse = eligible.singleOrNull { it.provider == "kitsu" } ?: return null
+    val independent = eligible.singleOrNull { it.provider == "mangaupdates" } ?: return null
+    val sparseDetail = details[sparse.provider to sparse.providerId] ?: return null
+    val verified = details[independent.provider to independent.providerId] ?: return null
+    if (!verifiesNativeCatalogDetail(sparse, sparseDetail) || !verifiesNativeCatalogDetail(independent, verified)) {
+        return null
+    }
+    if (listOf(sparse, sparseDetail, independent, verified).any {
+            it.format != CatalogItemFormat.MANHUA || it.hasIdentityConflict || it.identityConflict
+        }
+    ) {
+        return null
+    }
+    if (listOf(sparse, sparseDetail).any { row ->
+            row.authors.isNotEmpty() || row.artists.isNotEmpty() ||
+                row.externalIds.any { (provider, id) -> provider != row.provider || id != row.providerId }
+        }
+    ) {
+        return null
+    }
+    if (verified.authors.isEmpty() ||
+        verified.externalIds.any { (provider, id) -> provider != verified.provider || id != verified.providerId }
+    ) {
+        return null
+    }
+    if (!smokeTargetFilter(query)(sparseDetail) || !smokeTargetFilter(query)(verified)) return null
+    val native = sparseDetail.titles.entries
+        .filter { (key, _) ->
+            val normalized = key.lowercase(Locale.ROOT).replace('-', '_')
+            normalized == "zh" || normalized.startsWith("zh_")
+        }
+        .map { it.value }
+        .firstOrNull { name ->
+            name.any { Character.UnicodeScript.of(it.code) == Character.UnicodeScript.HAN } &&
+                normalizeSmokeTitle(name) != normalizeSmokeTitle(query) &&
+                smokeTargetFilter(name)(sparse) && smokeTargetFilter(name)(verified)
+        } ?: return null
+    if (!smokeTargetFilter(native)(independent)) return null
+    val year = sparseDetail.startDate?.take(4)?.toIntOrNull()?.takeIf { it in 1800..2200 } ?: return null
+    if (verified.startDate?.take(4)?.toIntOrNull() != year) return null
+    val origins = listOfNotNull(sparseDetail.knownCatalogOriginCode(), verified.knownCatalogOriginCode())
+    if (origins.distinct().size > 1) return null
+    if (listOf(
+            sparseDetail.chapterCount to verified.chapterCount,
+            sparseDetail.volumeCount to verified.volumeCount,
+        ).any { (a, b) -> a != null && b != null && a > 0 && b > 0 && a != b }
+    ) {
+        return null
+    }
+    return verified
 }
 
 /**
