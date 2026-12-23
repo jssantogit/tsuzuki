@@ -183,7 +183,9 @@ class SearchIntegrationsTest {
 
         shouldThrow<CancellationException> { operation.await() }
         partials shouldBe emptyList()
-        search.fetchSearchDuplicateEvidence(listOf(mal, anilist)) shouldBe SearchDuplicateEvidence()
+        search.fetchSearchDuplicateEvidence(listOf(mal, anilist)) shouldBe SearchDuplicateEvidence(
+            configurationFingerprint = "revoked",
+        )
     }
 
     @Test
