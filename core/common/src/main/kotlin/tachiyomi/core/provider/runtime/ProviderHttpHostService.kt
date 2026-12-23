@@ -1,5 +1,6 @@
 package tachiyomi.core.provider.runtime
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -95,7 +96,7 @@ class DefaultProviderHttpHostService(
     private suspend fun requestEnvelope(request: ProviderHttpRequest, allowInventoryTransport: Boolean): String =
         withContext(Dispatchers.IO) {
             if (mangaFireV2Enabled && isMangaFireV2Request(request)) {
-                return@withContext ProviderHttpProtocol.encodeResponse(requestMangaFireV2(request))
+                return@withContext requestMangaFireV2(request)
             }
             if (allowInventoryTransport && inventoryContinuation != null && !closed.get() &&
                 System.nanoTime() < invocationDeadlineNanos &&
@@ -174,27 +175,90 @@ class DefaultProviderHttpHostService(
         return url.host == "mangafire.to" && url.encodedPath.startsWith("/api/v2/")
     }
 
-    private suspend fun requestMangaFireV2(request: ProviderHttpRequest): ProviderHttpResponse {
-        policy.validate(request.url, resolveAddress = false)
-        val remaining = TimeUnit.NANOSECONDS.toMillis(invocationDeadlineNanos - System.nanoTime())
-        if (closed.get() || remaining <= 0) {
-            throw ProviderHostServiceException("MangaFire v2 invocation is no longer available")
+    private suspend fun requestMangaFireV2(request: ProviderHttpRequest): String {
+        val startedNanos = System.nanoTime()
+        fun fail(
+            family: ProviderHttpFailureFamily,
+            message: String,
+        ): Nothing {
+            emitLocalFailure(request, startedNanos, family)
+            throw ProviderHostServiceException(message)
         }
-        val source = mangaFireV2MaterialSource
-            ?: throw ProviderHostServiceException("MangaFire v2 session material is unavailable")
-        val session = withTimeoutOrNull(remaining) {
-            mangaFireV2Lock.withLock {
-                mangaFireV2Session ?: source.current()?.open()?.also { mangaFireV2Session = it }
+
+        try {
+            policy.validate(request.url, resolveAddress = false)
+        } catch (error: ProviderNetworkPolicyException) {
+            emitLocalFailure(request, startedNanos, ProviderHttpFailureFamily.NETWORK_POLICY)
+            throw error
+        }
+        if (closed.get()) {
+            fail(ProviderHttpFailureFamily.CANCELLED, "Provider HTTP broker is closed")
+        }
+        val remaining = TimeUnit.NANOSECONDS.toMillis(invocationDeadlineNanos - System.nanoTime())
+        if (remaining <= 0L) {
+            fail(ProviderHttpFailureFamily.HOST_DEADLINE, "Provider HTTP invocation deadline exceeded")
+        }
+        val source = mangaFireV2MaterialSource ?: fail(
+            ProviderHttpFailureFamily.ACCESS_PREREQUISITE_MISSING,
+            "Provider access prerequisite is unavailable",
+        )
+        // A completed lookup returning no material is different from the invocation timing out.
+        val completed = try {
+            withTimeoutOrNull(remaining) {
+                val session = mangaFireV2Lock.withLock {
+                    mangaFireV2Session ?: source.current()?.open()?.also { mangaFireV2Session = it }
+                }
+                // Preserve an explicit result even if the material source returned null.
+                listOf(session)
             }
-        } ?: throw ProviderHostServiceException("MangaFire v2 session material is unavailable")
-        if (closed.get()) throw ProviderHostServiceException("MangaFire v2 invocation is no longer available")
-        return MangaFireV2HostTransport(
-            owner = owner,
-            resources = resources,
-            decoder = ProviderAuthenticatedPayloadDecoder(owner, resources),
-            session = session,
-            requestBinary = ::requestBinaryApi,
-        ).request(request)
+        } catch (error: CancellationException) {
+            emitLocalFailure(request, startedNanos, ProviderHttpFailureFamily.CANCELLED)
+            throw error
+        } catch (_: Exception) {
+            fail(
+                ProviderHttpFailureFamily.ACCESS_PREREQUISITE_FAILED,
+                "Provider access prerequisite preparation failed",
+            )
+        } ?: fail(ProviderHttpFailureFamily.HOST_DEADLINE, "Provider HTTP invocation deadline exceeded")
+        if (closed.get()) {
+            fail(ProviderHttpFailureFamily.CANCELLED, "Provider HTTP broker is closed")
+        }
+        if (System.nanoTime() >= invocationDeadlineNanos) {
+            fail(ProviderHttpFailureFamily.HOST_DEADLINE, "Provider HTTP invocation deadline exceeded")
+        }
+        val session = completed.single() ?: fail(
+            ProviderHttpFailureFamily.ACCESS_PREREQUISITE_MISSING,
+            "Provider access prerequisite is unavailable",
+        )
+        // The ordinary broker reports failures during the HTTP hop itself. Only report an
+        // additional local failure if preparation failed before that hop, or if local
+        // response processing failed after it returned. Do not invent an HTTP status.
+        var binaryStarted = false
+        var binaryCompletedNanos: Long? = null
+        val preparationStartedNanos = System.nanoTime()
+        return try {
+            val response = MangaFireV2HostTransport(
+                owner = owner,
+                resources = resources,
+                decoder = ProviderAuthenticatedPayloadDecoder(owner, resources),
+                session = session,
+                requestBinary = {
+                    binaryStarted = true
+                    requestBinaryApi(it).also { binaryCompletedNanos = System.nanoTime() }
+                },
+            ).request(request)
+            ProviderHttpProtocol.encodeResponse(response)
+        } catch (error: Exception) {
+            if (!binaryStarted || binaryCompletedNanos != null) {
+                val family = when {
+                    error is CancellationException -> ProviderHttpFailureFamily.CANCELLED
+                    binaryCompletedNanos != null -> ProviderHttpFailureFamily.RESPONSE_PROCESSING_FAILED
+                    else -> ProviderHttpFailureFamily.REQUEST_PREPARATION_FAILED
+                }
+                emitLocalFailure(request, binaryCompletedNanos ?: preparationStartedNanos, family)
+            }
+            throw error
+        }
     }
 
     override suspend fun getText(url: String): String = withContext(Dispatchers.IO) {
@@ -282,53 +346,15 @@ class DefaultProviderHttpHostService(
         inspectResponse: (Response) -> Unit = {},
         consume: (Int, ResponseBody?, Request, (Long) -> Unit, (String) -> Unit) -> T,
     ): T {
+        val preflightStartedNanos = System.nanoTime()
         if (closed.get()) {
-            val started = System.nanoTime()
-            val operationId = UUID.randomUUID().toString()
-            val host = request.url.toHttpUrlOrNull()?.host.orEmpty()
-            emitDiagnostic(
-                ProviderHttpDiagnostic(
-                    phase = ProviderHttpDiagnosticPhase.STARTED,
-                    host = host,
-                    elapsedMs = 0,
-                    timeoutMs = invocationTimeoutMs,
-                    operationId = operationId,
-                ),
-            )
-            emitTerminalDiagnostic(
-                phase = ProviderHttpDiagnosticPhase.FAILED,
-                host = host,
-                startedNanos = started,
-                statusCode = null,
-                operationId = operationId,
-                failureFamily = ProviderHttpFailureFamily.CANCELLED,
-            )
+            emitLocalFailure(request, preflightStartedNanos, ProviderHttpFailureFamily.CANCELLED)
             throw ProviderHostServiceException("Provider HTTP broker is closed")
         }
-
-        val preflightStartedNanos = System.nanoTime()
         var currentUrl = try {
             policy.validate(request.url, resolveAddress = false)
         } catch (error: ProviderNetworkPolicyException) {
-            val host = request.url.toHttpUrlOrNull()?.host.orEmpty()
-            val preflightOperationId = UUID.randomUUID().toString()
-            emitDiagnostic(
-                ProviderHttpDiagnostic(
-                    phase = ProviderHttpDiagnosticPhase.STARTED,
-                    host = host,
-                    elapsedMs = 0,
-                    timeoutMs = invocationTimeoutMs,
-                    operationId = preflightOperationId,
-                ),
-            )
-            emitTerminalDiagnostic(
-                phase = ProviderHttpDiagnosticPhase.FAILED,
-                host = host,
-                startedNanos = preflightStartedNanos,
-                statusCode = null,
-                operationId = preflightOperationId,
-                failureFamily = ProviderHttpFailureFamily.NETWORK_POLICY,
-            )
+            emitLocalFailure(request, preflightStartedNanos, ProviderHttpFailureFamily.NETWORK_POLICY)
             throw error
         }
         var currentMethod = request.method
@@ -338,14 +364,6 @@ class DefaultProviderHttpHostService(
         var previousHop: String? = null
 
         while (true) {
-            val call = client.newCall(
-                buildRequest(
-                    url = currentUrl,
-                    method = currentMethod,
-                    headers = currentHeaders,
-                    body = currentBody,
-                ),
-            )
             val startedNanos = System.nanoTime()
             val operationId = UUID.randomUUID().toString()
             val mangaBallOperation = MangaBallResponseProjection.operation(owner.providerId, currentMethod, currentUrl)
@@ -362,6 +380,30 @@ class DefaultProviderHttpHostService(
                     mangaAllOperation = mangaAllOperation,
                 ),
             )
+
+            val call = try {
+                client.newCall(
+                    buildRequest(
+                        url = currentUrl,
+                        method = currentMethod,
+                        headers = currentHeaders,
+                        body = currentBody,
+                    ),
+                )
+            } catch (_: IllegalArgumentException) {
+                emitTerminalDiagnostic(
+                    phase = ProviderHttpDiagnosticPhase.FAILED,
+                    host = currentUrl.host,
+                    startedNanos = startedNanos,
+                    statusCode = null,
+                    operationId = operationId,
+                    failureFamily = ProviderHttpFailureFamily.REQUEST_PREPARATION_FAILED,
+                    parentOperationId = previousHop,
+                    mangaBallOperation = mangaBallOperation,
+                    mangaAllOperation = mangaAllOperation,
+                )
+                throw ProviderHostServiceException("Provider HTTP request construction failed")
+            }
 
             var response: Response? = null
             var statusCode: Int? = null
@@ -513,6 +555,44 @@ class DefaultProviderHttpHostService(
                 response?.close()
             }
         }
+    }
+
+    /**
+     * Local broker failures use the same closed source and operation correlation as
+     * network hops, with no response status. Never log URL, headers or exception details.
+     */
+    private fun emitLocalFailure(
+        request: ProviderHttpRequest,
+        startedNanos: Long,
+        failureFamily: ProviderHttpFailureFamily,
+    ) {
+        val url = request.url.toHttpUrlOrNull()
+        val operationId = UUID.randomUUID().toString()
+        val mangaBallOperation = url?.let {
+            MangaBallResponseProjection.operation(owner.providerId, request.method, it)
+        }
+        val mangaAllOperation = url?.let { MangaAllHttpDiagnosticRoute.operation(owner.providerId, request.method, it) }
+        emitDiagnostic(
+            ProviderHttpDiagnostic(
+                phase = ProviderHttpDiagnosticPhase.STARTED,
+                host = url?.host.orEmpty(),
+                elapsedMs = 0,
+                timeoutMs = invocationTimeoutMs,
+                operationId = operationId,
+                mangaBallOperation = mangaBallOperation,
+                mangaAllOperation = mangaAllOperation,
+            ),
+        )
+        emitTerminalDiagnostic(
+            phase = ProviderHttpDiagnosticPhase.FAILED,
+            host = url?.host.orEmpty(),
+            startedNanos = startedNanos,
+            statusCode = null,
+            operationId = operationId,
+            failureFamily = failureFamily,
+            mangaBallOperation = mangaBallOperation,
+            mangaAllOperation = mangaAllOperation,
+        )
     }
 
     private fun emitTerminalDiagnostic(

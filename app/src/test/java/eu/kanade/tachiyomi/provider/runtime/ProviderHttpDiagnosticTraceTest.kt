@@ -59,6 +59,48 @@ class ProviderHttpDiagnosticTraceTest {
     }
 
     @Test
+    fun `local transport failures retain the closed category and route without a synthetic HTTP status`() {
+        val categories = listOf(
+            ProviderHttpFailureFamily.ACCESS_PREREQUISITE_MISSING to
+                DiagnosticProviderHttpFailure.ACCESS_PREREQUISITE_MISSING,
+            ProviderHttpFailureFamily.ACCESS_PREREQUISITE_FAILED to
+                DiagnosticProviderHttpFailure.ACCESS_PREREQUISITE_FAILED,
+            ProviderHttpFailureFamily.REQUEST_PREPARATION_FAILED to
+                DiagnosticProviderHttpFailure.REQUEST_PREPARATION_FAILED,
+            ProviderHttpFailureFamily.RESPONSE_PROCESSING_FAILED to
+                DiagnosticProviderHttpFailure.RESPONSE_PROCESSING_FAILED,
+        )
+        for ((source, expected) in categories) {
+            val diagnostic = ProviderHttpDiagnostic(
+                phase = ProviderHttpDiagnosticPhase.FAILED,
+                host = "mangafire.to",
+                elapsedMs = 2,
+                timeoutMs = 5_000L,
+                failureFamily = source,
+                operationId = "5af72325-6771-4599-8d20-1e72fd79e375",
+                parentOperationId = session,
+                mangaAllOperation = ProviderMangaAllHttpOperation.READER_ACCESS,
+            )
+            val event = requireNotNull(
+                StructuredDiagnosticSanitizer.sanitize(
+                    diagnostic.toStructuredDiagnosticEvent("app.tsuzuki.mangaall", session, 2000),
+                ),
+            )
+            event.outcome shouldBe DiagnosticOutcome.FAILED
+            event.operationId shouldBe diagnostic.operationId
+            event.parentOperationId shouldBe session
+            event.attributes[DiagnosticAttribute.PROVIDER_HTTP_FAILURE] shouldBe
+                DiagnosticAttributeValue.Code(expected)
+            event.attributes[DiagnosticAttribute.HTTP_STATUS] shouldBe null
+            event.attributes[DiagnosticAttribute.MANGAALL_NETWORK_SOURCE] shouldBe
+                DiagnosticAttributeValue.Code(DiagnosticMangaAllNetworkSource.MANGAFIRE)
+            event.attributes[DiagnosticAttribute.PROVIDER_HTTP_OPERATION] shouldBe
+                DiagnosticAttributeValue.Code(DiagnosticRouterHttpOperation.READER_ACCESS)
+            event.attributes.size shouldBe 4
+        }
+    }
+
+    @Test
     fun `MangaAll HTTP diagnostics distinguish only approved internal sources`() {
         val sources = listOf(
             "api.mangadex.org" to DiagnosticMangaAllNetworkSource.MANGADEX,

@@ -1,6 +1,7 @@
 package tachiyomi.core.provider.runtime
 
 import io.kotest.matchers.shouldBe
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
@@ -31,6 +32,7 @@ class MangaFireV2RuntimeRoutingTest {
                 .build()
         }.build()
         val resources = ProviderResourceStore()
+        val diagnostics = mutableListOf<ProviderHttpDiagnostic>()
         val source = MangaFireV2MaterialSource {
             sources++
             MangaFireV2SessionMaterial("fixture", key, key)
@@ -43,6 +45,7 @@ class MangaFireV2RuntimeRoutingTest {
             baseClient = client,
             mangaFireV2Enabled = true,
             mangaFireV2MaterialSource = source,
+            diagnosticSink = { diagnostics.add(it) },
         )
         try {
             ProviderHttpProtocol.decodeResponse(broker.requestEncoded(request)) shouldBe
@@ -51,6 +54,14 @@ class MangaFireV2RuntimeRoutingTest {
             sources shouldBe 1
             seen.size shouldBe 2
             seen.all { it?.startsWith("fixture.") == true } shouldBe true
+            diagnostics.map { it.phase } shouldBe listOf(
+                ProviderHttpDiagnosticPhase.STARTED,
+                ProviderHttpDiagnosticPhase.SUCCEEDED,
+                ProviderHttpDiagnosticPhase.STARTED,
+                ProviderHttpDiagnosticPhase.SUCCEEDED,
+            )
+            diagnostics.mapNotNull { it.statusCode } shouldBe listOf(200, 403)
+            diagnostics.mapNotNull { it.failureFamily } shouldBe emptyList()
             resources.releaseInvocation(owner) shouldBe 0
         } finally {
             broker.close()
@@ -60,6 +71,7 @@ class MangaFireV2RuntimeRoutingTest {
     @Test
     fun `missing session fails without network and legacy path stays unchanged`(): Unit = runBlocking {
         var network = 0
+        val diagnostics = mutableListOf<ProviderHttpDiagnostic>()
         val client = OkHttpClient.Builder().addInterceptor { chain ->
             network++
             Response.Builder()
@@ -77,16 +89,169 @@ class MangaFireV2RuntimeRoutingTest {
             cookieJar = ProviderHttpSessionStore().cookieJar(owner.providerId),
             baseClient = client,
             mangaFireV2Enabled = true,
+            diagnosticSink = { diagnostics.add(it) },
         )
         try {
             runCatching { broker.requestEncoded(request) }.isFailure shouldBe true
             network shouldBe 0
+            assertLocalFailure(diagnostics, ProviderHttpFailureFamily.ACCESS_PREREQUISITE_MISSING)
+            diagnostics.clear()
             broker.request(
                 ProviderHttpRequest(ProviderHttpMethod.GET, "https://mangafire.to/api/titles"),
             ) shouldBe ProviderHttpResponse(200, "legacy")
             network shouldBe 1
+            diagnostics.mapNotNull { it.statusCode } shouldBe listOf(200)
+            diagnostics.mapNotNull { it.failureFamily } shouldBe emptyList()
         } finally {
             broker.close()
         }
+    }
+
+    @Test
+    fun `local access source failures are scoped and never attributed to HTTP`(): Unit = runBlocking {
+        for ((source, family) in listOf(
+            MangaFireV2MaterialSource { null } to ProviderHttpFailureFamily.ACCESS_PREREQUISITE_MISSING,
+            MangaFireV2MaterialSource {
+                throw IllegalStateException("private fixture must not escape the Host")
+            } to ProviderHttpFailureFamily.ACCESS_PREREQUISITE_FAILED,
+        )) {
+            val diagnostics = mutableListOf<ProviderHttpDiagnostic>()
+            val broker = offlineBroker(diagnostics, source)
+            try {
+                val failure = runCatching { broker.requestEncoded(request) }.exceptionOrNull()
+                (failure is ProviderHostServiceException) shouldBe true
+                failure?.message?.contains("private fixture") shouldBe false
+                assertLocalFailure(diagnostics, family)
+            } finally {
+                broker.close()
+            }
+        }
+    }
+
+    @Test
+    fun `policy failure and closed invocation stay distinct from absent access material`(): Unit = runBlocking {
+        val diagnostics = mutableListOf<ProviderHttpDiagnostic>()
+        val rejected = offlineBroker(diagnostics, origins = setOf("https://example.com"))
+        try {
+            runCatching { rejected.requestEncoded(request) }.isFailure shouldBe true
+            assertLocalFailure(diagnostics, ProviderHttpFailureFamily.NETWORK_POLICY)
+        } finally {
+            rejected.close()
+        }
+
+        diagnostics.clear()
+        val closed = offlineBroker(diagnostics)
+        closed.close()
+        runCatching { closed.requestEncoded(request) }.isFailure shouldBe true
+        assertLocalFailure(diagnostics, ProviderHttpFailureFamily.CANCELLED)
+    }
+
+    @Test
+    fun `material lookup exceeding invocation budget is a Host deadline not an HTTP failure`(): Unit = runBlocking {
+        val diagnostics = mutableListOf<ProviderHttpDiagnostic>()
+        val broker = offlineBroker(
+            diagnostics = diagnostics,
+            source = MangaFireV2MaterialSource {
+                delay(10_000)
+                null
+            },
+            timeoutMs = 1_000L,
+        )
+        try {
+            runCatching { broker.requestEncoded(request) }.isFailure shouldBe true
+            assertLocalFailure(diagnostics, ProviderHttpFailureFamily.HOST_DEADLINE)
+        } finally {
+            broker.close()
+        }
+    }
+
+    @Test
+    fun `ordinary HTTP request construction failure is local and keeps route correlation`(): Unit = runBlocking {
+        val diagnostics = mutableListOf<ProviderHttpDiagnostic>()
+        val broker = offlineBroker(diagnostics)
+        try {
+            val invalidHeader = ProviderHttpRequest(
+                method = ProviderHttpMethod.GET,
+                url = "https://mangafire.to/api/titles",
+                headers = mapOf("X-Fixture" to "\u0000private fixture"),
+            )
+            val failure = runCatching { broker.requestEncoded(invalidHeader) }.exceptionOrNull()
+            (failure is ProviderHostServiceException) shouldBe true
+            failure?.message?.contains("private fixture") shouldBe false
+            assertLocalFailure(diagnostics, ProviderHttpFailureFamily.REQUEST_PREPARATION_FAILED)
+        } finally {
+            broker.close()
+        }
+    }
+
+    @Test
+    fun `HTTP success and subsequent local response processing failure remain separate`(): Unit = runBlocking {
+        val diagnostics = mutableListOf<ProviderHttpDiagnostic>()
+        val resources = ProviderResourceStore()
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            Response.Builder()
+                .request(chain.request())
+                .protocol(Protocol.HTTP_1_1)
+                .code(200)
+                .message("Fixture")
+                .body(byteArrayOf(0xc3.toByte()).toResponseBody())
+                .build()
+        }.build()
+        val broker = DefaultProviderHttpHostService(
+            owner = owner,
+            resources = resources,
+            policy = ProviderNetworkPolicy(allowedOrigins = setOf("https://mangafire.to")),
+            cookieJar = ProviderHttpSessionStore().cookieJar(owner.providerId),
+            baseClient = client,
+            mangaFireV2Enabled = true,
+            mangaFireV2MaterialSource = MangaFireV2MaterialSource { MangaFireV2SessionMaterial("fixture", key, key) },
+            diagnosticSink = { diagnostics.add(it) },
+        )
+        try {
+            runCatching { broker.requestEncoded(request) }.isFailure shouldBe true
+            diagnostics.size shouldBe 4
+            diagnostics[1].statusCode shouldBe 200
+            diagnostics[1].failureFamily shouldBe null
+            assertLocalFailure(diagnostics.takeLast(2), ProviderHttpFailureFamily.RESPONSE_PROCESSING_FAILED)
+            (diagnostics[0].operationId == diagnostics[2].operationId) shouldBe false
+            resources.releaseInvocation(owner) shouldBe 0
+        } finally {
+            broker.close()
+        }
+    }
+
+    private fun offlineBroker(
+        diagnostics: MutableList<ProviderHttpDiagnostic>,
+        source: MangaFireV2MaterialSource? = null,
+        origins: Set<String> = setOf("https://mangafire.to"),
+        timeoutMs: Long = 20_000L,
+    ): DefaultProviderHttpHostService = DefaultProviderHttpHostService(
+        owner = owner,
+        resources = ProviderResourceStore(),
+        policy = ProviderNetworkPolicy(allowedOrigins = origins),
+        cookieJar = ProviderHttpSessionStore().cookieJar(owner.providerId),
+        baseClient = OkHttpClient.Builder().addInterceptor {
+            error("Local failure must not reach HTTP")
+        }.build(),
+        invocationTimeoutMs = timeoutMs,
+        mangaFireV2Enabled = true,
+        mangaFireV2MaterialSource = source,
+        diagnosticSink = { diagnostics.add(it) },
+    )
+
+    private fun assertLocalFailure(
+        diagnostics: List<ProviderHttpDiagnostic>,
+        family: ProviderHttpFailureFamily,
+    ) {
+        diagnostics.map { it.phase } shouldBe listOf(
+            ProviderHttpDiagnosticPhase.STARTED,
+            ProviderHttpDiagnosticPhase.FAILED,
+        )
+        diagnostics[0].operationId shouldBe diagnostics[1].operationId
+        (diagnostics[0].operationId != null) shouldBe true
+        diagnostics.map { it.host } shouldBe listOf("mangafire.to", "mangafire.to")
+        diagnostics.map { it.mangaAllOperation } shouldBe List(2) { ProviderMangaAllHttpOperation.SEARCH }
+        diagnostics.map { it.statusCode } shouldBe List(2) { null }
+        diagnostics.map { it.failureFamily } shouldBe listOf(null, family)
     }
 }
