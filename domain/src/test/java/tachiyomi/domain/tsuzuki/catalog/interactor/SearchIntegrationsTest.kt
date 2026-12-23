@@ -1552,10 +1552,26 @@ class SearchIntegrationsTest {
             "Mortals of the Doom",
             format = CatalogItemFormat.MANHUA,
         )
+        val unrelated = summary.copy(providerId = "unrelated", title = "Unrelated popular result")
         var verified = true
+        var secondVerified = false
+        val requested = mutableListOf<String>()
         val details = object : MetadataProvider {
             override val integrationId = IntegrationId("mangaupdates")
             override suspend fun getDetails(externalId: String): Result<CatalogItem> {
+                requested += externalId
+                if (externalId == unrelated.providerId) {
+                    return Result.success(
+                        unrelated.copy(
+                            titles = if (secondVerified) {
+                                mapOf("native" to "末世凡人", "en" to "The Last Human")
+                            } else {
+                                emptyMap()
+                            },
+                            authors = listOf("Another Creator"),
+                        ),
+                    )
+                }
                 externalId shouldBe summary.providerId
                 return Result.success(
                     summary.copy(
@@ -1572,17 +1588,31 @@ class SearchIntegrationsTest {
         val mu = object : SearchProvider {
             override val integrationId = IntegrationId("mangaupdates")
             override suspend fun search(query: CatalogQuery): Result<CatalogPage> = Result.success(
-                if (query.query == "末世凡人") page(summary) else CatalogPage(emptyList(), false),
+                if (query.query == "末世凡人") {
+                    CatalogPage(listOf(unrelated, summary), false)
+                } else {
+                    CatalogPage(emptyList(), false)
+                },
             )
         }
         val search = SearchIntegrations(registry(kitsu, mu, metadataProviders = listOf(details)))
         val query = CatalogQuery(query = primary.title, sort = CatalogSort.RELEVANCE)
         val recovered = search.executeBaseProgressivelyWithNativeRows(query) {}
+        requested.toSet() shouldBe setOf(unrelated.providerId, summary.providerId)
         recovered.map { it.provider } shouldBe listOf("kitsu", "mangaupdates")
         recovered.last().authors shouldBe listOf("Fixture Creator")
         recovered.last().externalIds.keys.any { it == "kitsu" } shouldBe false
         verified = false
         search.executeBaseProgressivelyWithNativeRows(query) {} shouldBe listOf(primary)
+        verified = true
+        secondVerified = true
+        val ambiguous = search.executeBaseProgressivelyWithNativeRows(query) {}
+        ambiguous.map { it.providerId }.toSet() shouldBe setOf(
+            primary.providerId,
+            summary.providerId,
+            unrelated.providerId,
+        )
+        ambiguous.filter { it.provider == "mangaupdates" }.all { "kitsu" !in it.externalIds } shouldBe true
     }
 
     @Test
