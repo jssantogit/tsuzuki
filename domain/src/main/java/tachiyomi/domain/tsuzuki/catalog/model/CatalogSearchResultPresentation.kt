@@ -1454,7 +1454,8 @@ internal fun canSeparateUnrefreshedCatalogRecord(
 }
 
 /** Verify native detail acquisition without claiming that its whole group has recovered. */
-internal fun verifiesNativeCatalogDetail(item: CatalogItem, detail: CatalogItem): Boolean =
+/** Checks native detail provenance and compatibility without adding any identity mapping. */
+fun verifiesNativeCatalogDetail(item: CatalogItem, detail: CatalogItem): Boolean =
     if (item.hasIdentityConflict) {
         refreshQuarantinedNativeRecord(item, mapOf((item.provider to item.providerId) to detail)) != null
     } else {
