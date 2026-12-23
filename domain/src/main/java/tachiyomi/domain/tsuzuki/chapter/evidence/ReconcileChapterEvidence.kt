@@ -18,9 +18,11 @@ import tachiyomi.domain.tsuzuki.chapter.interactor.hasConflictingIntegerChapterH
 import tachiyomi.domain.tsuzuki.chapter.interactor.isUnsafeProvisionalChapterEvidence
 import tachiyomi.domain.tsuzuki.chapter.model.CanonicalChapter
 import tachiyomi.domain.tsuzuki.chapter.model.CanonicalChapterIdentity
+import tachiyomi.domain.tsuzuki.chapter.model.CanonicalChapterType
 import tachiyomi.domain.tsuzuki.chapter.repository.CanonicalChapterRepository
 import tachiyomi.domain.tsuzuki.provider.reading.MangaAllNativeChapterCoverage
 import tachiyomi.domain.tsuzuki.provider.reading.MangaAllReadingIdentity
+import tachiyomi.domain.tsuzuki.provider.reading.ProviderBindingRef
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderProvisionalCursorCheckpoint
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderProvisionalCursorProgress
 import tachiyomi.domain.tsuzuki.provider.reading.evidenceProducerId
@@ -85,6 +87,103 @@ class ReconcileChapterEvidence internal constructor(
         evidence: List<ChapterEvidence>,
     ) {
         executeAndProject(canonicalTitleId, evidence) {}
+    }
+
+    /**
+     * Re-evaluate previously stored Provider chapter observations after a
+     * parser/identity improvement, independently of network availability.
+     * This is a mapping-only local repair, never a new source observation:
+     * retain raw metadata, timestamps, canonical/user state and inventory
+     * watermarks. Uniquely corroborated existing chapters only.
+     */
+    internal suspend fun reconcilePersistedProviderMappings(
+        canonicalTitleId: String,
+        currentRefs: suspend () -> List<ProviderBindingRef>,
+    ): Int = mutationGate.withLock {
+        evidenceRepository.withTransaction {
+            requireProviderCollectionIdentityCurrent(canonicalTitleId)
+            val refs = currentRefs().associateBy { it.evidenceProducerId() }
+            if (refs.isEmpty()) return@withTransaction 0
+            val snapshot = evidenceRepository.getByCanonicalTitleId(canonicalTitleId)
+            val watermarks = evidenceRepository.providerInventoryWatermarks(canonicalTitleId)
+            val chapters = canonicalChapterRepository.getByCanonicalTitleId(canonicalTitleId)
+                .filter { it.identity.isSpecific }.groupBy { it.identity }
+            val mappedSupport = snapshot.filter { it.mappedCanonicalChapterId != null }
+                .groupBy { it.mappedCanonicalChapterId }
+            val parseCache = ChapterEvidenceParseCache { label, number -> parser.execute(label, number) }
+            fun current(row: ChapterEvidence): Boolean =
+                row.producerKind != ProducerKind.PROVIDER ||
+                    (watermarks[row.producerId]?.let { row.observedAt >= it } ?: true)
+            val repaired = snapshot.mapNotNull { row ->
+                val observation = row.evidence
+                if (row.mappedCanonicalChapterId != null ||
+                    observation.producerKind != ProducerKind.PROVIDER ||
+                    observation.authority != ChapterEvidenceAuthority.PROVIDER_PROVISIONAL ||
+                    !current(observation)
+                ) {
+                    return@mapNotNull null
+                }
+                val ref = refs[observation.producerId] ?: return@mapNotNull null
+                val chapterKey = observation.externalChapterKey ?: return@mapNotNull null
+                if (ref.providerId.value != "app.tsuzuki.mangaall" ||
+                    !MangaAllReadingIdentity.accepts(ref, chapterKey, observation.providerMetadata?.language)
+                ) {
+                    return@mapNotNull null
+                }
+                val parsed = parseCache.parse(observation)
+                // Do not invent a semantic release or downgrade an exact v2
+                // chapter. Legacy positive ordinal mapping requires a unique
+                // existing, independently supported canonical identity.
+                if (parsed.identity.type != CanonicalChapterType.REGULAR ||
+                    (parsed.identity.baseNumber ?: 0) <= 0
+                ) {
+                    return@mapNotNull null
+                }
+                val candidates = chapters[parsed.identity].orEmpty()
+                val resolved = CanonicalChapterCandidateResolver.resolve(
+                    candidates = candidates,
+                    observedVolume = observation.volume,
+                    hasExplicitVolumePrefix = observation.volume == null &&
+                        volumeParser.hasExplicitVolumePrefix(observation.rawLabel),
+                ) as? CanonicalChapterCandidateResolution.UniqueMatch ?: return@mapNotNull null
+                val chapter = resolved.chapter
+                if (chapter.confirmation == CanonicalChapterConfirmation.CONFLICTED ||
+                    chapter.numberingKind != null ||
+                    !isReliableSupportFor(observation, chapter, candidates.size > 1, parseCache)
+                ) {
+                    return@mapNotNull null
+                }
+                val supported = mappedSupport[chapter.id].orEmpty().any { support ->
+                    support.evidence.producerId != observation.producerId &&
+                        current(support.evidence) &&
+                        (support.evidence.producerKind != ProducerKind.PROVIDER ||
+                            support.evidence.producerId in refs) &&
+                        isReliableSupportFor(support.evidence, chapter, candidates.size > 1, parseCache)
+                }
+                if (!supported) return@mapNotNull null
+                row.copy(mappedCanonicalChapterId = chapter.id)
+            }
+            if (repaired.isEmpty()) return@withTransaction 0
+            // Recheck the collection permits before committing a repair. A
+            // concurrent bibliographic/provider revocation must not resurrect
+            // any old mapping. Read-side authorization remains authoritative.
+            val stillCurrent = currentRefs().mapTo(hashSetOf()) { it.evidenceProducerId() }
+            val authorized = repaired.filter { it.evidence.producerId in stillCurrent }
+            if (authorized.isEmpty()) return@withTransaction 0
+            val writes = evidenceRepository.upsertResolvedBatch(authorized)
+            requireProviderCollectionIdentityCurrent(canonicalTitleId)
+            diagnostics.recordIfEnabled(
+                canonicalTitleId,
+                ChapterInventoryDiagnosticEvent(
+                    stage = ChapterInventoryDiagnosticStage.RECONCILIATION,
+                    outcome = ChapterInventoryDiagnosticOutcome.SUCCESS,
+                    received = authorized.size,
+                    accepted = writes.size,
+                    reasons = mapOf(ChapterInventoryDiagnosticReason.CACHE_SNAPSHOT to writes.size),
+                ),
+            )
+            writes.size
+        }
     }
 
     /**
@@ -567,7 +666,7 @@ class ReconcileChapterEvidence internal constructor(
             val unsafeProvisionalEvidence = observation.isProvisionalReadingEvidence() &&
                 isUnsafeProvisionalChapterEvidence(
                     parsed,
-                    observation.rawLabel,
+                    observation.canonicalParsingLabel(),
                     observation.rawNumber,
                     observation.volume,
                 )
@@ -893,7 +992,7 @@ class ReconcileChapterEvidence internal constructor(
         val unsafeSourceEvidence = evidence.isProvisionalReadingEvidence() &&
             isUnsafeProvisionalChapterEvidence(
                 parsed,
-                evidence.rawLabel,
+                evidence.canonicalParsingLabel(),
                 evidence.rawNumber,
                 evidence.volume,
             )

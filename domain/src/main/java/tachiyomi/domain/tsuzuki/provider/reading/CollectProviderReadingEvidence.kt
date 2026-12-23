@@ -198,6 +198,34 @@ class CollectProviderReadingEvidence private constructor(
     suspend fun execute(canonicalTitleId: String): ProviderReadingEvidenceCollection =
         executeProgressively(canonicalTitleId) { it }
 
+    /**
+     * Exact current local source grants for mapping-only replay. This does not
+     * perform lookup or transport, promote a provisional association, or treat
+     * a cache observation as an editorial binding.
+     */
+    internal suspend fun replayableMangaAllRefs(canonicalTitleId: String): List<ProviderBindingRef> {
+        providerRegistry.awaitReady()
+        val targets = readingTargets()
+        val bindings = bindingRepository.getByTitle(canonicalTitleId)
+        val associations = workSourceAssociationRepository?.getByTitle(canonicalTitleId).orEmpty()
+        return (bindings.map { it.ref } + associations.map { it.ref }).distinct().filter { ref ->
+            val target = targets.singleOrNull {
+                it.registration.descriptor.id == ref.providerId && it.facetId == ref.facetId
+            } ?: return@filter false
+            if (ref.providerId.value != "app.tsuzuki.mangaall" ||
+                !MangaAllReadingIdentity.supportsRequestedLanguage(ref, target.registration.descriptor.version.code)
+            ) {
+                return@filter false
+            }
+            val preferred = bindings.singleOrNull { it.ref == ref }
+            if (preferred != null && preferredBindingStillCurrent(preferred) && !blocksCollection(preferred)) {
+                true
+            } else {
+                provisionalAssociationAuthorized(canonicalTitleId, ref)
+            }
+        }
+    }
+
     /** Publish each completed target independently of slower sibling facets. */
     suspend fun executeProgressively(
         canonicalTitleId: String,
