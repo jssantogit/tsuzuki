@@ -54,7 +54,9 @@ import tachiyomi.domain.tsuzuki.provider.reading.ProviderReadingDelivery
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderReadingDiagnosticScope
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderReadingLookupRequest
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderReadingPagesRequest
+import tachiyomi.domain.tsuzuki.provider.reading.ProviderReadingSourceAccessBlockReason
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderWorkDetailOutcome
+import tachiyomi.domain.tsuzuki.provider.reading.toProviderError
 
 class ScriptProviderReadingGatewayTest {
 
@@ -300,6 +302,93 @@ class ScriptProviderReadingGatewayTest {
             val denied = gateway.pages(id, request.copy(binding = binding.copy(facetId = "es-la")))
             (denied is ProviderCallResult.Failure) shouldBe true
             invocations shouldBe 1
+        }
+    }
+
+    @Test
+    fun `unconfigured source stops chapter and page calls without suppressing independent facets`() = runBlocking {
+        val id = ProviderId("app.tsuzuki.mangaall")
+        val fire = ProviderBindingRef(id, "en", "mangafire:work-fixture")
+        val dot = ProviderBindingRef(id, "en", "mangadot:317")
+        val blocked = ProviderCallResult.Failure(
+            ProviderReadingSourceAccessBlockReason.ACCESS_PREREQUISITE_MISSING.toProviderError(),
+        )
+        for (versionCode in 18L..19L) {
+            for (configured in listOf(false, true)) {
+                val versionName = if (versionCode == 18L) "0.7.5" else "0.7.6"
+                val active = activePackage.copy(
+                    versionCode = versionCode,
+                    parsed = activePackage.parsed.copy(
+                        manifest = manifest.copy(
+                            id = id.value,
+                            version = ProviderManifestVersion(versionName, versionCode),
+                            minHostApi = 2,
+                            permissions = ProviderManifestPermissions(
+                                network = ProviderManifestNetworkPermission(
+                                    origins = setOf("https://mangafire.to", "https://mangadot.net"),
+                                    localNetwork = false,
+                                ),
+                            ),
+                        ),
+                    ),
+                )
+                val descriptor = ProviderDescriptor(
+                    id = id,
+                    name = "MangaALL",
+                    version = ProviderVersion(versionName, versionCode),
+                    origin = ProviderOrigin.Repository("repo.example"),
+                    runtime = ProviderRuntimeKind.SCRIPT,
+                    capabilities = setOf(
+                        ProviderCapabilities.ReadingLookupV1,
+                        ProviderCapabilities.ReadingChaptersV1,
+                        ProviderCapabilities.ReadingPagesV1,
+                    ),
+                    permissions = ProviderPermissionSet(),
+                    settings = emptyList(),
+                    contentLanguages = setOf("en"),
+                )
+                val calls = mutableListOf<String>()
+                val reader = gateway(
+                    providerIdOverride = id,
+                    packageOverride = active,
+                    descriptorOverride = descriptor,
+                    hasMangaFireV2MaterialSource = configured,
+                ) { request, _, _, _ ->
+                    calls += request.capabilityId
+                    when (request.capabilityId) {
+                        "reading.lookup" -> ProviderRuntimeInvocationResponse.success(
+                            """{"items":[],"nextCursor":null}""",
+                        )
+                        else -> ProviderRuntimeInvocationResponse.failure(ProviderRuntimeFailureCode.HOST_ERROR)
+                    }
+                }
+                val shouldBlock = versionCode == 19L && !configured
+                reader.sourceAccessBlockReason(fire, versionCode) shouldBe if (shouldBlock) {
+                    ProviderReadingSourceAccessBlockReason.ACCESS_PREREQUISITE_MISSING
+                } else {
+                    null
+                }
+                val first = reader.chapters(id, ProviderReadingChaptersRequest(fire))
+                val second = reader.pages(id, ProviderReadingPagesRequest(fire, "mangafire:1"))
+                if (shouldBlock) {
+                    first shouldBe blocked
+                    second shouldBe blocked
+                    calls shouldBe emptyList()
+                } else {
+                    // Configuration presence is not a new grant or a promise of working access.
+                    (first as ProviderCallResult.Failure).error.code shouldBe ProviderErrorCode.HOST_ERROR
+                    (second as ProviderCallResult.Failure).error.code shouldBe ProviderErrorCode.HOST_ERROR
+                    calls shouldBe listOf("reading.chapters", "reading.pages")
+                }
+                calls.clear()
+                reader.sourceAccessBlockReason(dot, versionCode) shouldBe null
+                reader.sourceAccessBlockReason(fire.copy(providerId = providerId), versionCode) shouldBe null
+                reader.sourceAccessBlockReason(fire.copy(facetId = "es-la"), versionCode) shouldBe null
+                reader.sourceAccessBlockReason(fire, 20L) shouldBe null
+                reader.pages(id, ProviderReadingPagesRequest(dot, "mangadot:uploads:1"))
+                reader.lookup(id, ProviderReadingLookupRequest(titles = listOf("Fixture")))
+                calls shouldBe listOf("reading.pages", "reading.lookup")
+            }
         }
     }
 
@@ -925,6 +1014,7 @@ class ScriptProviderReadingGatewayTest {
         enabledCapabilitiesProvider: (() -> Set<ProviderCapabilityRef>)? = null,
         diagnostics: StructuredDiagnosticRecorder = NoOpStructuredDiagnosticRecorder,
         runtimeLimits: ProviderRuntimeLimitsDto = ProviderRuntimeLimitsDto(),
+        hasMangaFireV2MaterialSource: Boolean = false,
         invoke: suspend (
             ProviderRuntimeInvocationRequest,
             ByteArray,
@@ -972,6 +1062,7 @@ class ScriptProviderReadingGatewayTest {
             invocationIdFactory = { "reading-test" },
             managedResources = managedResources,
             diagnostics = diagnostics,
+            hasMangaFireV2MaterialSource = hasMangaFireV2MaterialSource,
         )
     }
 }

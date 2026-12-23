@@ -626,6 +626,7 @@ enum class DiagnosticProviderReaderOptionRejectionReason : DiagnosticSafeCode {
     SOURCE_LANGUAGE_MISSING,
     SOURCE_LANGUAGE_MISMATCH,
     SOURCE_KEY_OR_FACET_REJECTED,
+    ACCESS_PREREQUISITE_MISSING,
 }
 
 enum class DiagnosticReaderPresentationPhase : DiagnosticSafeCode {
@@ -884,6 +885,7 @@ enum class DiagnosticProviderReaderMappedSourceIneligibilityReason : DiagnosticS
     READING_CAPABILITY_MISSING,
     FACET_UNAVAILABLE,
     SOURCE_NOT_AUTHORIZED,
+    ACCESS_PREREQUISITE_MISSING,
     MIXED_REASONS,
 }
 

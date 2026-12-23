@@ -119,4 +119,8 @@ class ReaderCandidateFunnel {
 data class ReaderCandidateEvaluation(
     val options: List<ProviderChapterReadingOption>,
     val funnel: ReaderCandidateFunnel,
-)
+    val blockedOptions: List<ProviderChapterReadingOption> = emptyList(),
+) {
+    val selectorOptions: List<ProviderChapterReadingOption>
+        get() = options + blockedOptions
+}

@@ -315,6 +315,17 @@ data class ProviderReadingPagesRequest(
     }
 }
 
+/** A known local access constraint, not evidence that a remote source is down. */
+enum class ProviderReadingSourceAccessBlockReason {
+    ACCESS_PREREQUISITE_MISSING,
+}
+
+fun ProviderReadingSourceAccessBlockReason.toProviderError(): ProviderError = ProviderError(
+    code = ProviderErrorCode.AUTH_REQUIRED,
+    retryable = false,
+    accessBlockReason = this,
+)
+
 enum class ProviderErrorCode {
     UNAVAILABLE,
     HOST_ERROR,
@@ -357,10 +368,13 @@ data class ProviderError(
     val malformedStage: DiagnosticProviderMalformedResultStage? = null,
     /** Opt-in, closed Reader failure stage; absent for legacy v1 providers. */
     val pageFailureStage: DiagnosticProviderPageFailureStage? = null,
+    /** A Host-owned integration prerequisite, not a request for ordinary user login. */
+    val accessBlockReason: ProviderReadingSourceAccessBlockReason? = null,
 ) {
     init {
         require(malformedStage == null || code == ProviderErrorCode.MALFORMED_RESULT)
         require(pageFailureStage == null || code == ProviderErrorCode.SOURCE_READ_ERROR)
+        require(accessBlockReason == null || (code == ProviderErrorCode.AUTH_REQUIRED && !retryable))
         require(httpStatus == null || httpStatus in 100..599)
         require(httpStatus == null || sourceFailureCode != null)
         require(observedPageCount == null || observedPageCount in 0..5000)
@@ -372,6 +386,23 @@ sealed interface ProviderCallResult<out T> {
 
     data class Failure(val error: ProviderError) : ProviderCallResult<Nothing>
 }
+
+/**
+ * Optional Host-owned source preflight. A null result means no known local blocker;
+ * it is never evidence of current upstream availability or an access grant.
+ */
+interface ProviderReadingAccessPreflight {
+    fun sourceAccessBlockReason(
+        binding: ProviderBindingRef,
+        artifactVersionCode: Long,
+    ): ProviderReadingSourceAccessBlockReason?
+}
+
+fun ProviderReadingGateway.knownSourceAccessBlock(
+    binding: ProviderBindingRef,
+    artifactVersionCode: Long,
+): ProviderReadingSourceAccessBlockReason? =
+    (this as? ProviderReadingAccessPreflight)?.sourceAccessBlockReason(binding, artifactVersionCode)
 
 interface ProviderReadingGateway {
     /** Native source previews require an explicit, revocable installed Host grant. */

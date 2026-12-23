@@ -1333,6 +1333,7 @@ Selecione uma entrada para migrar ou adicionar mesmo assim.</string>
     <string name="tsuzuki_reader_no_chapters">Nenhum capítulo disponível</string>
     <string name="tsuzuki_reader_source_failed">Falha na fonte</string>
     <string name="tsuzuki_reader_source_unavailable">Fonte indisponível</string>
+    <string name="tsuzuki_reader_access_integration_required">Requer integração de acesso autorizada</string>
     <string name="tsuzuki_reader_p2p_required">Permissão de ponto a ponto necessária</string>
     <string name="tsuzuki_reader_retry">Tentar novamente</string>
     <string name="tsuzuki_reader_find_source">Encontrar uma fonte</string>

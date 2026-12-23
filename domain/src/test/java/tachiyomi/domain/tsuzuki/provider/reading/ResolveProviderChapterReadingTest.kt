@@ -1676,6 +1676,113 @@ class ResolveProviderChapterReadingTest {
     }
 
     @Test
+    fun `access blocked history stays visible but cannot become a delivery`() = runBlocking {
+        val id = ProviderId("app.tsuzuki.mangaall")
+        val fire = binding.copy(
+            id = "fire-history",
+            ref = ProviderBindingRef(id, "en", "mangafire:work-fixture"),
+            verification = ProviderBindingVerification.USER_CONFIRMED,
+        )
+        val ball = binding.copy(
+            id = "ball-history",
+            ref = ProviderBindingRef(id, "en", "mangaball:work-fixture"),
+            verification = ProviderBindingVerification.USER_CONFIRMED,
+        )
+        val initial = readingRegistration(provider = id)
+        val registration = initial.copy(
+            descriptor = initial.descriptor.copy(version = ProviderVersion("0.7.6", 19)),
+        )
+        val rows = listOf(
+            evidence(fire, "mangafire:101", chapter.id),
+            evidence(ball, "mangaball:202", chapter.id),
+            evidence(fire, "mangafire:invalid-language", chapter.id),
+        ).mapIndexed { index, row ->
+            row.copy(
+                evidence = row.evidence.copy(
+                    providerMetadata = ProviderEvidenceMetadata(language = if (index == 2) "es" else "en"),
+                ),
+            )
+        }
+        val accessBlock = ProviderReadingSourceAccessBlockReason.ACCESS_PREREQUISITE_MISSING
+        var materialConfigured = false
+        var pageCalls = 0
+        val unavailableGateway = gateway { error("delegated pages not expected") }
+        val sourceGateway = object : ProviderReadingGateway by unavailableGateway, ProviderReadingAccessPreflight {
+            override fun sourceAccessBlockReason(
+                binding: ProviderBindingRef,
+                artifactVersionCode: Long,
+            ): ProviderReadingSourceAccessBlockReason? =
+                accessBlock.takeIf {
+                    !materialConfigured && artifactVersionCode == 19L &&
+                        MangaAllReadingIdentity.sourceId(binding) == "mangafire"
+                }
+
+            override suspend fun pages(
+                providerId: ProviderId,
+                request: ProviderReadingPagesRequest,
+            ): ProviderCallResult<ProviderReadingDelivery> {
+                pageCalls++
+                request.binding shouldBe ball.ref
+                return ProviderCallResult.Failure(ProviderError(ProviderErrorCode.SOURCE_READ_ERROR, false))
+            }
+        }
+        val registry = DefaultProviderRegistry(registrations = { listOf(registration) })
+        val reader = resolver(
+            bindings = listOf(fire, ball),
+            evidence = rows,
+            providerRegistry = registry,
+            gateway = sourceGateway,
+        )
+        val available = reader.options(chapter.id)
+        available.single().bindingRef() shouldBe ball.ref
+        val selector = reader.selectorOptions(chapter.id)
+        selector.size shouldBe 2
+        val blocked = selector.single { it.bindingRef() == fire.ref }
+        blocked.accessBlockReason shouldBe accessBlock
+        blocked.readerSourceKey shouldBe blocked.copy(accessBlockReason = null).readerSourceKey
+        reader.uniqueUserConfirmedOption(chapter.id, selector)?.bindingRef() shouldBe ball.ref
+
+        val evaluation = reader.optionsWithFunnel(chapter.id)
+        evaluation.options shouldBe available
+        evaluation.blockedOptions shouldBe listOf(blocked)
+        val fireCounts = evaluation.funnel.facets.getValue(ReaderCandidateFacet.from(fire.ref))
+        fireCounts.knownWorks shouldBe 1
+        fireCounts.eligibleWorks shouldBe 0
+        fireCounts.preDedup shouldBe 0
+        fireCounts.finalOptions shouldBe 0
+        val rejection = ProviderReadingOptionRejection(ProviderReadingOptionRejectionReason.ACCESS_PREREQUISITE_MISSING)
+        fireCounts.rejections[rejection] shouldBe 1
+        reader.delivery(blocked) shouldBe ProviderCallResult.Failure(accessBlock.toProviderError())
+        reader.delivery(blocked.copy(accessBlockReason = null)) shouldBe
+            ProviderCallResult.Failure(accessBlock.toProviderError())
+        reader.delivery(available.single()) shouldBe
+            ProviderCallResult.Failure(ProviderError(ProviderErrorCode.SOURCE_READ_ERROR, false))
+        pageCalls shouldBe 1
+
+        val onlyBlocked = resolver(
+            bindings = listOf(fire),
+            evidence = rows.filter { it.evidence.producerId == fire.ref.evidenceProducerId() },
+            providerRegistry = registry,
+            gateway = sourceGateway,
+        )
+        onlyBlocked.options(chapter.id) shouldBe emptyList()
+        onlyBlocked.selectorOptions(chapter.id).single().accessBlockReason shouldBe accessBlock
+        val noMatch = onlyBlocked.auditNoMatch(chapter.id)
+        noMatch.mappedEvidenceCount shouldBe 2
+        noMatch.mappedKnownSourceCount shouldBe 1
+        noMatch.mappedActiveSourceCount shouldBe 0
+        noMatch.mappedSourceIneligibilityReason shouldBe
+            ProviderReadingMappedSourceIneligibilityReason.ACCESS_PREREQUISITE_MISSING
+
+        // A later legitimate configuration can expose the same persisted identity; no rows were removed.
+        materialConfigured = true
+        val restored = reader.options(chapter.id).single { it.bindingRef() == fire.ref }
+        restored.readerSourceKey shouldBe blocked.readerSourceKey
+        reader.optionsWithFunnel(chapter.id).blockedOptions shouldBe emptyList()
+        pageCalls shouldBe 1
+    }
+
+    @Test
     fun `inventory audit distinguishes unmapped and unpresented rows without Reader chapter`() = runBlocking {
         val mangaAll = binding.copy(
             ref = ProviderBindingRef(ProviderId("app.tsuzuki.mangaall"), "en", "mangadot:317"),

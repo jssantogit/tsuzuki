@@ -182,6 +182,10 @@ class ProviderHostInvocationFactory(
 
     private val context = context.applicationContext
 
+    /** Configuration presence only; never accesses or reports the session material. */
+    internal val hasMangaFireV2MaterialSource: Boolean
+        get() = mangaFireV2MaterialSource != null
+
     fun create(
         policy: ProviderHostInvocationPolicy,
         invocationTimeoutMs: Long = ProviderRuntimeLimitsDto().wallClockTimeoutMs,

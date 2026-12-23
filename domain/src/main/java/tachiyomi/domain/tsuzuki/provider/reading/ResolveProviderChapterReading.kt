@@ -41,6 +41,8 @@ data class ProviderChapterReadingOption(
     val providerChapterId: String,
     /** Attribution from observed chapter evidence, not work-search candidates. */
     val scanlationGroup: String? = null,
+    /** Historical identity remains useful to the selector, but is not a selectable source. */
+    val accessBlockReason: ProviderReadingSourceAccessBlockReason? = null,
 ) {
     init {
         require(canonicalChapterId.isNotBlank()) { "Canonical chapter ID must not be blank" }
@@ -112,6 +114,7 @@ enum class ProviderReadingMappedSourceIneligibilityReason {
     READING_CAPABILITY_MISSING,
     FACET_UNAVAILABLE,
     SOURCE_NOT_AUTHORIZED,
+    ACCESS_PREREQUISITE_MISSING,
     MIXED_REASONS,
 }
 
@@ -159,6 +162,7 @@ enum class ProviderReadingOptionRejectionReason {
     SOURCE_LANGUAGE_MISSING,
     SOURCE_LANGUAGE_MISMATCH,
     SOURCE_KEY_OR_FACET_REJECTED,
+    ACCESS_PREREQUISITE_MISSING,
 }
 
 /** Closed explanation for a known persisted source row that lacks a current Reader grant. */
@@ -231,6 +235,10 @@ class ResolveProviderChapterReading(
     suspend fun options(canonicalChapterId: String): List<ProviderChapterReadingOption> =
         evaluateOptions(canonicalChapterId)
 
+    /** Disabled historical options are for display only, never automatic delivery. */
+    suspend fun selectorOptions(canonicalChapterId: String): List<ProviderChapterReadingOption> =
+        evaluateOptions(canonicalChapterId, includeAccessBlocked = true)
+
     /** Invalidation only: the caller evaluates the same authoritative option pipeline. */
     fun observeOptionInvalidations(canonicalTitleId: String, canonicalChapterId: String): Flow<Unit> =
         merge(
@@ -246,8 +254,12 @@ class ResolveProviderChapterReading(
     /** Observe the same evaluation that supplies the selector, without a second repository read. */
     suspend fun optionsWithFunnel(canonicalChapterId: String): ReaderCandidateEvaluation {
         val funnel = ReaderCandidateFunnel()
-        val options = evaluateOptions(canonicalChapterId, funnel = funnel)
-        return ReaderCandidateEvaluation(options, funnel)
+        val candidates = evaluateOptions(canonicalChapterId, funnel = funnel, includeAccessBlocked = true)
+        return ReaderCandidateEvaluation(
+            options = candidates.filter { it.accessBlockReason == null },
+            funnel = funnel,
+            blockedOptions = candidates.filter { it.accessBlockReason != null },
+        )
     }
 
     /**
@@ -382,6 +394,7 @@ class ResolveProviderChapterReading(
         canonicalChapterId: String,
         funnel: ReaderCandidateFunnel? = null,
         audit: ((ProviderBindingRef?, ProviderReadingOptionRejection) -> Unit)? = null,
+        includeAccessBlocked: Boolean = false,
     ): List<ProviderChapterReadingOption> {
         val chapter = canonicalChapterRepository.getById(canonicalChapterId) ?: return emptyList()
         providerRegistry.awaitReady()
@@ -463,7 +476,9 @@ class ResolveProviderChapterReading(
             }
         }
         funnel?.let { counts ->
-            knownRefs.forEach { (producer, ref) -> counts.work(ref, producer in sources) }
+            knownRefs.forEach { (producer, ref) ->
+                counts.work(ref, producer in sources && sourceAccessBlock(ref, registrations) == null)
+            }
         }
         // The detailed MangaALL-only audit has no work to do for other
         // providers. Avoid a second diagnostic evidence scan in that case.
@@ -553,7 +568,13 @@ class ResolveProviderChapterReading(
                     }
                     return@mapNotNull reject(persisted, reason)
                 }
-                funnel?.accepted(ref)
+                val accessBlock = sourceAccessBlock(ref, registrations)
+                if (accessBlock != null) {
+                    reject(persisted, ProviderReadingOptionRejectionReason.ACCESS_PREREQUISITE_MISSING)
+                    if (!includeAccessBlocked) return@mapNotNull null
+                } else {
+                    funnel?.accepted(ref)
+                }
                 ProviderChapterReadingOption(
                     canonicalChapterId = canonicalChapterId,
                     bindingId = bindingId,
@@ -563,6 +584,7 @@ class ResolveProviderChapterReading(
                     providerChapterId = providerChapterId,
                     scanlationGroup = persisted.evidence.providerMetadata?.scanlationGroup
                         ?.trim()?.takeIf(String::isNotBlank),
+                    accessBlockReason = accessBlock,
                 )
             }
             .groupBy(ProviderChapterReadingOption::readerSourceKey)
@@ -581,7 +603,9 @@ class ResolveProviderChapterReading(
                 ),
             )
             .toList()
-        funnel?.let { counts -> options.forEach { counts.final(it.bindingRef()) } }
+        funnel?.let { counts ->
+            options.filter { it.accessBlockReason == null }.forEach { counts.final(it.bindingRef()) }
+        }
         return options
     }
 
@@ -705,7 +729,8 @@ class ResolveProviderChapterReading(
             .associateBy { it.id }
         return options.filter { option ->
             val binding = confirmed[option.bindingId]
-            option.canonicalChapterId == canonicalChapterId &&
+            option.accessBlockReason == null &&
+                option.canonicalChapterId == canonicalChapterId &&
                 binding != null &&
                 binding.canonicalTitleId == chapter.canonicalTitleId &&
                 binding.ref == option.bindingRef()
@@ -758,6 +783,7 @@ class ResolveProviderChapterReading(
                             )
                 }
                 .filter { registrations[it.ref.providerId]?.isEligibleForReading(it.ref) == true }
+                .filter { sourceAccessBlock(it.ref, registrations) == null }
                 .forEach { add(it.ref.evidenceProducerId()) }
 
             associations
@@ -768,6 +794,7 @@ class ResolveProviderChapterReading(
                         allBindings.none { it.ref == source.ref && it.needsBibliographicRevalidation(source) }
                 }
                 .filter { registrations[it.ref.providerId]?.isEligibleForReading(it.ref) == true }
+                .filter { sourceAccessBlock(it.ref, registrations) == null }
                 .forEach { add(it.ref.evidenceProducerId()) }
         }
 
@@ -799,7 +826,8 @@ class ResolveProviderChapterReading(
         }
         val mappedKnownRefs = mapped.map { it.evidence.producerId }.distinct().mapNotNull(knownRefs::get)
         val mappedActiveCount = mappedKnownRefs.count { ref ->
-            registrations[ref.providerId]?.isEligibleForReading(ref) == true
+            registrations[ref.providerId]?.isEligibleForReading(ref) == true &&
+                sourceAccessBlock(ref, registrations) == null
         }
         val missingProviderFamilies = mappedKnownRefs.asSequence()
             .filter { it.providerId !in registrations }
@@ -942,11 +970,15 @@ class ResolveProviderChapterReading(
     ): ProviderCallResult<ProviderReadingDelivery> {
         // Group credit is display metadata, not chapter identity. A corrected
         // scanlation-group name must not invalidate the exact selected source.
-        val current = options(option.canonicalChapterId)
+        val current = selectorOptions(option.canonicalChapterId)
             .firstOrNull {
-                it.copy(scanlationGroup = null) == option.copy(scanlationGroup = null)
+                it.copy(scanlationGroup = null, accessBlockReason = null) ==
+                    option.copy(scanlationGroup = null, accessBlockReason = null)
             }
             ?: return unavailable()
+        current.accessBlockReason?.let { reason ->
+            return ProviderCallResult.Failure(reason.toProviderError())
+        }
 
         val result = gateway.pages(
             providerId = current.providerId,
@@ -1053,6 +1085,8 @@ class ResolveProviderChapterReading(
                 ProviderReadingMappedSourceIneligibilityReason.FACET_UNAVAILABLE
             registration.facets.isNotEmpty() && registration.facets.none { it.facetId == ref.facetId } ->
                 ProviderReadingMappedSourceIneligibilityReason.FACET_UNAVAILABLE
+            sourceAccessBlock(ref, registrations) != null ->
+                ProviderReadingMappedSourceIneligibilityReason.ACCESS_PREREQUISITE_MISSING
             else -> ProviderReadingMappedSourceIneligibilityReason.SOURCE_NOT_AUTHORIZED
         }
     }
@@ -1132,6 +1166,14 @@ class ResolveProviderChapterReading(
         }
         return ProviderReadingSourceAuthorizationRejectionReason.SOURCE_REFERENCE_NOT_CURRENT
     }
+
+    private fun sourceAccessBlock(
+        ref: ProviderBindingRef,
+        registrations: Map<ProviderId, ProviderRegistration>,
+    ): ProviderReadingSourceAccessBlockReason? =
+        registrations[ref.providerId]?.descriptor?.version?.code?.let { versionCode ->
+            gateway.knownSourceAccessBlock(ref, versionCode)
+        }
 
     private fun ProviderRegistration.isEligibleForReading(ref: ProviderBindingRef): Boolean =
         (

@@ -53,6 +53,9 @@ class ProviderRuntimeClient(
     private val bindingIdleTimeoutMs: Long = 8_000L,
 ) {
 
+    internal val hasMangaFireV2MaterialSource: Boolean
+        get() = hostInvocationFactory.hasMangaFireV2MaterialSource
+
     private val context = context.applicationContext
     private val inventoryContinuations = MangaAllInventoryContinuationCache()
 

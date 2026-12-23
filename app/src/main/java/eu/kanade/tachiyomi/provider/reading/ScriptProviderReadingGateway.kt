@@ -54,14 +54,17 @@ import tachiyomi.domain.tsuzuki.provider.reading.ProviderManagedResourceRef
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderManagedResourceResolver
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderPage
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderPageRequest
+import tachiyomi.domain.tsuzuki.provider.reading.ProviderReadingAccessPreflight
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderReadingChaptersRequest
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderReadingDelivery
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderReadingDiagnosticScope
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderReadingGateway
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderReadingLookupRequest
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderReadingPagesRequest
+import tachiyomi.domain.tsuzuki.provider.reading.ProviderReadingSourceAccessBlockReason
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderWorkCandidate
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderWorkDetailOutcome
+import tachiyomi.domain.tsuzuki.provider.reading.toProviderError
 import java.util.UUID
 import kotlin.coroutines.coroutineContext
 
@@ -133,7 +136,8 @@ class ScriptProviderReadingGateway internal constructor(
     /** Test-only; the public production constructor NEVER enables unsigned archives. */
     private val allowUnsignedMangaAllV2Fixtures: Boolean = false,
     private val diagnostics: StructuredDiagnosticRecorder = NoOpStructuredDiagnosticRecorder,
-) : ProviderReadingGateway {
+    private val hasMangaFireV2MaterialSource: Boolean = false,
+) : ProviderReadingGateway, ProviderReadingAccessPreflight {
 
     constructor(
         registry: ProviderRegistry,
@@ -151,6 +155,7 @@ class ScriptProviderReadingGateway internal constructor(
         managedResources = managedResources,
         enableExperimentalMangaAllV2 = enableExperimentalMangaAllV2,
         diagnostics = diagnostics,
+        hasMangaFireV2MaterialSource = runtimeClient.hasMangaFireV2MaterialSource,
     )
 
     private val json = Json {
@@ -158,6 +163,20 @@ class ScriptProviderReadingGateway internal constructor(
         explicitNulls = false
         ignoreUnknownKeys = false
     }
+
+    override fun sourceAccessBlockReason(
+        binding: ProviderBindingRef,
+        artifactVersionCode: Long,
+    ): ProviderReadingSourceAccessBlockReason? =
+        if (!hasMangaFireV2MaterialSource &&
+            artifactVersionCode == 19L &&
+            MangaAllReadingIdentity.sourceId(binding) == "mangafire" &&
+            MangaAllReadingIdentity.supportsRequestedLanguage(binding, artifactVersionCode)
+        ) {
+            ProviderReadingSourceAccessBlockReason.ACCESS_PREREQUISITE_MISSING
+        } else {
+            null
+        }
 
     override suspend fun supportsNativeChapterCoverage(
         binding: ProviderBindingRef,
@@ -417,6 +436,7 @@ class ScriptProviderReadingGateway internal constructor(
                 ),
             ),
             packageGate = { active -> supportsActiveFacet(request.binding, active.versionCode) },
+            accessPreflightBinding = request.binding,
             nativeChapterStart = request.cursor == null &&
                 request.binding.facetId in setOf("en", "pt-br", "pt", "es") &&
                 request.binding.externalWorkId.matches(Regex("mangadot:[1-9][0-9]{0,15}")),
@@ -459,6 +479,7 @@ class ScriptProviderReadingGateway internal constructor(
                 ),
             ),
             packageGate = { active -> supportsActiveFacet(request.binding, active.versionCode) },
+            accessPreflightBinding = request.binding,
         ) { value, active ->
             val decoded = json.decodeFromString<PagesResultDto>(value)
             when (decoded.type) {
@@ -536,6 +557,7 @@ class ScriptProviderReadingGateway internal constructor(
         capability: ProviderCapabilityRef,
         inputJson: String,
         packageGate: (ActiveProviderScriptPackage) -> Boolean = { true },
+        accessPreflightBinding: ProviderBindingRef? = null,
         recheckPackageAfterInvocation: Boolean = false,
         nativeChapterStart: Boolean = false,
         initialLookupPage: Boolean = false,
@@ -563,6 +585,11 @@ class ScriptProviderReadingGateway internal constructor(
 
         if (!matchesRegistration(registration, active, capability) || !packageGate(active)) {
             return unavailable()
+        }
+        accessPreflightBinding?.let { binding ->
+            sourceAccessBlockReason(binding, active.versionCode)?.let { reason ->
+                return ProviderCallResult.Failure(reason.toProviderError())
+            }
         }
 
         val invocationId = invocationIdFactory()

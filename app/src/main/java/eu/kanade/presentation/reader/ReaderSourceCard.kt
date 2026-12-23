@@ -68,6 +68,12 @@ internal fun readerReleaseGroups(
         .groupBy { Triple(it.contentSourceId, it.facetId, it.externalWorkId) }
         .values.toList()
 
+internal fun readerHasSelectableProviderOptions(groups: List<List<ProviderChapterReadingOption>>): Boolean =
+    groups.any { releases -> releases.any { it.accessBlockReason == null } }
+
+internal fun readerReleaseGroupIsAccessBlocked(releases: List<ProviderChapterReadingOption>): Boolean =
+    releases.isNotEmpty() && releases.all { it.accessBlockReason != null }
+
 @Composable
 fun ColumnScope.ReaderSourceCard(
     state: ContentSelectorScreenState,
@@ -97,8 +103,11 @@ fun ColumnScope.ReaderSourceCard(
         val colors = defaultSkinColors()
         val displayLocale = LocalConfiguration.current.locales[0] ?: Locale.getDefault()
         val groups = remember(providerOptions) { readerReleaseGroups(providerOptions) }
-        val hasVisibleProviderOptions = groups.isNotEmpty()
-        val activeProvider = providerOptions.firstOrNull { it.readerSourceKey == activeProviderSourceKey }
+        val hasVisibleProviderOptions = readerHasSelectableProviderOptions(groups)
+        val hasAccessBlockedOptions = groups.any { releases -> releases.any { it.accessBlockReason != null } }
+        val activeProvider = providerOptions.firstOrNull {
+            it.readerSourceKey == activeProviderSourceKey && it.accessBlockReason == null
+        }
         val verifiedSourceLabel = activeProvider?.let { option ->
             readerProviderSourceName(option.contentSourceId)?.let { name ->
                 listOfNotNull(
@@ -152,7 +161,7 @@ fun ColumnScope.ReaderSourceCard(
             )
         }
 
-        if (hasVisibleProviderOptions) {
+        if (groups.isNotEmpty()) {
             Text(
                 text = "MangaAll",
                 style = MaterialTheme.typography.labelMedium,
@@ -183,14 +192,26 @@ fun ColumnScope.ReaderSourceCard(
                     val first = releases.first()
                     val displaySourceName = displaySourceNames[index]
                     val language = readerLanguageLabel(first.facetId, displayLocale)
-                    if (releases.size == 1) {
+                    if (readerReleaseGroupIsAccessBlocked(releases)) {
+                        item(key = "blocked:${first.readerSourceKey}") {
+                            ReaderSourceOptionRow(
+                                name = displaySourceName,
+                                language = language,
+                                group = null,
+                                active = false,
+                                enabled = false,
+                                unavailability = stringResource(MR.strings.tsuzuki_reader_access_integration_required),
+                                onClick = {},
+                            )
+                        }
+                    } else if (releases.size == 1) {
                         item(key = first.readerSourceKey) {
                             ReaderSourceOptionRow(
                                 name = displaySourceName,
                                 language = language,
                                 group = first.scanlationGroup,
                                 active = activeProviderSourceKey == first.readerSourceKey,
-                                enabled = !selectionInProgress,
+                                enabled = !selectionInProgress && first.accessBlockReason == null,
                                 onClick = { onSelectProvider(first) },
                             )
                         }
@@ -237,8 +258,12 @@ fun ColumnScope.ReaderSourceCard(
                                     name = stringResource(MR.strings.tsuzuki_reader_release_option, releaseIndex + 1),
                                     language = language,
                                     group = option.scanlationGroup,
-                                    active = activeProviderSourceKey == option.readerSourceKey,
-                                    enabled = !selectionInProgress,
+                                    active = activeProviderSourceKey == option.readerSourceKey &&
+                                        option.accessBlockReason == null,
+                                    enabled = !selectionInProgress && option.accessBlockReason == null,
+                                    unavailability = option.accessBlockReason?.let {
+                                        stringResource(MR.strings.tsuzuki_reader_access_integration_required)
+                                    },
                                     onClick = { onSelectProvider(option) },
                                 )
                             }
@@ -270,6 +295,7 @@ fun ColumnScope.ReaderSourceCard(
                             null
                         },
                         enabled = !selectionInProgress,
+                        showRetry = !hasAccessBlockedOptions,
                     )
                 } else {
                     if (state.options.isNotEmpty()) {
@@ -336,6 +362,7 @@ fun ColumnScope.ReaderSourceCard(
                             null
                         },
                         enabled = !selectionInProgress,
+                        showRetry = !hasAccessBlockedOptions,
                     )
                 }
             }
@@ -351,6 +378,7 @@ private fun ReaderSourceOptionRow(
     active: Boolean,
     enabled: Boolean,
     onClick: () -> Unit,
+    unavailability: String? = null,
 ) {
     val colors = defaultSkinColors()
     val details = listOfNotNull(
@@ -358,6 +386,7 @@ private fun ReaderSourceOptionRow(
         group?.trim()?.takeIf(String::isNotBlank)?.let {
             stringResource(MR.strings.tsuzuki_reader_scanlation_group, it)
         },
+        unavailability,
     ).joinToString(" · ")
     Row(
         modifier = Modifier.fillMaxWidth()
@@ -371,7 +400,11 @@ private fun ReaderSourceOptionRow(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            Text(name, style = MaterialTheme.typography.bodyLarge, color = colors.foreground)
+            Text(
+                text = name,
+                style = MaterialTheme.typography.bodyLarge,
+                color = if (enabled) colors.foreground else colors.secondary,
+            )
             if (details.isNotBlank()) {
                 Text(
                     details,
@@ -553,6 +586,7 @@ private fun UnavailableActions(
     onFindSource: () -> Unit,
     onChooseEdition: (() -> Unit)?,
     enabled: Boolean,
+    showRetry: Boolean = true,
 ) {
     val colors = defaultSkinColors()
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -571,12 +605,14 @@ private fun UnavailableActions(
             )
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            DefaultSkinPrimaryButton(
-                text = stringResource(MR.strings.tsuzuki_reader_retry),
-                onClick = onRetry,
-                enabled = enabled,
-                modifier = Modifier.weight(1f),
-            )
+            if (showRetry) {
+                DefaultSkinPrimaryButton(
+                    text = stringResource(MR.strings.tsuzuki_reader_retry),
+                    onClick = onRetry,
+                    enabled = enabled,
+                    modifier = Modifier.weight(1f),
+                )
+            }
             DefaultSkinSecondaryButton(
                 text = stringResource(MR.strings.tsuzuki_reader_find_source),
                 onClick = onFindSource,

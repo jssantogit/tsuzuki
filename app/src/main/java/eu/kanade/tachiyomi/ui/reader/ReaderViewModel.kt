@@ -1097,9 +1097,10 @@ class ReaderViewModel(
         var outcome = DiagnosticOutcome.SUCCEEDED
         val options = try {
             val resolved = if (trace != null) {
-                resolveProviderChapterReading.optionsWithFunnel(canonicalChapterId).also { evaluation = it }.options
+                resolveProviderChapterReading.optionsWithFunnel(canonicalChapterId)
+                    .also { evaluation = it }.selectorOptions
             } else {
-                resolveProviderChapterReading.options(canonicalChapterId)
+                resolveProviderChapterReading.selectorOptions(canonicalChapterId)
             }
             resolved.filter { it.providerId.value == "app.tsuzuki.mangaall" }
         } catch (error: CancellationException) {
@@ -1117,6 +1118,7 @@ class ReaderViewModel(
             logcat(LogPriority.ERROR, error) { "Failed to query MangaAll Reader source alternatives" }
             emptyList()
         }
+        val selectableOptions = options.filter { it.accessBlockReason == null }
         var retainedCount = 0
         val published = try {
             withUIContext {
@@ -1126,7 +1128,7 @@ class ReaderViewModel(
                     providerSourceRefreshGeneration.get() == generation
                 ) {
                     if (outcome == DiagnosticOutcome.FAILED) {
-                        retainedCount = current.providerSourceOptions.size
+                        retainedCount = current.providerSourceOptions.count { it.accessBlockReason == null }
                         false
                     } else {
                         mutableState.update { it.copy(providerSourceOptions = options) }
@@ -1142,7 +1144,7 @@ class ReaderViewModel(
                 canonicalChapterId,
                 started,
                 DiagnosticOutcome.CANCELLED,
-                options,
+                selectableOptions,
                 evaluation,
             )
             throw error
@@ -1150,7 +1152,7 @@ class ReaderViewModel(
         val publication = when {
             outcome == DiagnosticOutcome.FAILED -> outcome
             !published -> DiagnosticOutcome.SKIPPED
-            options.isEmpty() -> DiagnosticOutcome.EMPTY
+            selectableOptions.isEmpty() -> DiagnosticOutcome.EMPTY
             else -> DiagnosticOutcome.SUCCEEDED
         }
         recordReaderCandidatePublication(
@@ -1158,7 +1160,7 @@ class ReaderViewModel(
             canonicalChapterId,
             started,
             publication,
-            options,
+            selectableOptions,
             evaluation,
             retainedCount,
         )
@@ -1302,7 +1304,10 @@ class ReaderViewModel(
         if (
             option.canonicalChapterId != selector.canonicalChapterId ||
             option.providerId.value != "app.tsuzuki.mangaall" ||
-            mutableState.value.providerSourceOptions.none { it.readerSourceKey == option.readerSourceKey } ||
+            option.accessBlockReason != null ||
+            mutableState.value.providerSourceOptions.none {
+                it.readerSourceKey == option.readerSourceKey && it.accessBlockReason == null
+            } ||
             contentSelectionInProgress
         ) {
             return
