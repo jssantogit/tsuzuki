@@ -282,6 +282,8 @@ internal fun smokeFailureReason(error: Throwable): String = when ((error as? Ill
         "INDEPENDENT_IDENTITY_CONFLICT"
     "Current search details conflict with an independent catalog identity" ->
         "CURRENT_SEARCH_IDENTITY_CONFLICT"
+    "Independent catalog details conflict with the requested identity" ->
+        "INDEPENDENT_IDENTITY_CONFLICT"
     else -> error.javaClass.simpleName
 }
 

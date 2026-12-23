@@ -83,6 +83,9 @@ class MangaAllSmokeReportTest {
             IllegalStateException("Current search details conflict with an independent catalog identity"),
         ) shouldBe "CURRENT_SEARCH_IDENTITY_CONFLICT"
         smokeFailureReason(
+            IllegalStateException("Independent catalog details conflict with the requested identity"),
+        ) shouldBe "INDEPENDENT_IDENTITY_CONFLICT"
+        smokeFailureReason(
             IllegalStateException("Do not export arbitrary exception text"),
         ) shouldBe "IllegalStateException"
     }
