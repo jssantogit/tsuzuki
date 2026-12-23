@@ -1538,7 +1538,7 @@ class SearchIntegrationsTest {
     }
 
     @Test
-    fun `native search details must publish both exact names before adding independent result`() = runTest {
+    fun `native details recover lower ranked summaries without resolving ambiguity`() = runTest {
         val primary = CatalogItem(
             "kitsu",
             "54237",
@@ -1553,6 +1553,8 @@ class SearchIntegrationsTest {
             format = CatalogItemFormat.MANHUA,
         )
         val unrelated = summary.copy(providerId = "unrelated", title = "Unrelated popular result")
+        val third = unrelated.copy(providerId = "third")
+        val outOfBudget = unrelated.copy(providerId = "out-of-budget")
         var verified = true
         var secondVerified = false
         val requested = mutableListOf<String>()
@@ -1572,6 +1574,7 @@ class SearchIntegrationsTest {
                         ),
                     )
                 }
+                if (externalId == third.providerId) return Result.success(third)
                 externalId shouldBe summary.providerId
                 return Result.success(
                     summary.copy(
@@ -1589,7 +1592,7 @@ class SearchIntegrationsTest {
             override val integrationId = IntegrationId("mangaupdates")
             override suspend fun search(query: CatalogQuery): Result<CatalogPage> = Result.success(
                 if (query.query == "末世凡人") {
-                    CatalogPage(listOf(unrelated, summary), false)
+                    CatalogPage(listOf(unrelated, summary, third, outOfBudget), false)
                 } else {
                     CatalogPage(emptyList(), false)
                 },
@@ -1598,7 +1601,7 @@ class SearchIntegrationsTest {
         val search = SearchIntegrations(registry(kitsu, mu, metadataProviders = listOf(details)))
         val query = CatalogQuery(query = primary.title, sort = CatalogSort.RELEVANCE)
         val recovered = search.executeBaseProgressivelyWithNativeRows(query) {}
-        requested.toSet() shouldBe setOf(unrelated.providerId, summary.providerId)
+        requested.toSet() shouldBe setOf(unrelated.providerId, summary.providerId, third.providerId)
         recovered.map { it.provider } shouldBe listOf("kitsu", "mangaupdates")
         recovered.last().authors shouldBe listOf("Fixture Creator")
         recovered.last().externalIds.keys.any { it == "kitsu" } shouldBe false
