@@ -29,6 +29,15 @@ class MangaAllHttpDiagnosticRouteTest {
         route(ProviderHttpMethod.GET, "https://mangafire.to/api/chapters/chapter-123") shouldBe
             ProviderMangaAllHttpOperation.READER_ACCESS
 
+        route(ProviderHttpMethod.GET, "https://mangafire.to/api/v2/titles?keyword=example") shouldBe
+            ProviderMangaAllHttpOperation.SEARCH
+        route(ProviderHttpMethod.GET, "https://mangafire.to/api/v2/titles/example-work") shouldBe
+            ProviderMangaAllHttpOperation.DETAIL
+        route(ProviderHttpMethod.GET, "https://mangafire.to/api/v2/titles/example-work/chapters") shouldBe
+            ProviderMangaAllHttpOperation.INVENTORY
+        route(ProviderHttpMethod.GET, "https://mangafire.to/api/v2/chapters/chapter-123") shouldBe
+            ProviderMangaAllHttpOperation.READER_ACCESS
+
         route(ProviderHttpMethod.POST, "https://official-website-api.webcomicsapp.com/api/web/v4/book/search") shouldBe
             ProviderMangaAllHttpOperation.SEARCH
         route(ProviderHttpMethod.POST, "https://official-website-api.webcomicsapp.com/api/web/v4/book/info") shouldBe
@@ -52,6 +61,9 @@ class MangaAllHttpDiagnosticRouteTest {
         route("app.tsuzuki.mangaall", ProviderHttpMethod.POST, "https://mangadot.net/api/search") shouldBe null
         route("app.tsuzuki.mangaall", ProviderHttpMethod.GET, "https://mangadot.net/api/manga/0") shouldBe null
         route("app.tsuzuki.mangaall", ProviderHttpMethod.GET, "https://mangafire.to/api/titles/a/extra") shouldBe null
+        route("app.tsuzuki.mangaall", ProviderHttpMethod.GET, "https://mangafire.to/api/v2/titles/a/extra") shouldBe
+            null
+        route("app.tsuzuki.mangaall", ProviderHttpMethod.GET, "https://mangafire.to/api/v3/titles") shouldBe null
         route(
             "app.tsuzuki.mangaall",
             ProviderHttpMethod.POST,

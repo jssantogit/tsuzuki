@@ -15,9 +15,9 @@ internal object MangaAllHttpDiagnosticRoute {
     private val mangaDotInventory = Regex("/api/manga/$mangaDotId/chapters/list")
     private val mangaDotReader = Regex("/api/(?:uploads|chapters)/$mangaDotId/images")
     private val mangaFireSlug = "[a-zA-Z0-9_-]{1,128}"
-    private val mangaFireDetail = Regex("/api/titles/$mangaFireSlug")
-    private val mangaFireInventory = Regex("/api/titles/$mangaFireSlug/chapters")
-    private val mangaFireReader = Regex("/api/chapters/$mangaFireSlug")
+    private val mangaFireDetail = Regex("/api(?:/v2)?/titles/$mangaFireSlug")
+    private val mangaFireInventory = Regex("/api(?:/v2)?/titles/$mangaFireSlug/chapters")
+    private val mangaFireReader = Regex("/api(?:/v2)?/chapters/$mangaFireSlug")
 
     fun operation(
         providerId: String,
@@ -66,7 +66,7 @@ internal object MangaAllHttpDiagnosticRoute {
                 else -> null
             }
             "mangafire.to" -> when {
-                path == "/api/titles" -> ProviderMangaAllHttpOperation.SEARCH
+                path == "/api/titles" || path == "/api/v2/titles" -> ProviderMangaAllHttpOperation.SEARCH
                 mangaFireInventory.matches(path) -> ProviderMangaAllHttpOperation.INVENTORY
                 mangaFireReader.matches(path) -> ProviderMangaAllHttpOperation.READER_ACCESS
                 mangaFireDetail.matches(path) -> ProviderMangaAllHttpOperation.DETAIL

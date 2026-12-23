@@ -198,9 +198,48 @@ class DefaultProviderHttpHostService(
         }
     }
 
+    /**
+     * Internal transport for a caller that already has authorized API access.
+     * Preserve response bytes and the explicit encoding marker without exposing headers
+     * or body data to the script runtime. Never follow a redirect on this path.
+     */
+    internal suspend fun requestBinaryApi(request: ProviderHttpRequest): ProviderBinaryApiResponse =
+        withContext(Dispatchers.IO) {
+            require(request.method == ProviderHttpMethod.GET)
+            var encrypted = false
+            execute(
+                request = request,
+                requireSuccessful = false,
+                followRedirects = false,
+                inspectResponse = { response ->
+                    if (response.code == 200) {
+                        val markers = response.headers.values("X-Enc")
+                        if (markers.size > 1 || markers.any { it != "1" && it != "0" }) {
+                            throw ProviderHostServiceException("Provider binary response encoding is invalid")
+                        }
+                        encrypted = markers.singleOrNull() == "1"
+                    }
+                },
+            ) { statusCode, body, _, _, _ ->
+                if (statusCode != 200) {
+                    ProviderBinaryApiResponse(statusCode)
+                } else {
+                    val bytes = body?.readBoundedBytes(maxResponseBytes)
+                        ?: throw ProviderHostServiceException("Provider binary response body is missing")
+                    ProviderBinaryApiResponse(
+                        statusCode = statusCode,
+                        body = resources.put(owner, ProviderResourceKind.BINARY, bytes),
+                        encrypted = encrypted,
+                    )
+                }
+            }
+        }
+
     private fun <T> execute(
         request: ProviderHttpRequest,
         requireSuccessful: Boolean,
+        followRedirects: Boolean = true,
+        inspectResponse: (Response) -> Unit = {},
         consume: (Int, ResponseBody?, Request, (Long) -> Unit, (String) -> Unit) -> T,
     ): T {
         if (closed.get()) {
@@ -306,7 +345,7 @@ class DefaultProviderHttpHostService(
                 statusCode = received.code
                 responseContentLengthBytes = received.body?.contentLength()?.takeIf { it >= 0L }
 
-                if (received.code in REDIRECT_CODES) {
+                if (followRedirects && received.code in REDIRECT_CODES) {
                     if (redirects >= maxRedirects) {
                         redirectFailure = ProviderHttpFailureFamily.REDIRECT_LIMIT
                         throw ProviderHostServiceException("Provider HTTP redirect limit exceeded")
@@ -358,6 +397,7 @@ class DefaultProviderHttpHostService(
                 if (requireSuccessful && !received.isSuccessful) {
                     throw ProviderHostServiceException("Provider HTTP response was not successful")
                 }
+                inspectResponse(received)
                 val result = consume(
                     received.code,
                     received.body,

@@ -11,6 +11,7 @@ import mockwebserver3.MockWebServer
 import mockwebserver3.RecordedRequest
 import okhttp3.Headers.Companion.headersOf
 import okhttp3.OkHttpClient
+import okio.Buffer
 import org.junit.jupiter.api.Test
 import java.util.concurrent.TimeUnit
 
@@ -363,6 +364,50 @@ class ProviderHttpHostServiceTest {
             val handle = http.getResource(server.url("/page").toString())
 
             dom.selectText(handle, "#probe") shouldBe "host-side"
+        } finally {
+            server.close()
+        }
+    }
+
+    @Test
+    fun `internal binary api preserves bytes and rejects denial redirects and oversized bodies`() = runBlocking {
+        val server = MockWebServer()
+        val bytes = byteArrayOf(0, -1, -128, 0x41)
+        server.enqueue(
+            MockResponse.Builder()
+                .addHeader("X-Enc", "1")
+                .body(Buffer().write(bytes))
+                .build(),
+        )
+        server.enqueue(MockResponse(code = 403, body = "denied"))
+        server.enqueue(MockResponse(code = 302, headers = headersOf("Location", "/must-not-follow")))
+        server.enqueue(MockResponse(body = "12345"))
+        server.enqueue(MockResponse(headers = headersOf("X-Enc", "unknown"), body = "data"))
+        server.start()
+
+        try {
+            val owner = ProviderResourceOwner("org.example.reader", "binary-invocation")
+            val resources = ProviderResourceStore()
+            val origin = server.url("/").let { "${it.scheme}://${it.host}:${it.port}" }
+            val http = DefaultProviderHttpHostService(
+                owner = owner,
+                resources = resources,
+                policy = ProviderNetworkPolicy(allowedOrigins = setOf(origin), allowLocalNetwork = true),
+                cookieJar = ProviderHttpSessionStore().cookieJar(owner.providerId),
+                maxResponseBytes = 4,
+            )
+            val request = ProviderHttpRequest(ProviderHttpMethod.GET, server.url("/fixture").toString())
+            val successful = http.requestBinaryApi(request)
+            successful.statusCode shouldBe 200
+            successful.encrypted shouldBe true
+            resources.read(owner, checkNotNull(successful.body), ProviderResourceKind.BINARY).toList() shouldBe
+                bytes.toList()
+            http.requestBinaryApi(request) shouldBe ProviderBinaryApiResponse(403)
+            http.requestBinaryApi(request) shouldBe ProviderBinaryApiResponse(302)
+            runCatching { http.requestBinaryApi(request) }.isFailure shouldBe true
+            runCatching { http.requestBinaryApi(request) }.isFailure shouldBe true
+            server.requestCount shouldBe 5
+            resources.releaseInvocation(owner) shouldBe 1
         } finally {
             server.close()
         }
