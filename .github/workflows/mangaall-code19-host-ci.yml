@@ -1,0 +1,372 @@
+name: MangaALL code19 offline Host CI
+
+on:
+  push:
+    branches: ['test/mangaall-code19-integration-20261223']
+    paths-ignore:
+      - 'docs/**'
+  workflow_dispatch:
+
+concurrency:
+  group: mangaall-code19-host-${{ github.ref }}-${{ (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[code19-host-ci]')) && 'validation' || github.run_id }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  format:
+    name: Format
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[code19-host-ci]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up JDK
+        uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        with:
+          java-version-file: .github/.java-version
+          distribution: temurin
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb # v6.3.0
+        with:
+          cache-read-only: false
+      - name: Check code format
+        run: bash .github/scripts/gradle-maven-retry.sh spotlessCheck --continue
+
+  kotlin:
+    name: Kotlin Compile
+    needs: format
+    if: always() && !cancelled() && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[code19-host-ci]'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up JDK
+        uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        with:
+          java-version-file: .github/.java-version
+          distribution: temurin
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb # v6.3.0
+      - name: Compile debug Kotlin
+        run: bash .github/scripts/gradle-maven-retry.sh :app:compileDebugKotlin
+      - name: Compile Android instrumentation without launching a device
+        run: bash .github/scripts/gradle-maven-retry.sh :app:compileDebugAndroidTestKotlin
+
+  unit-tests:
+    name: Unit Tests
+    needs: format
+    if: always() && !cancelled() && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[code19-host-ci]'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up JDK
+        uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        with:
+          java-version-file: .github/.java-version
+          distribution: temurin
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb # v6.3.0
+      - name: Run unit tests
+        id: unit_tests
+        run: bash .github/scripts/gradle-maven-retry.sh testDebugUnitTest
+      - name: Print failed test assertions
+        if: failure() && steps.unit_tests.outcome == 'failure'
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          for path in sorted(Path(".").glob("**/build/test-results/testDebugUnitTest/TEST-*.xml")):
+              for case in ET.parse(path).getroot().iter("testcase"):
+                  for failure in case.findall("failure") + case.findall("error"):
+                      print(f"{case.get('classname')} :: {case.get('name')}")
+                      print((failure.get("message") or "")[:4000])
+                      print("\\n".join((failure.text or "").splitlines()[:12]))
+          PY
+      - name: Upload failed test reports
+        if: failure() && steps.unit_tests.outcome == 'failure'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: test-reports-${{ github.sha }}
+          path: '**/build/reports/tests/testDebugUnitTest/**'
+          if-no-files-found: ignore
+          retention-days: 3
+
+
+  exact-package:
+    name: Host code19 compatibility with published provider code18
+    needs: format
+    if: always() && !cancelled() && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[code19-host-ci]'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout Host
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Read independently reviewed exact package pin
+        id: pin
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          from pathlib import Path
+          pin = json.loads(Path(".github/mangaall-code18-integration.json").read_text())
+          assert set(pin) == {"providerCommit", "artifactSha256", "providerCiRun"}
+          assert re.fullmatch(r"[0-9a-f]{40}", pin["providerCommit"])
+          assert re.fullmatch(r"[0-9a-f]{64}", pin["artifactSha256"])
+          assert type(pin["providerCiRun"]) is int and pin["providerCiRun"] > 0
+          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+              print("commit=" + pin["providerCommit"], file=output)
+              print("sha256=" + pin["artifactSha256"], file=output)
+              print("run=" + str(pin["providerCiRun"]), file=output)
+          PY
+      - name: Verify pinned Provider CI run
+        env:
+          PROVIDER_COMMIT: ${{ steps.pin.outputs.commit }}
+          PROVIDER_CI_RUN: ${{ steps.pin.outputs.run }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          import os
+          import urllib.request
+          url = f"https://api.github.com/repos/jssantogit/providers-tsuzuki/actions/runs/{os.environ['PROVIDER_CI_RUN']}"
+          import time
+          import urllib.error
+          request = urllib.request.Request(url, headers={
+              "Accept": "application/vnd.github+json",
+              "Authorization": f"Bearer {os.environ['GH_TOKEN']}",
+              "X-GitHub-Api-Version": "2022-11-28",
+          })
+          for attempt in range(3):
+              try:
+                  with urllib.request.urlopen(request, timeout=20) as response:
+                      run = json.load(response)
+                  break
+              except urllib.error.HTTPError as error:
+                  retryable = error.code in (429, 500, 502, 503, 504) or (
+                      error.code == 403 and error.headers.get("X-RateLimit-Remaining") == "0"
+                  )
+                  if not retryable or attempt == 2:
+                      raise
+                  time.sleep(15 * (attempt + 1))
+          assert run["head_sha"] == os.environ["PROVIDER_COMMIT"], "Provider CI SHA does not match the reviewed pin"
+          assert run["status"] == "completed" and run["conclusion"] == "success", "Pinned Provider CI is not Green"
+          print(f"PINNED_PROVIDER_CI=GREEN|RUN={run['id']}|SHA={run['head_sha']}")
+          PY
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: jssantogit/providers-tsuzuki
+          ref: ${{ steps.pin.outputs.commit }}
+          path: code18-provider
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Build and verify the exact published release archive
+        env:
+          PROVIDER_COMMIT: ${{ steps.pin.outputs.commit }}
+          EXPECTED_SHA: ${{ steps.pin.outputs.sha256 }}
+        run: |
+          set -euo pipefail
+          test "$(git -C code18-provider rev-parse HEAD)" = "$PROVIDER_COMMIT"
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          manifest = json.loads(Path("code18-provider/providers/mangaall/manifest.json").read_text())
+          assert manifest["version"] == {"name": "0.7.5", "code": 18}
+          assert manifest["publication"] == "release"
+          PY
+          python3 code18-provider/tooling/build_provider.py code18-provider/providers/mangaall "$RUNNER_TEMP/code18.tsz"
+          echo "$EXPECTED_SHA  $RUNNER_TEMP/code18.tsz" | sha256sum -c
+          echo "MANGAALL_CODE18_PACKAGE=$RUNNER_TEMP/code18.tsz" >> "$GITHUB_ENV"
+          echo "MANGAALL_CODE18_SHA256=$EXPECTED_SHA" >> "$GITHUB_ENV"
+      - name: Set up JDK
+        uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6
+        with:
+          java-version-file: .github/.java-version
+          distribution: temurin
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb
+        with:
+          cache-read-only: true
+      - name: Run exact package compatibility test and reject skipped tests
+        run: |
+          set -euo pipefail
+          bash .github/scripts/gradle-maven-retry.sh :app:testDebugUnitTest --tests '*MangaAllCode18PackageIntegrationTest' --stacktrace
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          reports = list(Path("app/build/test-results/testDebugUnitTest").glob("*MangaAllCode18PackageIntegrationTest*.xml"))
+          assert reports, "Expected exact package test report"
+          results = [ET.parse(p).getroot() for p in reports]
+          assert sum(int(r.attrib["tests"]) for r in results) == 1
+          assert all(int(r.attrib.get(k, 0)) == 0 for r in results for k in ("failures", "errors", "skipped"))
+          assert any("CODE18_REAL_PACKAGE_INSTALL=PASS" in "".join(r.itertext()) and
+                     os.environ["MANGAALL_CODE18_SHA256"] in "".join(r.itertext()) for r in results)
+          print("CODE18_REAL_PACKAGE_INTEGRATION=PASS|TEST_SKIPPED=FALSE|OFFLINE|FIXTURE_ROOT")
+          PY
+      - name: Retain exact package integration report
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: code18-package-integration-${{ github.sha }}
+          path: app/build/test-results/testDebugUnitTest/*MangaAllCode18PackageIntegrationTest*.xml
+          if-no-files-found: ignore
+          retention-days: 7
+
+  exact-code19-package:
+    name: Host code19 exact candidate package integration
+    needs: format
+    if: always() && !cancelled() && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[code19-host-ci]'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout Host
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Read independently reviewed exact package pin
+        id: pin
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          from pathlib import Path
+          pin = json.loads(Path(".github/mangaall-code19-integration.json").read_text())
+          assert set(pin) == {"providerCommit", "artifactSha256", "providerCiRun"}
+          assert re.fullmatch(r"[0-9a-f]{40}", pin["providerCommit"])
+          assert re.fullmatch(r"[0-9a-f]{64}", pin["artifactSha256"])
+          assert type(pin["providerCiRun"]) is int and pin["providerCiRun"] > 0
+          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+              print("commit=" + pin["providerCommit"], file=output)
+              print("sha256=" + pin["artifactSha256"], file=output)
+              print("run=" + str(pin["providerCiRun"]), file=output)
+          PY
+      - name: Verify pinned Provider CI run
+        env:
+          PROVIDER_COMMIT: ${{ steps.pin.outputs.commit }}
+          PROVIDER_CI_RUN: ${{ steps.pin.outputs.run }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          import os
+          import urllib.request
+          url = f"https://api.github.com/repos/jssantogit/providers-tsuzuki/actions/runs/{os.environ['PROVIDER_CI_RUN']}"
+          import time
+          import urllib.error
+          request = urllib.request.Request(url, headers={
+              "Accept": "application/vnd.github+json",
+              "Authorization": f"Bearer {os.environ['GH_TOKEN']}",
+              "X-GitHub-Api-Version": "2022-11-28",
+          })
+          for attempt in range(3):
+              try:
+                  with urllib.request.urlopen(request, timeout=20) as response:
+                      run = json.load(response)
+                  break
+              except urllib.error.HTTPError as error:
+                  retryable = error.code in (429, 500, 502, 503, 504) or (
+                      error.code == 403 and error.headers.get("X-RateLimit-Remaining") == "0"
+                  )
+                  if not retryable or attempt == 2:
+                      raise
+                  time.sleep(15 * (attempt + 1))
+          assert run["head_sha"] == os.environ["PROVIDER_COMMIT"], "Provider CI SHA does not match the reviewed pin"
+          assert run["status"] == "completed" and run["conclusion"] == "success", "Pinned Provider CI is not Green"
+          print(f"PINNED_PROVIDER_CI=GREEN|RUN={run['id']}|SHA={run['head_sha']}")
+          PY
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: jssantogit/providers-tsuzuki
+          ref: ${{ steps.pin.outputs.commit }}
+          path: code19-provider
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Build and verify the exact candidate release archive
+        env:
+          PROVIDER_COMMIT: ${{ steps.pin.outputs.commit }}
+          EXPECTED_SHA: ${{ steps.pin.outputs.sha256 }}
+        run: |
+          set -euo pipefail
+          test "$(git -C code19-provider rev-parse HEAD)" = "$PROVIDER_COMMIT"
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          manifest = json.loads(Path("code19-provider/providers/mangaall/manifest.json").read_text())
+          assert manifest["version"] == {"name": "0.7.6", "code": 19}
+          assert manifest["publication"] == "release"
+          PY
+          python3 code19-provider/tooling/build_provider.py code19-provider/providers/mangaall "$RUNNER_TEMP/code19.tsz"
+          echo "$EXPECTED_SHA  $RUNNER_TEMP/code19.tsz" | sha256sum -c
+          echo "MANGAALL_CODE19_PACKAGE=$RUNNER_TEMP/code19.tsz" >> "$GITHUB_ENV"
+          echo "MANGAALL_CODE19_SHA256=$EXPECTED_SHA" >> "$GITHUB_ENV"
+      - name: Set up JDK
+        uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6
+        with:
+          java-version-file: .github/.java-version
+          distribution: temurin
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb
+        with:
+          cache-read-only: true
+      - name: Run exact package compatibility test and reject skipped tests
+        run: |
+          set -euo pipefail
+          bash .github/scripts/gradle-maven-retry.sh :app:testDebugUnitTest --tests '*MangaAllCode19PackageIntegrationTest' --stacktrace
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          reports = list(Path("app/build/test-results/testDebugUnitTest").glob("*MangaAllCode19PackageIntegrationTest*.xml"))
+          assert reports, "Expected exact package test report"
+          results = [ET.parse(p).getroot() for p in reports]
+          assert sum(int(r.attrib["tests"]) for r in results) == 1
+          assert all(int(r.attrib.get(k, 0)) == 0 for r in results for k in ("failures", "errors", "skipped"))
+          assert any("CODE19_REAL_PACKAGE_INSTALL=PASS" in "".join(r.itertext()) and
+                     os.environ["MANGAALL_CODE19_SHA256"] in "".join(r.itertext()) for r in results)
+          print("CODE19_REAL_PACKAGE_INTEGRATION=PASS|TEST_SKIPPED=FALSE|OFFLINE|FIXTURE_ROOT")
+          PY
+      - name: Retain exact package integration report
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: code19-package-integration-${{ github.sha }}
+          path: app/build/test-results/testDebugUnitTest/*MangaAllCode19PackageIntegrationTest*.xml
+          if-no-files-found: ignore
+          retention-days: 7
+
+  database:
+    name: SQLDelight Migrations
+    needs: format
+    if: always() && !cancelled() && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[code19-host-ci]'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up JDK
+        uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        with:
+          java-version-file: .github/.java-version
+          distribution: temurin
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb # v6.3.0
+      - name: Verify SQLDelight migrations
+        run: bash .github/scripts/gradle-maven-retry.sh verifySqlDelightMigration
