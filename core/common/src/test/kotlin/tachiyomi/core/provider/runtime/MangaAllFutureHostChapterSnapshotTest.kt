@@ -761,6 +761,40 @@ class MangaAllFutureHostChapterSnapshotTest {
     }
 
     @Test
+    fun observedMangaDotTitleAnnotationsPreserveNativeNumberAndOriginalTitle(): Unit = runBlocking {
+        val raw = """
+            [
+              {"id":1,"chapter_number":2,"chapter_title":"(1r0n)","language":"en"},
+              {"id":2,"chapter_number":1,"chapter_title":"1. Let's. Get. Married.","language":"en"},
+              {"id":3,"chapter_number":0,"chapter_title":"0. Prologue","language":"en"},
+              {"id":4,"chapter_number":5,"chapter_title":"6. Another title","language":"en"},
+              {"id":5,"chapter_number":7,"chapter_title":"7. Part 2","language":"en"},
+              {"id":6,"chapter_number":8,"chapter_title":"(2r0n)","language":"en"},
+              {"id":7,"chapter_number":0,"chapter_title":"0. Another title","language":"en"},
+              {"id":8,"chapter_number":3,"chapter_title":"3. [DELETED]","language":"en"},
+              {"id":9,"chapter_number":4.5,"chapter_title":"(1r0n)","language":"en"}
+            ]
+        """.trimIndent()
+        val (service, requests) = fixture { raw }
+        val page = service.start("mangadot:131", "en")
+        page.items.map { it["rawLabel"]!!.jsonPrimitive.content } shouldBe listOf(
+            "Ch. 2",
+            "Ch. 1 - Let's. Get. Married.",
+            "Ch. 0 - Prologue",
+            "Ch. 5 6. Another title",
+            "Ch. 7 7. Part 2",
+            "Ch. 8 (2r0n)",
+            "Ch. 0 0. Another title",
+            "Ch. 3 3. [DELETED]",
+            "Ch. 4.5 (1r0n)",
+        )
+        page.items[0]["title"]!!.jsonPrimitive.content shouldBe "(1r0n)"
+        page.items[1]["title"]!!.jsonPrimitive.content shouldBe "1. Let's. Get. Married."
+        page.items[2]["title"]!!.jsonPrimitive.content shouldBe "0. Prologue"
+        requests() shouldBe 1
+    }
+
+    @Test
     fun page_budget_matches_reference_serialization_at_utf8_and_row_boundaries(): Unit = runBlocking {
         for (title in listOf("Plain", "界".repeat(90), "Quote \\" + '"' + " newline\n")) {
             val (service, calls) = fixture { source(601, padding = 0, title = title) }

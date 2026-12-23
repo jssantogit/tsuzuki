@@ -115,6 +115,22 @@ class KitsuRestCreatorCreditsTest {
     }
 
     @Test
+    fun `unrequested links-only staff alias does not invalidate complete requested linkage`() {
+        val modern = fixture.replace(
+            "\"staff\":{\"data\"",
+            "\"mangaStaff\":{\"links\":{\"related\":\"related\"}},\"staff\":{\"data\"",
+        )
+        Json.decodeFromString<KitsuRestCreatorDocument>(modern).toPublicCredits("35")
+            ?.staff?.nodes?.single()?.person?.name shouldBe "Masashi Kishimoto"
+        val legacy = modern.replace("mangaStaff", "alternate").replace("staff", "mangaStaff")
+            .replace("alternate", "staff").replace("mediaStaff", "mangaStaff")
+        Json.decodeFromString<KitsuRestCreatorDocument>(legacy).toPublicCredits("35")
+            ?.staff?.nodes?.single()?.person?.name shouldBe "Masashi Kishimoto"
+        val paginated = modern.replace("\"related\":\"related\"", "\"next\":\"next-page\"")
+        Json.decodeFromString<KitsuRestCreatorDocument>(paginated).toPublicCredits("35") shouldBe null
+    }
+
+    @Test
     fun `wrong work or missing relationship cannot supply credits`() {
         Json.decodeFromString<KitsuRestCreatorDocument>(fixture).toPublicCredits("99") shouldBe null
         val missingTitle = fixture.replace(",\"canonicalTitle\":\"Naruto\"", "")

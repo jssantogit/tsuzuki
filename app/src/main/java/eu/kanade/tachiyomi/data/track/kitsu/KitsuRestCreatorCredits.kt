@@ -24,13 +24,17 @@ internal data class KitsuRestCreatorDocument(
         for (key in listOf("staff", "mangaStaff")) {
             val relationship = relationships[key] ?: continue
             val staff = relationship as? JsonObject ?: return null
+            val links = staff["links"] as? JsonObject
+            if (links?.get("next")?.let { it != JsonNull } == true) return null
+            // JSON:API supplies links for relationships that were not included.
+            // A links-only alternate staff relationship attests no creator;
+            // don't let it invalidate the requested, fully linked collection.
+            if ("data" !in staff && links != null) continue
             val page = staff["data"] as? JsonArray ?: return null
-            if (page.size > 32 || (staff["links"] as? JsonObject)?.get("next")?.let { it != JsonNull } == true) {
-                return null
-            }
-            val links = page.map { it as? JsonObject ?: return null }
-            if (links.distinct().size != links.size) return null
-            refs += links
+            if (page.size > 32) return null
+            val pageRefs = page.map { it as? JsonObject ?: return null }
+            if (pageRefs.distinct().size != pageRefs.size) return null
+            refs += pageRefs
         }
         if (refs.isEmpty() || refs.size > 32) return null
         val resources = included.groupBy { it.type to it.id }

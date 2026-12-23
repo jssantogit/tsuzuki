@@ -387,7 +387,7 @@ internal class MangaAllFutureHostChapterSnapshot(
             mapOf(
                 "providerChapterId" to JsonPrimitive(chapterId),
                 "rawLabel" to JsonPrimitive(
-                    numberText?.let { "Ch. " + it + (title?.let { value -> " " + value } ?: "") }
+                    numberText?.let { mangaDotChapterLabel(it, title) }
                         ?: "Unnumbered source entry",
                 ),
                 "rawNumber" to (number?.let(::JsonPrimitive) ?: JsonNull),
@@ -397,6 +397,29 @@ internal class MangaAllFutureHostChapterSnapshot(
                 "releaseDateMillis" to (date?.let(::JsonPrimitive) ?: JsonNull),
             ),
         )
+    }
+
+    /**
+     * Match the MangaDot SCRIPT fallback. The upstream chapter number and title
+     * are separate fields; retain title metadata, but do not let a confirmed
+     * repeated ordinal or the exact observed uploader tag obstruct identity.
+     */
+    private fun mangaDotChapterLabel(numberText: String, title: String?): String {
+        val raw = "Ch. " + numberText + (title?.let { " $it" } ?: "")
+        val number = numberText.toLongOrNull() ?: return raw
+        if (title == null) return raw
+        if (number > 0 && title.equals("(1r0n)", ignoreCase = true)) return "Ch. $numberText"
+        val repeated = REPEATED_CHAPTER_TITLE.matchEntire(title) ?: return raw
+        if (repeated.groupValues[1].toLongOrNull() != number) return raw
+        val name = repeated.groupValues[2].trim()
+        if (number == 0L && name.equals("Prologue", ignoreCase = true)) return "Ch. 0 - Prologue"
+        if (number <= 0 || name.firstOrNull()?.isLetter() != true ||
+            AMBIGUOUS_TITLE_PREFIX.containsMatchIn(name) || EMBEDDED_CHAPTER_NUMBER.containsMatchIn(name) ||
+            name.contains("[deleted]", ignoreCase = true)
+        ) {
+            return raw
+        }
+        return "Ch. $numberText - $name"
     }
 
     private fun makeParts(rows: List<JsonArray>): List<List<JsonArray>> {
@@ -547,6 +570,16 @@ internal class MangaAllFutureHostChapterSnapshot(
         val WORK = Regex("mangadot:([1-9][0-9]{0,15})")
         val ID = Regex("[1-9][0-9]{0,15}")
         val NUMBER = Regex("[0-9]{1,6}(?:\\.[0-9]{1,3})?")
+        val REPEATED_CHAPTER_TITLE = Regex("^(\\d{1,6})\\.\\s+(.+)$")
+        val AMBIGUOUS_TITLE_PREFIX = Regex(
+            "^(?:part|pt|volume|vol|season|extra|special|prologue|epilogue|one.?shot|bonus|omake|" +
+                "interlude|side\\s+story|notice|announcement|preview)\\b",
+            RegexOption.IGNORE_CASE,
+        )
+        val EMBEDDED_CHAPTER_NUMBER = Regex(
+            "\\b(?:chapter|ch|episode|ep|part|pt|volume|vol|season)\\.?\\s*#?\\d",
+            RegexOption.IGNORE_CASE,
+        )
         val NONCE = Regex("[a-f0-9]{16}")
         val CURSOR = Regex("m1:([1-9][0-9]{0,15}):(en|pt-br|pt|es):([a-f0-9]{16}):([0-9]{1,5})")
         const val MAX_SOURCE_BYTES = 16 * 1024 * 1024

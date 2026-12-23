@@ -20,6 +20,14 @@ class ParseCanonicalChapterLabelTest {
     private val parse = ParseCanonicalChapterLabel()
 
     @Test
+    fun `normalized native source labels preserve regular numbering and explicit prologue`() {
+        parse.execute("Ch. 2", 2.0).identity shouldBe parse.execute("Chapter 2").identity
+        parse.execute("Ch. 1 - Let's. Get. Married.", 1.0).identity shouldBe parse.execute("Chapter 1").identity
+        parse.execute("Ch. 0 - Prologue", 0.0).type shouldBe CanonicalChapterType.PROLOGUE
+        parse.execute("Ch. 5 6. Another title", 5.0).type shouldBe CanonicalChapterType.UNKNOWN
+    }
+
+    @Test
     fun `explicit repeated integer requires identical title and corroborating chapter hint`() {
         val parsed = parse.execute("Ch. 42 42", 42.0)
         parsed.rawLabel shouldBe "Ch. 42 42"
