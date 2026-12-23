@@ -102,9 +102,17 @@ class ReconcileChapterEvidence internal constructor(
     ): Int = mutationGate.withLock {
         evidenceRepository.withTransaction {
             requireProviderCollectionIdentityCurrent(canonicalTitleId)
+            val snapshot = evidenceRepository.getByCanonicalTitleId(canonicalTitleId)
+            val hasUnmappedProvider = snapshot.any {
+                it.mappedCanonicalChapterId == null &&
+                    it.evidence.producerKind == ProducerKind.PROVIDER &&
+                    it.evidence.authority == ChapterEvidenceAuthority.PROVIDER_PROVISIONAL
+            }
+            // Most successful refreshes are already mapped. Do not query
+            // Provider registrations or bibliography for a no-op replay.
+            if (!hasUnmappedProvider) return@withTransaction 0
             val refs = currentRefs().associateBy { it.evidenceProducerId() }
             if (refs.isEmpty()) return@withTransaction 0
-            val snapshot = evidenceRepository.getByCanonicalTitleId(canonicalTitleId)
             val watermarks = evidenceRepository.providerInventoryWatermarks(canonicalTitleId)
             val chapters = canonicalChapterRepository.getByCanonicalTitleId(canonicalTitleId)
                 .filter { it.identity.isSpecific }.groupBy { it.identity }

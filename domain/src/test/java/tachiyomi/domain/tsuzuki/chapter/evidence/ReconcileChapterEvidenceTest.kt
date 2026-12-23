@@ -94,6 +94,18 @@ class ReconcileChapterEvidenceTest {
     }
 
     @Test
+    fun `mapping replay does not consult source grants for fully mapped inventories`() = runTest {
+        val fixture = fixture()
+        fixture.reconciler.execute(
+            "title",
+            listOf(fixture.editorialEvidence(rawLabel = "Chapter 4", externalKey = "editorial")),
+        )
+        fixture.reconciler.reconcilePersistedProviderMappings("title") {
+            error("No unresolved Provider observation warrants grant lookup")
+        } shouldBe 0
+    }
+
+    @Test
     fun `retained observations disambiguate only a consistently attested volume`() = runTest {
         val fixture = fixture()
         val ref = ProviderBindingRef(ProviderId("app.tsuzuki.mangaall"), "en", "mangaball:work")
