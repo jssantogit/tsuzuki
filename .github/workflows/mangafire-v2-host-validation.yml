@@ -48,12 +48,19 @@ jobs:
               "MangaAllHttpDiagnosticRouteTest",
           }
           seen = set()
+          expected_counts = {"MangaFireV2RequestSessionTest": 2, "MangaFireV2HostTransportTest": 2, "ProviderAuthenticatedPayloadDecoderTest": 3, "MangaAllHttpDiagnosticRouteTest": 2}
           for path in Path("core/common/build/test-results/testDebugUnitTest").glob("TEST-*.xml"):
               root = ET.parse(path).getroot()
               cls = root.attrib.get("name", "").rsplit(".", 1)[-1]
               if cls not in expected:
                   continue
-              assert int(root.attrib.get("tests", "0")) > 0, cls
+              count = int(root.attrib.get("tests", "0"))
+              assert count > 0, cls
+              if cls in expected_counts:
+                  assert count == expected_counts[cls], (cls, count)
+              if cls == "ProviderHttpHostServiceTest":
+                  assert any(c.attrib.get("name", "").startswith("internal binary api preserves bytes") for c in root.findall("testcase")), cls
+              print(cls, count)
               assert int(root.attrib.get("skipped", "0")) == 0, cls
               assert int(root.attrib.get("failures", "0")) == 0, cls
               assert int(root.attrib.get("errors", "0")) == 0, cls
@@ -62,4 +69,5 @@ jobs:
           print("MANGAFIRE_V2_HOST_FOCUSED=PASS|CLASSES=5|OFFLINE_ONLY")
           PY
       - name: Core formatting
+        if: always()
         run: bash .github/scripts/gradle-maven-retry.sh :core:common:spotlessCheck
