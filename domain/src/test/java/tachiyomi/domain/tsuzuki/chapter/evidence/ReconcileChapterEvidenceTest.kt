@@ -34,7 +34,7 @@ import tachiyomi.domain.tsuzuki.provider.reading.evidenceProducerId
 class ReconcileChapterEvidenceTest {
 
     @Test
-    fun `persisted labels replay into independently verified chapters without new inventory or raw changes`() = runTest {
+    fun `persisted labels replay into verified chapters without new inventory or raw changes`() = runTest {
         val fixture = fixture()
         val ref = ProviderBindingRef(ProviderId("app.tsuzuki.mangaall"), "en", "mangadot:317")
         val producer = ref.evidenceProducerId()
@@ -91,6 +91,44 @@ class ReconcileChapterEvidenceTest {
             listOf("cached-1", "cached-2")
         stored.filter { it.mappedCanonicalChapterId != null }.map { it.mappedCanonicalChapterId } shouldBe
             chapters.filter { it.baseNumber == 1 || it.baseNumber == 2 }.map { it.id }
+    }
+
+    @Test
+    fun `retained observations disambiguate only a consistently attested volume`() = runTest {
+        val fixture = fixture()
+        val ref = ProviderBindingRef(ProviderId("app.tsuzuki.mangaall"), "en", "mangaball:work")
+        val first = existingChapter("volume-one", volume = 1)
+        val second = existingChapter("volume-two", volume = 2)
+        fixture.chapterRepository.upsert(first)
+        fixture.chapterRepository.upsert(second)
+        fixture.evidenceRepository.upsert(
+            fixture.editorialEvidence(id = "editorial-one", rawLabel = "Chapter 4", externalKey = "first")
+                .copy(volume = 1),
+            mappedCanonicalChapterId = first.id,
+        )
+        fixture.evidenceRepository.upsert(
+            fixture.editorialEvidence(id = "editorial-two", rawLabel = "Chapter 4", externalKey = "second")
+                .copy(volume = 2),
+            mappedCanonicalChapterId = second.id,
+        )
+        val adapter = ProviderChapterEvidenceAdapter()
+        val rows = adapter.toEvidence(
+            "title",
+            ref,
+            listOf(
+                ProviderChapterObservation("mangaball:1", "Vol. 2 Ch. 4", 4.0, language = "en"),
+                ProviderChapterObservation("mangaball:2", "Chapter 4", 4.0, language = "en"),
+                ProviderChapterObservation("mangaball:3", "Vol. 1 Ch. 4 - Vol. 2 edition", 4.0, language = "en"),
+                ProviderChapterObservation("mangaball:4", "Vol. 2 Ch. 4", 4.0, volume = 1, language = "en"),
+            ),
+        )
+        rows.forEach { fixture.evidenceRepository.upsert(it, mappedCanonicalChapterId = null) }
+        fixture.reconciler.reconcilePersistedProviderMappings("title") { listOf(ref) } shouldBe 1
+        val stored = fixture.evidenceRepository.getByCanonicalTitleId("title").filter {
+            it.evidence.producerId == ref.evidenceProducerId()
+        }
+        stored.map { it.evidence } shouldBe rows
+        stored.map { it.mappedCanonicalChapterId } shouldBe listOf(second.id, null, null, null)
     }
 
     @Test

@@ -111,22 +111,27 @@ class ReconcileChapterEvidence internal constructor(
             val mappedSupport = snapshot.filter { it.mappedCanonicalChapterId != null }
                 .groupBy { it.mappedCanonicalChapterId }
             val parseCache = ChapterEvidenceParseCache { label, number -> parser.execute(label, number) }
-            fun current(row: ChapterEvidence): Boolean =
-                row.producerKind != ProducerKind.PROVIDER ||
-                    (watermarks[row.producerId]?.let { row.observedAt >= it } ?: true)
+            fun current(row: ChapterEvidence): Boolean {
+                if (row.producerKind != ProducerKind.PROVIDER) return true
+                val ref = refs[row.producerId] ?: return false
+                val key = row.externalChapterKey ?: return false
+                return ref.providerId.value == "app.tsuzuki.mangaall" &&
+                    (watermarks[row.producerId]?.let { row.observedAt >= it } ?: true) &&
+                    MangaAllReadingIdentity.accepts(ref, key, row.providerMetadata?.language)
+            }
+            fun volumeConsistent(row: ChapterEvidence): Boolean {
+                val explicit = volumeParser.execute(row.rawLabel)
+                return !volumeParser.hasConflictingChapterMarkers(row.rawLabel) &&
+                    (!volumeParser.hasExplicitVolumeMarker(row.rawLabel) || explicit != null) &&
+                    (row.volume == null || explicit == null || row.volume == explicit)
+            }
+            fun attestedVolume(row: ChapterEvidence): Int? = row.volume ?: volumeParser.execute(row.rawLabel)
             val repaired = snapshot.mapNotNull { row ->
                 val observation = row.evidence
                 if (row.mappedCanonicalChapterId != null ||
                     observation.producerKind != ProducerKind.PROVIDER ||
                     observation.authority != ChapterEvidenceAuthority.PROVIDER_PROVISIONAL ||
-                    !current(observation)
-                ) {
-                    return@mapNotNull null
-                }
-                val ref = refs[observation.producerId] ?: return@mapNotNull null
-                val chapterKey = observation.externalChapterKey ?: return@mapNotNull null
-                if (ref.providerId.value != "app.tsuzuki.mangaall" ||
-                    !MangaAllReadingIdentity.accepts(ref, chapterKey, observation.providerMetadata?.language)
+                    !current(observation) || !volumeConsistent(observation)
                 ) {
                     return@mapNotNull null
                 }
@@ -140,35 +145,44 @@ class ReconcileChapterEvidence internal constructor(
                     return@mapNotNull null
                 }
                 val candidates = chapters[parsed.identity].orEmpty()
+                val explicitVolume = attestedVolume(observation)
+                // A raw explicit volume marker can attest the same edition
+                // even when the structured source field is absent. Never
+                // break an unqualified tie or treat a sole different volume
+                // as equivalent. The raw observation remains unchanged.
+                if (candidates.size > 1 && explicitVolume == null) return@mapNotNull null
                 val resolved = CanonicalChapterCandidateResolver.resolve(
                     candidates = candidates,
-                    observedVolume = observation.volume,
-                    hasExplicitVolumePrefix = observation.volume == null &&
-                        volumeParser.hasExplicitVolumePrefix(observation.rawLabel),
+                    observedVolume = explicitVolume,
                 ) as? CanonicalChapterCandidateResolution.UniqueMatch ?: return@mapNotNull null
                 val chapter = resolved.chapter
                 if (chapter.confirmation == CanonicalChapterConfirmation.CONFLICTED ||
-                    chapter.numberingKind != null ||
-                    !isReliableSupportFor(observation, chapter, candidates.size > 1, parseCache)
+                    chapter.numberingKind != null || chapter.volume != explicitVolume ||
+                    !isReliableSupportFor(observation, chapter, candidates.size > 1, parseCache, explicitVolume)
                 ) {
                     return@mapNotNull null
                 }
-                val supported = mappedSupport[chapter.id].orEmpty().any { support ->
-                    support.evidence.producerId != observation.producerId &&
-                        current(support.evidence) &&
-                        (support.evidence.producerKind != ProducerKind.PROVIDER ||
-                            support.evidence.producerId in refs) &&
-                        isReliableSupportFor(support.evidence, chapter, candidates.size > 1, parseCache)
+                val supporters = mappedSupport[chapter.id].orEmpty().map { it.evidence }.filter { support ->
+                    val supportVolume = attestedVolume(support)
+                    support.producerId != observation.producerId &&
+                        current(support) && volumeConsistent(support) && supportVolume == chapter.volume &&
+                        isReliableSupportFor(support, chapter, candidates.size > 1, parseCache, supportVolume)
                 }
-                if (!supported) return@mapNotNull null
-                row.copy(mappedCanonicalChapterId = chapter.id)
+                if (supporters.isEmpty()) return@mapNotNull null
+                row.copy(mappedCanonicalChapterId = chapter.id) to supporters
             }
             if (repaired.isEmpty()) return@withTransaction 0
             // Recheck the collection permits before committing a repair. A
             // concurrent bibliographic/provider revocation must not resurrect
             // any old mapping. Read-side authorization remains authoritative.
             val stillCurrent = currentRefs().mapTo(hashSetOf()) { it.evidenceProducerId() }
-            val authorized = repaired.filter { it.evidence.producerId in stillCurrent }
+            val authorized = repaired.mapNotNull { (row, supporters) ->
+                row.takeIf {
+                    it.evidence.producerId in stillCurrent && supporters.any { support ->
+                        support.producerKind != ProducerKind.PROVIDER || support.producerId in stillCurrent
+                    }
+                }
+            }
             if (authorized.isEmpty()) return@withTransaction 0
             val writes = evidenceRepository.upsertResolvedBatch(authorized)
             requireProviderCollectionIdentityCurrent(canonicalTitleId)
@@ -987,6 +1001,7 @@ class ReconcileChapterEvidence internal constructor(
         chapter: CanonicalChapter,
         volumeIsAmbiguous: Boolean,
         parseCache: ChapterEvidenceParseCache,
+        observedVolume: Int? = evidence.volume,
     ): Boolean {
         val parsed = parseCache.parse(evidence)
         val unsafeSourceEvidence = evidence.isProvisionalReadingEvidence() &&
@@ -994,7 +1009,7 @@ class ReconcileChapterEvidence internal constructor(
                 parsed,
                 evidence.canonicalParsingLabel(),
                 evidence.rawNumber,
-                evidence.volume,
+                observedVolume,
             )
         return evidence.confidence >= RELIABLE_CONFIDENCE &&
             parsed.confidence >= RELIABLE_CONFIDENCE &&
@@ -1003,9 +1018,9 @@ class ReconcileChapterEvidence internal constructor(
             !unsafeSourceEvidence &&
             parsed.identity == chapter.identity &&
             when {
-                evidence.volume == null -> !volumeIsAmbiguous
+                observedVolume == null -> !volumeIsAmbiguous
                 chapter.volume == null -> true
-                else -> evidence.volume == chapter.volume
+                else -> observedVolume == chapter.volume
             }
     }
 
