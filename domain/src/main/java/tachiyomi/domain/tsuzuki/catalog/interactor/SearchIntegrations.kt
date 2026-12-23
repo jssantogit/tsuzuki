@@ -644,30 +644,43 @@ class SearchIntegrations(
         // MangaUpdates search summaries omit associated titles even when the
         // independent native detail publishes both exact names. Rank is only
         // a bounded retrieval hint; the native detail must attest the names.
-        val nativeSummary = additional.firstOrNull { it.provider == "mangaupdates" }
-        if (nativeSummary != null && (nativeSummary.provider to nativeSummary.providerId) !in known &&
-            discovered.none { it.provider == nativeSummary.provider }
-        ) {
-            val owner = registry.metadataProviders().singleOrNull { it.integrationId.value == nativeSummary.provider }
-            if (owner != null) {
-                val detail = withTimeoutOrNull(3_000L) {
-                    try {
-                        owner.getDetails(nativeSummary.providerId).getOrThrow()
-                    } catch (error: CancellationException) {
-                        throw error
-                    } catch (_: Exception) {
-                        null
-                    }
+        if (discovered.none { it.provider == "mangaupdates" }) {
+            val nativeSummaries = additional.asSequence()
+                .filter { it.provider == "mangaupdates" && (it.provider to it.providerId) !in known }
+                .distinctBy(CatalogItem::providerId)
+                .sortedByDescending { exactCatalogSearchName(hint, it) || exactCatalogSearchName(target, it) }
+                .take(3)
+                .toList()
+            val owner = registry.metadataProviders().singleOrNull { it.integrationId.value == "mangaupdates" }
+            if (owner != null && nativeSummaries.isNotEmpty()) {
+                // Rank is a retrieval hint only. A lower-ranked summary can hold
+                // the exact native record. Retain every independently verified
+                // candidate in the bounded batch; never select one by rank.
+                val details = coroutineScope {
+                    nativeSummaries.map { summary ->
+                        async {
+                            requireSearchConfiguration(fingerprint)
+                            val detail = withTimeoutOrNull(3_000L) {
+                                try {
+                                    owner.getDetails(summary.providerId).getOrThrow()
+                                } catch (error: CancellationException) {
+                                    throw error
+                                } catch (_: Exception) {
+                                    null
+                                }
+                            }
+                            detail?.takeIf {
+                                verifiesNativeCatalogDetail(summary, it) &&
+                                    it.format == CatalogItemFormat.MANHUA &&
+                                    !it.hasIdentityConflict && !it.identityConflict &&
+                                    it.safeExternalIdsOrNull() != null && it.authors.any(String::isNotBlank) &&
+                                    exactCatalogSearchName(target, it) && exactCatalogSearchName(hint, it)
+                            }
+                        }
+                    }.awaitAll().filterNotNull()
                 }
                 requireSearchConfiguration(fingerprint)
-                if (detail != null && verifiesNativeCatalogDetail(nativeSummary, detail) &&
-                    detail.format == CatalogItemFormat.MANHUA &&
-                    !detail.hasIdentityConflict && !detail.identityConflict &&
-                    detail.safeExternalIdsOrNull() != null && detail.authors.isNotEmpty() &&
-                    exactCatalogSearchName(target, detail) && exactCatalogSearchName(hint, detail)
-                ) {
-                    discovered += detail
-                }
+                discovered += details
             }
         }
         if (discovered.isEmpty()) return original
