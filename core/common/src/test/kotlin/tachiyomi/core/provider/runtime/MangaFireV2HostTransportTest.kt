@@ -16,7 +16,10 @@ class MangaFireV2HostTransportTest {
         val session = MangaFireV2RequestSession("fixture", key, key) { 0 }
         for (status in listOf(302, 401, 403, 404, 429)) {
             val transport = MangaFireV2HostTransport(
-                owner, resources, ProviderAuthenticatedPayloadDecoder(owner, resources), session,
+                owner,
+                resources,
+                ProviderAuthenticatedPayloadDecoder(owner, resources),
+                session,
             ) {
                 requests += it
                 ProviderBinaryApiResponse(status)
@@ -32,14 +35,20 @@ class MangaFireV2HostTransportTest {
         val session = MangaFireV2RequestSession("fixture", key, key) { 0 }
         val handle = resources.put(owner, ProviderResourceKind.BINARY, """{"data":[]}""".encodeToByteArray())
         val transport = MangaFireV2HostTransport(
-            owner, resources, ProviderAuthenticatedPayloadDecoder(owner, resources), session,
+            owner,
+            resources,
+            ProviderAuthenticatedPayloadDecoder(owner, resources),
+            session,
         ) { ProviderBinaryApiResponse(200, handle) }
         transport.request(request) shouldBe ProviderHttpResponse(200, """{"data":[]}""")
         runCatching { resources.read(owner, handle) }.isFailure shouldBe true
 
         val invalid = resources.put(owner, ProviderResourceKind.BINARY, byteArrayOf(1, 2, 3))
         val rejected = MangaFireV2HostTransport(
-            owner, resources, ProviderAuthenticatedPayloadDecoder(owner, resources), session,
+            owner,
+            resources,
+            ProviderAuthenticatedPayloadDecoder(owner, resources),
+            session,
         ) { ProviderBinaryApiResponse(200, invalid, encrypted = true) }
         runCatching { rejected.request(request) }.isFailure shouldBe true
         runCatching { resources.read(owner, invalid) }.isFailure shouldBe true
