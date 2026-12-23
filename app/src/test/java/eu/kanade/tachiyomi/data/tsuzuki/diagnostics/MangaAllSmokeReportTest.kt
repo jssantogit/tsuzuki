@@ -801,7 +801,10 @@ class MangaAllSmokeReportTest {
         audit.mappedPresented shouldBe 4L
         audit.unattributedRows shouldBe 2
         audit.persistedCanonicalChapters shouldBe 7
-        Json.encodeToString(MangaAllSmokeReport.serializer(), MangaAllSmokeReport("test", 1, listOf(work)))
+        Json.encodeToString(
+            MangaAllSmokeReport.serializer(),
+            MangaAllSmokeReport(runId = "test", startedAtMillis = 1, works = listOf(work)),
+        )
             .contains("\"unmappedReasonCounts\":{\"UNIQUE_CURRENT_SNAPSHOT_CANDIDATE\":2}") shouldBe true
         summarizeSmokeInventoryAudit(inventory.copy(outcome = "TIMEOUT")) shouldBe null
         summarizeSmokeInventoryAudit(inventory.copy(outcome = "FAILED")) shouldBe null

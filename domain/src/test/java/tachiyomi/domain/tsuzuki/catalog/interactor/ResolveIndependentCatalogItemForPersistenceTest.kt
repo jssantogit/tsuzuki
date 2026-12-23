@@ -140,11 +140,17 @@ class ResolveIndependentCatalogItemForPersistenceTest {
         val details = SearchDuplicateEvidence(
             details = mapOf(
                 ("mal" to "123") to CatalogItem(
-                    "mal", "123", "Conflicting MAL detail", format = CatalogItemFormat.MANGA,
+                    "mal",
+                    "123",
+                    "Conflicting MAL detail",
+                    format = CatalogItemFormat.MANGA,
                     authors = listOf("Different author"),
                 ),
                 ("kitsu" to "k1") to CatalogItem(
-                    "kitsu", "k1", "Matching Kitsu detail", format = CatalogItemFormat.MANGA,
+                    "kitsu",
+                    "k1",
+                    "Matching Kitsu detail",
+                    format = CatalogItemFormat.MANGA,
                     authors = listOf("Author"),
                 ),
             ),

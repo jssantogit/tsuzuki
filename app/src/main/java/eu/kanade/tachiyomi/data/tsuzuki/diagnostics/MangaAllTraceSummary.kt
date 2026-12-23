@@ -689,7 +689,10 @@ internal class MangaAllTraceSummary(
                                         key.editionQualification?.let { put("editionQualification", it) }
                                         if (key.name == "provider_reading_cursor_state") {
                                             put("terminalPageObserved", evidence[key]?.terminalPageObserved == true)
-                                            put("continuationPageObserved", evidence[key]?.continuationPageObserved == true)
+                                            put(
+                                                "continuationPageObserved",
+                                                evidence[key]?.continuationPageObserved == true,
+                                            )
                                         }
                                         put(
                                             "outcomes",

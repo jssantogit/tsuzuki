@@ -140,6 +140,7 @@ class TsuzukiSearchScreenModel(
     private var operation: Job? = null
     private var operationGeneration = 0L
     private var activeQuery: String? = null
+
     @Volatile
     private var currentSearchDuplicateEvidence = SearchDuplicateEvidence()
 

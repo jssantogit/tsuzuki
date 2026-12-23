@@ -312,8 +312,10 @@ class ResolveProviderChapterReading(
             parsed.confidence >= MIN_CANONICAL_MAPPING_CONFIDENCE &&
             parsed.identity.isSpecific &&
             !hasConflictingIntegerChapterHint(parsed, evidence.rawNumber) &&
-            !(evidence.authority == ChapterEvidenceAuthority.PROVIDER_PROVISIONAL &&
-                isUnsafeProvisionalChapterEvidence(parsed, evidence.rawLabel, evidence.rawNumber, evidence.volume))
+            !(
+                evidence.authority == ChapterEvidenceAuthority.PROVIDER_PROVISIONAL &&
+                    isUnsafeProvisionalChapterEvidence(parsed, evidence.rawLabel, evidence.rawNumber, evidence.volume)
+                )
         if (!reliableIdentity) return ReaderWorkInventoryUnmappedReason.IDENTITY_UNAVAILABLE
         val candidates = if (parsed.identity.isNumbered) {
             chaptersByIdentity[parsed.identity].orEmpty()
@@ -1086,14 +1088,18 @@ class ResolveProviderChapterReading(
             return ProviderReadingSourceAuthorizationRejectionReason.BIBLIOGRAPHIC_REVALIDATION_REQUIRED
         }
         if (matchingBindings.any {
-                it.needsBibliographicRevalidation(matchingAssociations.associateBy { association -> association.ref }[it.ref])
+                it.needsBibliographicRevalidation(
+                    matchingAssociations.associateBy { association ->
+                        association.ref
+                    }[it.ref],
+                )
             }
         ) {
             return ProviderReadingSourceAuthorizationRejectionReason.BIBLIOGRAPHIC_REVALIDATION_REQUIRED
         }
         if (
             matchingBindings.isNotEmpty() &&
-                matchingBindings.none { it.availability == ProviderBindingAvailability.AVAILABLE }
+            matchingBindings.none { it.availability == ProviderBindingAvailability.AVAILABLE }
         ) {
             return ProviderReadingSourceAuthorizationRejectionReason.BINDING_UNAVAILABLE
         }

@@ -610,7 +610,12 @@ class ResolveProviderChapterReadingTest {
 
     @Test
     fun `portfolio cannot bypass a newer bibliographic anchor on the same automatic binding`() = runBlocking<Unit> {
-        val anchored = binding.copy(newerBibliographicAnchorAt = 200L)
+        val mangaAll = ProviderId("app.tsuzuki.mangaall")
+        val registry = DefaultProviderRegistry(registrations = { listOf(readingRegistration(provider = mangaAll)) })
+        val anchored = binding.copy(
+            ref = ProviderBindingRef(mangaAll, "en", "mangafire:729pj"),
+            newerBibliographicAnchorAt = 200L,
+        )
         val association = ProviderWorkSourceAssociation(
             canonicalTitleId = chapter.canonicalTitleId,
             ref = anchored.ref,
@@ -618,8 +623,15 @@ class ResolveProviderChapterReadingTest {
             editionQualification = ProviderSourceEditionQualification.UNRESOLVED,
             observedAt = 100L,
         )
-        val observed = evidence(anchored, "chapter-1", chapter.id)
-        val stale = resolver(listOf(anchored), listOf(observed), sourceAssociations = listOf(association))
+        val observed = evidence(anchored, "mangafire:101", chapter.id).let {
+            it.copy(evidence = it.evidence.copy(providerMetadata = ProviderEvidenceMetadata(language = "en")))
+        }
+        val stale = resolver(
+            listOf(anchored),
+            listOf(observed),
+            providerRegistry = registry,
+            sourceAssociations = listOf(association),
+        )
         val staleEvaluation = stale.optionsWithFunnel(chapter.id)
         staleEvaluation.options shouldBe emptyList()
         staleEvaluation.funnel.facets.getValue(ReaderCandidateFacet.from(anchored.ref)).rejections.keys shouldContain
@@ -637,6 +649,7 @@ class ResolveProviderChapterReadingTest {
         val flagged = resolver(
             emptyList(),
             listOf(observed),
+            providerRegistry = registry,
             sourceAssociations = listOf(association.copy(requiresBibliographicRevalidation = true)),
         )
         flagged.options(chapter.id) shouldBe emptyList()
@@ -645,6 +658,7 @@ class ResolveProviderChapterReadingTest {
         val renewed = resolver(
             listOf(anchored),
             listOf(observed),
+            providerRegistry = registry,
             sourceAssociations = listOf(association.copy(observedAt = 201L)),
         )
         renewed.options(chapter.id).single().bindingId shouldBe anchored.id
@@ -652,10 +666,20 @@ class ResolveProviderChapterReadingTest {
 
     @Test
     fun `healthy registered source that became unavailable is not diagnosed as unregistered`() = runBlocking<Unit> {
-        val unavailable = binding.copy(availability = ProviderBindingAvailability.UNAVAILABLE)
+        val mangaAll = ProviderId("app.tsuzuki.mangaall")
+        val unavailable = binding.copy(
+            ref = ProviderBindingRef(mangaAll, "en", "mangafire:729pj"),
+            availability = ProviderBindingAvailability.UNAVAILABLE,
+        )
+        val observed = evidence(unavailable, "mangafire:101", chapter.id).let {
+            it.copy(evidence = it.evidence.copy(providerMetadata = ProviderEvidenceMetadata(language = "en")))
+        }
         val evaluation = resolver(
             bindings = listOf(unavailable),
-            evidence = listOf(evidence(unavailable, "chapter-1", chapter.id)),
+            evidence = listOf(observed),
+            providerRegistry = DefaultProviderRegistry(
+                registrations = { listOf(readingRegistration(provider = mangaAll)) },
+            ),
         ).optionsWithFunnel(chapter.id)
 
         evaluation.options shouldBe emptyList()
