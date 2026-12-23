@@ -1,0 +1,65 @@
+name: MangaFire v2 focused offline Host validation
+
+on:
+  push:
+    branches: ['research/mangafire-v2-host-validation-20261222']
+    paths:
+      - '.github/workflows/mangafire-v2-host-validation.yml'
+      - 'core/common/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  offline:
+    name: Offline transport and authentication regressions
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6
+        with:
+          java-version-file: .github/.java-version
+          distribution: temurin
+      - uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb
+        with:
+          cache-read-only: true
+      - name: Compile and run focused offline tests
+        run: |
+          bash .github/scripts/gradle-maven-retry.sh :core:common:testDebugUnitTest \
+            --tests '*MangaFireV2RequestSessionTest' \
+            --tests '*MangaFireV2HostTransportTest' \
+            --tests '*ProviderAuthenticatedPayloadDecoderTest' \
+            --tests '*ProviderHttpHostServiceTest' \
+            --tests '*MangaAllHttpDiagnosticRouteTest'
+      - name: Verify no selected class was skipped
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          expected = {
+              "MangaFireV2RequestSessionTest",
+              "MangaFireV2HostTransportTest",
+              "ProviderAuthenticatedPayloadDecoderTest",
+              "ProviderHttpHostServiceTest",
+              "MangaAllHttpDiagnosticRouteTest",
+          }
+          seen = set()
+          for path in Path("core/common/build/test-results/testDebugUnitTest").glob("TEST-*.xml"):
+              root = ET.parse(path).getroot()
+              cls = root.attrib.get("name", "").rsplit(".", 1)[-1]
+              if cls not in expected:
+                  continue
+              assert int(root.attrib.get("tests", "0")) > 0, cls
+              assert int(root.attrib.get("skipped", "0")) == 0, cls
+              assert int(root.attrib.get("failures", "0")) == 0, cls
+              assert int(root.attrib.get("errors", "0")) == 0, cls
+              seen.add(cls)
+          assert seen == expected, expected - seen
+          print("MANGAFIRE_V2_HOST_FOCUSED=PASS|CLASSES=5|OFFLINE_ONLY")
+          PY
+      - name: Core formatting
+        run: bash .github/scripts/gradle-maven-retry.sh :core:common:spotlessCheck
