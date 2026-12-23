@@ -818,8 +818,10 @@ class ProviderWorkSourcePortfolioTest {
             trusted(candidate) shouldBe listOf(candidate)
             trusted(candidate, 17L) shouldBe listOf(candidate)
             reasons(candidate) shouldBe emptySet()
-            trusted(candidate, 19L) shouldBe emptyList()
-            reasons(candidate, 19L) shouldBe setOf(ProviderWorkSourceTrustRejectionReason.UNSUPPORTED_SOURCE)
+            trusted(candidate, 19L) shouldBe listOf(candidate)
+            reasons(candidate, 19L) shouldBe emptySet()
+            trusted(candidate, 20L) shouldBe emptyList()
+            reasons(candidate, 20L) shouldBe setOf(ProviderWorkSourceTrustRejectionReason.UNSUPPORTED_SOURCE)
 
             val incomplete = candidate.copy(
                 detailOutcome = ProviderWorkDetailOutcome.DETAIL_FAILED,

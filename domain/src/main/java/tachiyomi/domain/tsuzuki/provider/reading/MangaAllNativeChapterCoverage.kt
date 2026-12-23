@@ -16,7 +16,7 @@ object MangaAllNativeChapterCoverage {
     fun supportsFacet(version: Long, facetId: String?): Boolean =
         when (version) {
             11L -> facetId in setOf("en", "pt-br")
-            in 12L..18L -> facetId in MANGAALL_MANGADEX_LANGUAGES
+            in 12L..19L -> facetId in MANGAALL_MANGADEX_LANGUAGES
             else -> false
         }
 

@@ -324,7 +324,8 @@ class MangaAllReadingIdentityTest {
             for (language in listOf("en", "pt-br", "pt", "es", "es-la", "fr", null)) {
                 MangaAllReadingIdentity.supportsSourceLanguage(source, language, 17L) shouldBe (language in allowed)
                 MangaAllReadingIdentity.supportsSourceLanguage(source, language, 18L) shouldBe (language in allowed)
-                MangaAllReadingIdentity.supportsSourceLanguage(source, language, 19L) shouldBe false
+                MangaAllReadingIdentity.supportsSourceLanguage(source, language, 19L) shouldBe (language in allowed)
+                MangaAllReadingIdentity.supportsSourceLanguage(source, language, 20L) shouldBe false
             }
         }
 
@@ -345,7 +346,10 @@ class MangaAllReadingIdentityTest {
             MangaAllReadingIdentity.accepts(ref, chapter, "es", 18L) shouldBe false
             MangaAllReadingIdentity.accepts(ref, chapter, null, 18L) shouldBe false
             MangaAllReadingIdentity.accepts(ref, "unknown:chapter", "en", 18L) shouldBe false
-            MangaAllReadingIdentity.supportsRequestedLanguage(ref, 19L) shouldBe false
+            MangaAllReadingIdentity.supportsRequestedLanguage(ref, 19L) shouldBe true
+            MangaAllReadingIdentity.accepts(ref, chapter, "en", 19L) shouldBe true
+            MangaAllReadingIdentity.accepts(ref, chapter, "es", 19L) shouldBe false
+            MangaAllReadingIdentity.supportsRequestedLanguage(ref, 20L) shouldBe false
         }
     }
 

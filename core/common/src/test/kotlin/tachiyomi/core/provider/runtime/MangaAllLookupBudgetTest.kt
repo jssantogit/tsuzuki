@@ -18,7 +18,7 @@ class MangaAllLookupBudgetTest {
 
     @Test
     fun `lookup reserves router completion time without increasing wall deadline`() {
-        for (version in 17L..18L) {
+        for (version in 17L..19L) {
             val versioned = request.copy(artifactVersionCode = version)
             val limits = MangaAllLookupBudget.runtimeLimits(
                 versioned.providerId,
@@ -35,7 +35,7 @@ class MangaAllLookupBudgetTest {
 
     @Test
     fun `code18 initial page reserves one extra second but continuations and code17 stay bounded`() {
-        for (version in 17L..18L) {
+        for (version in 17L..19L) {
             for (initial in listOf(false, true)) {
                 val versioned = request.copy(artifactVersionCode = version)
                 val limits = MangaAllLookupBudget.runtimeLimits(
@@ -45,7 +45,7 @@ class MangaAllLookupBudgetTest {
                     versioned.limits,
                     initialPage = initial,
                 )
-                val expanded = version == 18L && initial
+                val expanded = version in 18L..19L && initial
                 limits.wallClockTimeoutMs shouldBe if (expanded) 6_000L else 5_000L
                 limits.jsExecutionTimeoutMs shouldBe if (expanded) 5_600L else 4_600L
                 MangaAllLookupBudget.hostTimeout(versioned.copy(limits = limits)) shouldBe
@@ -66,7 +66,7 @@ class MangaAllLookupBudgetTest {
     fun `legacy versions other capabilities and custom limits remain unchanged`() {
         for (other in listOf(
             request.copy(artifactVersionCode = 16),
-            request.copy(artifactVersionCode = 19),
+            request.copy(artifactVersionCode = 20),
             request.copy(providerId = "org.example.reader"),
             request.copy(capabilityId = "reading.chapters"),
             request.copy(limits = request.limits.copy(wallClockTimeoutMs = 9_000L)),

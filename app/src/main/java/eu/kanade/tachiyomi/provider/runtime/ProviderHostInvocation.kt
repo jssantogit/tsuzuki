@@ -13,8 +13,8 @@ import tachiyomi.core.provider.runtime.DefaultProviderHttpHostService
 import tachiyomi.core.provider.runtime.FileProviderStorageHostService
 import tachiyomi.core.provider.runtime.MangaAllFutureSnapshotServiceFactory
 import tachiyomi.core.provider.runtime.MangaAllInventoryContinuationCache
-import tachiyomi.core.provider.runtime.MangaFireV2MaterialSource
 import tachiyomi.core.provider.runtime.MangaBallInventoryScope
+import tachiyomi.core.provider.runtime.MangaFireV2MaterialSource
 import tachiyomi.core.provider.runtime.ProviderBrowserHostService
 import tachiyomi.core.provider.runtime.ProviderHostModule
 import tachiyomi.core.provider.runtime.ProviderHostServices
@@ -133,7 +133,7 @@ data class ProviderHostInvocationPolicy(
                 storageEnabled = manifest.permissions.storage.enabled,
                 mangaAllChapterSnapshotEnabled =
                 manifest.id == "app.tsuzuki.mangaall" &&
-                    manifest.version.code in 11L..18L &&
+                    manifest.version.code in 11L..19L &&
                     manifest.minHostApi >= 2 &&
                     manifest.permissions.mangaAllChapterSnapshot.enabled &&
                     manifest.permissions.network?.localNetwork == false &&
@@ -146,7 +146,7 @@ data class ProviderHostInvocationPolicy(
                     "https://mangafire.to" in manifest.permissions.network?.origins.orEmpty(),
                 allowedSecrets = manifest.permissions.secrets,
             ).let { policy ->
-                if (policy.mangaAllChapterSnapshotEnabled && manifest.version.code in 12L..18L) {
+                if (policy.mangaAllChapterSnapshotEnabled && manifest.version.code in 12L..19L) {
                     policy.copy(
                         mangaAllChapterSnapshotLanguages =
                         manifest.contentLanguages.intersect(setOf("en", "pt-br", "pt", "es")),

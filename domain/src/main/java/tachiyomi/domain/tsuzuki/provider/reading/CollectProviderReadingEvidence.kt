@@ -263,7 +263,7 @@ class CollectProviderReadingEvidence private constructor(
                         )
                 if (partialCredits && canonicalMetadataResolver != null && targets.any {
                         it.registration.descriptor.id.value == "app.tsuzuki.mangaall" &&
-                            it.registration.descriptor.version.code in 17L..18L
+                            it.registration.descriptor.version.code in 17L..19L
                     }
                 ) {
                     // A valid writer alone is not proof that the illustrator
@@ -507,7 +507,7 @@ class CollectProviderReadingEvidence private constructor(
                             // own bounded lane after the primary deadline has finished.
                             val blockedFallback = preferredBinding == null && blockedPreferredBinding != null &&
                                 target.registration.descriptor.id.value == "app.tsuzuki.mangaall" &&
-                                target.registration.descriptor.version.code in 11L..18L
+                                target.registration.descriptor.version.code in 11L..19L
                             val selected = preferredBinding ?: blockedPreferredBinding.takeIf { blockedFallback }
                             val independent = discoveredPortfolio
                             if (stillEnabled && finished != null && selected == null && independent != null) {
@@ -680,7 +680,7 @@ class CollectProviderReadingEvidence private constructor(
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                if (advance.providerVersionCode !in 17L..18L ||
+                if (advance.providerVersionCode !in 17L..19L ||
                     error is ProviderCollectionIdentityChanged ||
                     !providerCollectionIdentityCurrent(advance.canonicalTitleId)
                 ) {
@@ -702,7 +702,7 @@ class CollectProviderReadingEvidence private constructor(
                 throw error
             } catch (error: Exception) {
                 report(DiagnosticSourceScheduleReason.CURSOR_COMMIT_FAILED, DiagnosticOutcome.FAILED)
-                if (advance.providerVersionCode !in 17L..18L ||
+                if (advance.providerVersionCode !in 17L..19L ||
                     error is ProviderCollectionIdentityChanged ||
                     !providerCollectionIdentityCurrent(advance.canonicalTitleId)
                 ) {
@@ -796,7 +796,7 @@ class CollectProviderReadingEvidence private constructor(
     } catch (error: CancellationException) {
         throw error
     } catch (error: Exception) {
-        if (checkpoint.providerVersionCode !in 17L..18L ||
+        if (checkpoint.providerVersionCode !in 17L..19L ||
             error is ProviderCollectionIdentityChanged ||
             !providerCollectionIdentityCurrent(checkpoint.canonicalTitleId)
         ) {
@@ -901,7 +901,7 @@ class CollectProviderReadingEvidence private constructor(
                         diagnosticStage = DiagnosticStage.READ
                         onStageChanged(diagnosticStage)
                         val descriptor = target.registration.descriptor
-                        if (descriptor.id.value == "app.tsuzuki.mangaall" && descriptor.version.code in 17L..18L) {
+                        if (descriptor.id.value == "app.tsuzuki.mangaall" && descriptor.version.code in 17L..19L) {
                             // Keep the independently verified portfolio, but do not spend
                             // the remaining discovery deadline on its chapter collection.
                             onDiscoverySourcesReady(discovery.value)
@@ -1287,8 +1287,8 @@ class CollectProviderReadingEvidence private constructor(
         val collectedWorkSources = linkedMapOf<ProviderBindingRef, ProviderWorkSourceAssessment>()
         val nativePreviews = mutableMapOf<ProviderBindingRef, NativePreview>()
         val fairDiscovery = target.registration.descriptor.id.value == "app.tsuzuki.mangaall" &&
-            target.registration.descriptor.version.code in 12L..18L
-        val boundedDiscovery = fairDiscovery && target.registration.descriptor.version.code in 14L..18L
+            target.registration.descriptor.version.code in 12L..19L
+        val boundedDiscovery = fairDiscovery && target.registration.descriptor.version.code in 14L..19L
         val supportedFamilies = supportedCollectionFamilies(target)
         val sourceCollectionLimit = maxOf(MAX_COVERAGE_CONTENDERS, supportedFamilies.size)
         fun coverageFamiliesSatisfied(sources: List<ProviderWorkSourceAssessment>): Boolean =
@@ -1754,7 +1754,7 @@ class CollectProviderReadingEvidence private constructor(
                 candidate,
             )
         }
-        val expanded = descriptor.version.code in 17L..18L
+        val expanded = descriptor.version.code in 17L..19L
         if (!expanded && contenders.size > MAX_COVERAGE_CONTENDERS) return
         val byId = contenders.associateBy { it.externalWorkId }
         val corroborated = ProviderWorkSourcePortfolio.assess(
@@ -1966,7 +1966,7 @@ class CollectProviderReadingEvidence private constructor(
         val providerVersionCode = target.registration.descriptor.version.code
         if (diagnostics.detailedCaptureActive &&
             target.registration.descriptor.id.value == "app.tsuzuki.mangaall" &&
-            providerVersionCode in 13L..18L
+            providerVersionCode in 13L..19L
         ) {
             val expandedSources = setOf("mangaball", "atsumaru", "webcomics", "webtoon")
             for ((source, rows) in matches.groupBy { it.externalWorkId.substringBefore(':') }) {
@@ -2077,7 +2077,7 @@ class CollectProviderReadingEvidence private constructor(
         discovery: BindingDiscovery? = null,
     ): ProviderReadingEvidenceCollection {
         val descriptor = target.registration.descriptor
-        val fullSupplementation = descriptor.version.code in 11L..18L
+        val fullSupplementation = descriptor.version.code in 11L..19L
         val supportedFacets = if (fullSupplementation) MANGAALL_MANGADEX_LANGUAGES else setOf("en", "pt-br")
         if (descriptor.id.value != "app.tsuzuki.mangaall" ||
             target.facetId !in supportedFacets ||
@@ -2265,7 +2265,7 @@ class CollectProviderReadingEvidence private constructor(
     ): ProviderReadingEvidenceCollection {
         var allLookupsComplete = titles.size <= MAX_EMPTY_BINDING_FALLBACK_QUERIES
         val fullSupplementation =
-            target.registration.descriptor.version.code in 11L..18L
+            target.registration.descriptor.version.code in 11L..19L
         val attemptedRefs = mutableSetOf<ProviderBindingRef>()
         val accumulatedEvidence = mutableListOf<ChapterEvidence>()
         val accumulatedProgress = mutableListOf<ProviderProvisionalCursorProgress>()
@@ -2277,7 +2277,7 @@ class CollectProviderReadingEvidence private constructor(
         val supportedFamilies = supportedCollectionFamilies(target)
         val preferredFamily = MangaAllReadingIdentity.sourceId(preferredRef)
         val sourceLimit = maxOf(MAX_COVERAGE_CONTENDERS, supportedFamilies.size)
-        val retainUnscheduled = target.registration.descriptor.version.code in 17L..18L
+        val retainUnscheduled = target.registration.descriptor.version.code in 17L..19L
         val pendingAlternatives = linkedMapOf<ProviderBindingRef, ProviderWorkSourceAssessment>()
         val pendingPreviews = mutableMapOf<ProviderBindingRef, NativePreview>()
         fun remember(
@@ -2468,7 +2468,7 @@ class CollectProviderReadingEvidence private constructor(
                 assessment.ref != preferredRef && assessment.canCollectProvisionalChapters
             }
             remember(eligible, nativePreviews)
-            val verified = if (target.registration.descriptor.version.code in 12L..18L) {
+            val verified = if (target.registration.descriptor.version.code in 12L..19L) {
                 reserveSourceFamilySlots(
                     eligible,
                     attemptedRefs,
@@ -2633,7 +2633,7 @@ class CollectProviderReadingEvidence private constructor(
     } catch (error: CancellationException) {
         throw error
     } catch (error: Exception) {
-        if (target.registration.descriptor.version.code !in 17L..18L ||
+        if (target.registration.descriptor.version.code !in 17L..19L ||
             error is ProviderCollectionIdentityChanged ||
             !providerCollectionIdentityCurrent(canonicalTitleId)
         ) {
@@ -2683,7 +2683,7 @@ class CollectProviderReadingEvidence private constructor(
         // A slow source must not consume the entire alternative-source deadline.
         // Keep two independent lanes only for the expanded candidate; serialize
         // publication so callback-owned evidence and cursor buffers stay atomic.
-        val parallelism = if (target.registration.descriptor.version.code in 13L..18L) 2 else 1
+        val parallelism = if (target.registration.descriptor.version.code in 13L..19L) 2 else 1
         val publicationMutex = Mutex()
         try {
             collectSourceLanes(selected, parallelism) { source ->
@@ -2712,7 +2712,7 @@ class CollectProviderReadingEvidence private constructor(
                 } catch (error: CancellationException) {
                     throw error
                 } catch (error: Exception) {
-                    if (versionCode !in 17L..18L || error is ProviderCollectionIdentityChanged ||
+                    if (versionCode !in 17L..19L || error is ProviderCollectionIdentityChanged ||
                         !providerCollectionIdentityCurrent(canonicalTitleId)
                     ) {
                         throw error
@@ -3080,7 +3080,7 @@ class CollectProviderReadingEvidence private constructor(
                         DiagnosticOutcome.THREW,
                         operationId = target.operationId,
                     )
-                    if (versionCode !in 17L..18L || error is ProviderCollectionIdentityChanged ||
+                    if (versionCode !in 17L..19L || error is ProviderCollectionIdentityChanged ||
                         !providerCollectionIdentityCurrent(canonicalTitleId)
                     ) {
                         throw error
@@ -3217,7 +3217,7 @@ class CollectProviderReadingEvidence private constructor(
         val mangaAll = providerId.value == "app.tsuzuki.mangaall"
         val registration = providerRegistry.registration(providerId)
         val reviewedDeferredFailure = mangaAll &&
-            registration?.descriptor?.version?.code?.let { it in 17L..18L } == true
+            registration?.descriptor?.version?.code?.let { it in 17L..19L } == true
         val seenWorks = mutableMapOf<String, ProviderWorkCandidate>()
         val seenCursors = mutableSetOf<String>()
         var cursor: ProviderCursor? = null

@@ -45,7 +45,7 @@ class MangaAllFutureHostBinderPolicyTest {
 
         val denied = listOf(
             manifest(code = 10),
-            manifest(code = 19),
+            manifest(code = 20),
             manifest(id = "foreign.reader"),
             manifest(api = 1),
             manifest(origin = "https://other.example"),
@@ -67,7 +67,7 @@ class MangaAllFutureHostBinderPolicyTest {
             "legacy-languages",
         )
         legacy.mangaAllChapterSnapshotLanguages shouldBe setOf("en", "pt-br")
-        for (code in 12L..18L) {
+        for (code in 12L..19L) {
             val candidate = ProviderHostInvocationPolicy.fromManifest(
                 manifest(code = code).copy(contentLanguages = languages),
                 "candidate-languages",

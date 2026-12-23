@@ -95,7 +95,7 @@ class MangaAllFutureScriptExecutorGateTest {
             invokePackage = ScriptProviderRuntimeInvoker { request, _, _, policy ->
                 val allowed = policy.allowedHostModules()
                 (ProviderHostModule.MANGAALL_CHAPTER_SNAPSHOT in allowed) shouldBe
-                    (request.capabilityId == "reading.chapters" && code in 11L..18L && granted)
+                    (request.capabilityId == "reading.chapters" && code in 11L..19L && granted)
                 captured += request.capabilityId
                 ProviderRuntimeInvocationResponse.success("{}")
             },
@@ -106,7 +106,7 @@ class MangaAllFutureScriptExecutorGateTest {
     @Test
     fun future_snapshot_is_granted_only_to_reading_chapters_not_pages(): Unit = runBlocking {
         val invoked = mutableListOf<String>()
-        val executor = executor(11, true, invoked)
+        val executor = executor(19, true, invoked)
         executor.invoke(id, ProviderCapabilities.ReadingChaptersV1, "{}") { body, _ -> body } shouldBe
             ProviderCallResult.Success("{}")
         executor.invoke(id, ProviderCapabilities.ReadingPagesV1, "{}") { body, _ -> body } shouldBe
@@ -116,7 +116,7 @@ class MangaAllFutureScriptExecutorGateTest {
 
     @Test
     fun signed_code10_and_future_without_permission_never_receive_snapshot_module(): Unit = runBlocking {
-        for ((code, granted) in listOf(10L to false, 11L to false, 19L to true)) {
+        for ((code, granted) in listOf(10L to false, 11L to false, 19L to false, 20L to true)) {
             val invoked = mutableListOf<String>()
             executor(code, granted, invoked).invoke(
                 id,
