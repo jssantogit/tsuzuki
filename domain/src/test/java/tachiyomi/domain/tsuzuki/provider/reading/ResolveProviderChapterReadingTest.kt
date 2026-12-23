@@ -634,10 +634,11 @@ class ResolveProviderChapterReadingTest {
         )
         val staleEvaluation = stale.optionsWithFunnel(chapter.id)
         staleEvaluation.options shouldBe emptyList()
+        val revalidationReason = ProviderReadingSourceAuthorizationRejectionReason.BIBLIOGRAPHIC_REVALIDATION_REQUIRED
         staleEvaluation.funnel.facets.getValue(ReaderCandidateFacet.from(anchored.ref)).rejections.keys shouldContain
             ProviderReadingOptionRejection(
                 ProviderReadingOptionRejectionReason.SOURCE_NOT_AUTHORIZED,
-                authorizationReason = ProviderReadingSourceAuthorizationRejectionReason.BIBLIOGRAPHIC_REVALIDATION_REQUIRED,
+                authorizationReason = revalidationReason,
             )
         val audit = stale.auditNoMatch(chapter.id)
         audit.eligibleSourceCount shouldBe 0
