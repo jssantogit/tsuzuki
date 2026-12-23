@@ -14,6 +14,7 @@ import eu.kanade.presentation.util.formattedMessage
 import eu.kanade.tachiyomi.databinding.ReaderErrorBinding
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.ui.reader.loader.ProviderHttpPageLoader
+import eu.kanade.tachiyomi.ui.reader.loader.terminalProviderAccessStatus
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
 import eu.kanade.tachiyomi.ui.reader.viewer.ReaderPageImageView
 import eu.kanade.tachiyomi.ui.reader.viewer.ReaderProgressIndicator
@@ -310,8 +311,15 @@ class WebtoonPageHolder(
             }
         }
 
-        errorLayout?.errorMessage?.text = with(context) { error?.formattedMessage }
-            ?: context.stringResource(MR.strings.decode_image_error)
+        val terminalStatus = error.terminalProviderAccessStatus()
+        // Reset visibility even on reused holders receiving a different error.
+        errorLayout?.actionRetry?.isVisible = terminalStatus == null
+        errorLayout?.errorMessage?.text = if (terminalStatus != null) {
+            context.stringResource(MR.strings.provider_reader_access_denied, terminalStatus)
+        } else {
+            with(context) { error?.formattedMessage }
+                ?: context.stringResource(MR.strings.decode_image_error)
+        }
 
         return errorLayout!!
     }
