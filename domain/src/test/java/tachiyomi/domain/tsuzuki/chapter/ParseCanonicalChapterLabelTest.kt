@@ -28,6 +28,22 @@ class ParseCanonicalChapterLabelTest {
     }
 
     @Test
+    fun `structured native title punctuation preserves the explicit chapter number`() {
+        val labels = listOf(
+            45 to "Ch. 45 - “50:50 Battle”",
+            234 to "Ch. 234 - “13 Is...”",
+            314 to "Ch. 314 - \"Referee\" Masahiko",
+            325 to "Ch. 325 - 卍(Ban)",
+            35 to "Ch. 35 - ??? ?? ????",
+        )
+        for ((number, label) in labels) {
+            parse.execute(label, number.toDouble()).identity shouldBe parse.execute("Chapter $number").identity
+        }
+        parse.execute("Ch. 126.01 Special Episode", 126.01).type shouldBe CanonicalChapterType.UNKNOWN
+        parse.execute("Ch. 242.01 Recap Episode", 242.01).type shouldBe CanonicalChapterType.UNKNOWN
+    }
+
+    @Test
     fun `explicit repeated integer requires identical title and corroborating chapter hint`() {
         val parsed = parse.execute("Ch. 42 42", 42.0)
         parsed.rawLabel shouldBe "Ch. 42 42"

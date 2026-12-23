@@ -409,7 +409,26 @@ internal class MangaAllFutureHostChapterSnapshot(
         val number = numberText.toLongOrNull() ?: return raw
         if (title == null) return raw
         if (number > 0 && title.equals("(1r0n)", ignoreCase = true)) return "Ch. $numberText"
-        val repeated = REPEATED_CHAPTER_TITLE.matchEntire(title) ?: return raw
+        val repeated = REPEATED_CHAPTER_TITLE.matchEntire(title)
+        if (repeated == null) {
+            // The upstream title is separate from chapter_number. Keep
+            // ordinary numeric phrases and punctuation as title text only.
+            if (number <= 0 || STRUCTURED_TITLE_VARIANT.containsMatchIn(title) ||
+                title.contains("[deleted]", ignoreCase = true)
+            ) {
+                return raw
+            }
+            if (STRUCTURED_NUMERIC_TITLE.containsMatchIn(title)) return "Ch. $numberText - “$title”"
+            if (STRUCTURED_QUOTED_TITLE.containsMatchIn(title) || STRUCTURED_QUESTION_TITLE.matches(title) ||
+                (
+                    STRUCTURED_NON_LATIN_TITLE.containsMatchIn(title) &&
+                        !STRUCTURED_TITLE_NUMBER.containsMatchIn(title)
+                    )
+            ) {
+                return "Ch. $numberText - $title"
+            }
+            return raw
+        }
         if (repeated.groupValues[1].toLongOrNull() != number) return raw
         val name = repeated.groupValues[2].trim()
         if (number == 0L && name.equals("Prologue", ignoreCase = true)) return "Ch. 0 - Prologue"
@@ -580,6 +599,17 @@ internal class MangaAllFutureHostChapterSnapshot(
             "\\b(?:chapter|ch|episode|ep|part|pt|volume|vol|season)\\.?\\s*#?\\d",
             RegexOption.IGNORE_CASE,
         )
+        val STRUCTURED_TITLE_VARIANT = Regex(
+            """\b(?:part|pt|volume|vol|season|extra|special|prologue|epilogue|one.?shot|bonus|omake|""" +
+                """interlude|side\s+story|notice|announcement|preview|chapter|ch|episode|ep|parte|tomo|""" +
+                """temporada|capitulo)\b""",
+            RegexOption.IGNORE_CASE,
+        )
+        val STRUCTURED_NUMERIC_TITLE = Regex("""^\d+(?::\d+)?\s+\p{L}""")
+        val STRUCTURED_QUOTED_TITLE = Regex("""^["“][^"”]+["”]""")
+        val STRUCTURED_QUESTION_TITLE = Regex("""^\?+(?:\s+\?+)*$""")
+        val STRUCTURED_NON_LATIN_TITLE = Regex("""^(?=[^\x00-\x7f])\p{L}""")
+        val STRUCTURED_TITLE_NUMBER = Regex("""\p{N}""")
         val NONCE = Regex("[a-f0-9]{16}")
         val CURSOR = Regex("m1:([1-9][0-9]{0,15}):(en|pt-br|pt|es):([a-f0-9]{16}):([0-9]{1,5})")
         const val MAX_SOURCE_BYTES = 16 * 1024 * 1024

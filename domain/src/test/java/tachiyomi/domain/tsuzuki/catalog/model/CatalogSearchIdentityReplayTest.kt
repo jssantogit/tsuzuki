@@ -207,7 +207,7 @@ class CatalogSearchIdentityReplayTest {
         recovered?.externalIds shouldBe native.associate { it.provider to it.providerId }
         recovered?.hasIdentityConflict shouldBe false
         listOf(
-            ani.copy(chapterCount = 1),
+            ani.copy(chapterCount = 1, endDate = "2016-11-01"),
             ani.copy(volumeCount = 2),
             ani.copy(authors = listOf("Another creator"), artists = listOf("Another artist")),
             ani.copy(authors = emptyList(), artists = emptyList()),

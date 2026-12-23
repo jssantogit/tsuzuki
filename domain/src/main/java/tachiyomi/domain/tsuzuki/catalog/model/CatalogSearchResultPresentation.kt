@@ -788,7 +788,7 @@ internal fun conflictsVerifiedPublicationDate(
     // to ignore contradictory positive counts or indirect third-party claims.
     val corroboratedDirectKitsu = source.provider == "kitsu" &&
         peer.provider in setOf("mal", "anilist") &&
-        source.externalIds[peer.provider] == peer.providerId &&
+        hasNativePublishedMapping(source, peer) &&
         !conflictingChapters && !hasDistinctPrimaryEdition(source, peer) &&
         hasSharedRoleCreatorEvidence(source, peer)
     if ((conflictingChapters || (includesKitsu && !sameChapters)) &&

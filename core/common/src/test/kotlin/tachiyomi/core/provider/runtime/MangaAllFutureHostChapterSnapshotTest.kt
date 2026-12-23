@@ -772,7 +772,16 @@ class MangaAllFutureHostChapterSnapshotTest {
               {"id":6,"chapter_number":8,"chapter_title":"(2r0n)","language":"en"},
               {"id":7,"chapter_number":0,"chapter_title":"0. Another title","language":"en"},
               {"id":8,"chapter_number":3,"chapter_title":"3. [DELETED]","language":"en"},
-              {"id":9,"chapter_number":4.5,"chapter_title":"(1r0n)","language":"en"}
+              {"id":9,"chapter_number":4.5,"chapter_title":"(1r0n)","language":"en"},
+              {"id":10,"chapter_number":45,"chapter_title":"50:50 Battle","language":"en"},
+              {"id":11,"chapter_number":234,"chapter_title":"13 Is...","language":"en"},
+              {"id":12,"chapter_number":314,"chapter_title":"\"Referee\" Masahiko","language":"en"},
+              {"id":13,"chapter_number":325,"chapter_title":"卍(Ban)","language":"en"},
+              {"id":14,"chapter_number":35,"chapter_title":"??? ?? ????","language":"en"},
+              {"id":15,"chapter_number":126.01,"chapter_title":"Special Episode","language":"en"},
+              {"id":16,"chapter_number":5,"chapter_title":"6 Part 2","language":"en"},
+              {"id":17,"chapter_number":5,"chapter_title":"6: Another title","language":"en"},
+              {"id":18,"chapter_number":5,"chapter_title":"第6話","language":"en"}
             ]
         """.trimIndent()
         val (service, requests) = fixture { raw }
@@ -787,6 +796,15 @@ class MangaAllFutureHostChapterSnapshotTest {
             "Ch. 0 0. Another title",
             "Ch. 3 3. [DELETED]",
             "Ch. 4.5 (1r0n)",
+            "Ch. 45 - “50:50 Battle”",
+            "Ch. 234 - “13 Is...”",
+            "Ch. 314 - \"Referee\" Masahiko",
+            "Ch. 325 - 卍(Ban)",
+            "Ch. 35 - ??? ?? ????",
+            "Ch. 126.01 Special Episode",
+            "Ch. 5 6 Part 2",
+            "Ch. 5 6: Another title",
+            "Ch. 5 第6話",
         )
         page.items[0]["title"]!!.jsonPrimitive.content shouldBe "(1r0n)"
         page.items[1]["title"]!!.jsonPrimitive.content shouldBe "1. Let's. Get. Married."
