@@ -2,9 +2,10 @@ import { webcrypto } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
 const hook = readFileSync(process.argv[2], 'utf8');
+const triggerSource = readFileSync(process.argv[3], 'utf8');
+const publish = readFileSync(process.argv[4], 'utf8');
 
 function installBrowser() {
-  const listeners = new Map();
   delete globalThis.__tsuzukiMf;
   globalThis.window = globalThis;
   globalThis.location = { href: 'https://mangafire.to/', origin: 'https://mangafire.to' };
@@ -15,59 +16,109 @@ function installBrowser() {
     postMessage(payload) { this.messages.push(payload); },
   };
   globalThis.document = {
-    scripts: [{ src: 'https://mangafire.to/assets/polyfill-fixture.js' }],
+    scripts: [],
+    querySelectorAll(selector) {
+      if (selector !== 'link[rel="modulepreload"][href]') return [];
+      return [{ href: 'https://mangafire.to/assets/polyfill-fixture.js', getAttribute() { return this.href; } }];
+    },
   };
-  globalThis.addEventListener = (name, listener) => {
-    const list = listeners.get(name) || [];
-    list.push(listener);
-    listeners.set(name, list);
+  globalThis.performance = { getEntriesByType() { return []; } };
+  globalThis.fetch = async () => ({ status: 403 });
+  function XMLHttpRequest() {
+    this.listeners = {};
+    this.responseURL = '';
+  }
+  XMLHttpRequest.prototype.open = function (_method, url) { this._url = url; };
+  XMLHttpRequest.prototype.addEventListener = function (name, listener) {
+    this.listeners[name] = listener;
   };
-  globalThis.dispatch = (name) => {
-    for (const listener of listeners.get(name) || []) listener();
+  XMLHttpRequest.prototype.send = function () {
+    this.responseURL = this._url;
+    if (this.listeners.load) this.listeners.load.call(this);
   };
+  globalThis.XMLHttpRequest = XMLHttpRequest;
 }
 
-async function importFixtureKey() {
+async function importKeys() {
   const key = new Uint8Array(32).fill(0x11);
   await crypto.subtle.importKey('raw', key, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
   const data = new Uint8Array(32).fill(0x22);
   await crypto.subtle.importKey('raw', data, 'AES-GCM', false, ['decrypt']);
-  window.__tsuzukiMf.prefix = 'site';
+}
+
+function fail(message) {
+  console.error(message);
+  process.exit(1);
 }
 
 installBrowser();
-
-// The fixture imports keys only after the page event, matching a lazy site script.
-let armed = false;
-addEventListener('mf-ready', () => { armed = true; });
-
 eval(hook);
-if (!window.__tsuzukiMf || window.__tsuzukiMf.calls !== 0) {
-  console.error('hook did not install before the lazy import');
-  process.exit(1);
-}
+if (!window.__tsuzukiMf || window.__tsuzukiMf.calls !== 0) fail('hook did not install');
 
-dispatch('mf-ready');
-if (!armed) {
-  console.error('fixture event did not arm the lazy import');
-  process.exit(1);
-}
-await importFixtureKey();
+await importKeys();
+const xhr = new XMLHttpRequest();
+xhr.open('GET', 'https://mangafire.to/api/v2/titles?limit=1&vrf=pfx.1.abcd');
+xhr.send();
+if (window.__tsuzukiMf.prefix !== 'pfx') fail('XHR hook did not capture the prefix');
 
-const state = window.__tsuzukiMf;
-if (state.calls < 2 || !state.keys.HMAC || !state.keys['AES-GCM'] || state.prefix !== 'site') {
-  console.error('document-start hook missed the lazy importKey calls');
-  process.exit(1);
-}
+window.__tsuzukiImport = async () => ({
+  sign(config, next) {
+    const url = new URL(next(config));
+    url.searchParams.set('vrf', 'abc.1.signature');
+    return { url: url.toString() };
+  },
+});
+const trigger = eval(triggerSource);
+const ok = await trigger;
+if (ok !== 'OK') fail('trigger did not return OK: ' + ok);
+if (window.__tsuzukiMf.prefix !== 'abc') fail('trigger did not read vrf from the signer');
+if (window.__tsuzukiMf.scriptFrom !== 'PASSED') fail('trigger did not use the passed script URL');
 
-// Installing the hook after the import must not see those earlier calls.
+const published = eval(publish);
+if (published !== 'PUBLISHED') fail('publish did not send the captured material');
+if (bridge.messages.length !== 1) fail('bridge did not receive the payload');
+const payload = JSON.parse(bridge.messages[0]);
+if (payload.prefix !== 'abc' || !payload.sign || !payload.data) fail('published payload is incomplete');
+
 installBrowser();
-const early = new Uint8Array(32).fill(0x11);
-await crypto.subtle.importKey('raw', early, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
 eval(hook);
-if ((window.__tsuzukiMf?.calls || 0) !== 0) {
-  console.error('late hook unexpectedly observed earlier imports');
-  process.exit(1);
+const preloadTrigger = triggerSource.replace(
+  'https://mangafire.to/assets/polyfill-fixture.js',
+  '',
+);
+window.__tsuzukiImport = async () => ({
+  sign(config, next) {
+    const url = new URL(next(config));
+    url.searchParams.set('vrf', 'mod.1.signature');
+    return { url: url.toString() };
+  },
+});
+const preload = await eval(preloadTrigger);
+if (preload !== 'OK' || window.__tsuzukiMf.scriptFrom !== 'MODULEPRELOAD') {
+  fail('modulepreload fallback failed: ' + preload + ' ' + window.__tsuzukiMf.scriptFrom);
 }
 
-console.log(JSON.stringify({ status: 'PASSED', calls: state.calls }));
+installBrowser();
+eval(hook);
+document.querySelectorAll = () => [];
+window.__tsuzukiImport = async () => ({});
+const missing = await eval(preloadTrigger);
+if (missing !== 'NO_SCRIPT') fail('expected NO_SCRIPT, got ' + missing);
+
+installBrowser();
+eval(hook);
+window.__tsuzukiImport = async () => ({ notASigner() {} });
+const noExport = await eval(preloadTrigger);
+if (noExport !== 'NO_SIGN_EXPORT') fail('expected NO_SIGN_EXPORT, got ' + noExport);
+
+installBrowser();
+eval(hook);
+window.__tsuzukiImport = async () => ({
+  sign(_config, _next) { throw new Error('sign failed'); },
+});
+const signFailed = await eval(preloadTrigger);
+if (signFailed !== 'SIGN_FAILED') fail('expected SIGN_FAILED, got ' + signFailed);
+
+const output = JSON.stringify({ status: 'PASSED', calls: 2 });
+if (output.includes('11'.repeat(32))) fail('fixture output leaked key bytes');
+console.log(output);

@@ -7,7 +7,9 @@ import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticMangaFireMaterialFailure
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticMangaFireMaterialJsError
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticMangaFireMaterialSource
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticMangaFireMaterialStage
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticMangaFireMaterialScriptFrom
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticMangaFireMaterialStrategy
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticMangaFireMaterialTrigger
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticOutcome
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticSeverity
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticStage
@@ -60,6 +62,22 @@ internal fun MangaFireV2MaterialDiagnostic.toStructuredDiagnosticEvent(
             put(
                 "mangafire_material_strategy",
                 DiagnosticAttributeValue.Code(DiagnosticMangaFireMaterialStrategy.valueOf(it.name)),
+            )
+        }
+        subtle?.let { put("mangafire_material_subtle", DiagnosticAttributeValue.Flag(it)) }
+        hmac?.let { put("mangafire_material_hmac", DiagnosticAttributeValue.Flag(it)) }
+        aes?.let { put("mangafire_material_aes", DiagnosticAttributeValue.Flag(it)) }
+        prefix?.let { put("mangafire_material_prefix", DiagnosticAttributeValue.Flag(it)) }
+        trigger?.let {
+            put(
+                "mangafire_material_trigger",
+                DiagnosticAttributeValue.Code(DiagnosticMangaFireMaterialTrigger.valueOf(it.name)),
+            )
+        }
+        scriptFrom?.let {
+            put(
+                "mangafire_material_script_from",
+                DiagnosticAttributeValue.Code(DiagnosticMangaFireMaterialScriptFrom.valueOf(it.name)),
             )
         }
     }

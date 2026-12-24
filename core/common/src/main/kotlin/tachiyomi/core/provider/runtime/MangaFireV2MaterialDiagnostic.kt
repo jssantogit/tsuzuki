@@ -18,6 +18,12 @@ data class MangaFireV2MaterialDiagnostic(
     val bridgeReceived: Boolean? = null,
     val jsError: JsError? = null,
     val strategy: Strategy? = null,
+    val subtle: Boolean? = null,
+    val hmac: Boolean? = null,
+    val aes: Boolean? = null,
+    val prefix: Boolean? = null,
+    val trigger: Trigger? = null,
+    val scriptFrom: ScriptFrom? = null,
 ) {
     enum class Phase { STARTED, SUCCEEDED, FAILED }
 
@@ -35,6 +41,9 @@ data class MangaFireV2MaterialDiagnostic(
         SUBTLE_UNAVAILABLE,
         IMPORT_KEY_NOT_CALLED,
         BRIDGE_MISSING,
+        TRIGGER_NO_SCRIPT,
+        TRIGGER_NO_SIGN_EXPORT,
+        TRIGGER_SIGN_FAILED,
         KEY_EXTRACT_TIMEOUT,
         KEY_EXTRACT_FAILED,
         KEY_PARSE_FAILED,
@@ -52,5 +61,22 @@ data class MangaFireV2MaterialDiagnostic(
     enum class Strategy {
         LIVE_PAGE,
         MODULE_TRIGGER,
+    }
+
+    enum class Trigger {
+        OK,
+        NO_SCRIPT,
+        NO_SIGN_EXPORT,
+        SIGN_FAILED,
+        NO_HOOK,
+        SUBTLE_MISSING,
+    }
+
+    enum class ScriptFrom {
+        PASSED,
+        SCRIPT,
+        MODULEPRELOAD,
+        RESOURCE,
+        NONE,
     }
 }

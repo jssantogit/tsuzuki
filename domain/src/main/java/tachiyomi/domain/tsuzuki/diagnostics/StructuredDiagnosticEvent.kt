@@ -357,6 +357,12 @@ enum class DiagnosticAttribute {
     MANGAFIRE_MATERIAL_BRIDGE_RECEIVED,
     MANGAFIRE_MATERIAL_JS_ERROR,
     MANGAFIRE_MATERIAL_STRATEGY,
+    MANGAFIRE_MATERIAL_SUBTLE,
+    MANGAFIRE_MATERIAL_HMAC,
+    MANGAFIRE_MATERIAL_AES,
+    MANGAFIRE_MATERIAL_PREFIX,
+    MANGAFIRE_MATERIAL_TRIGGER,
+    MANGAFIRE_MATERIAL_SCRIPT_FROM,
     PROVIDER_HTTP_OPERATION,
     PROVIDER_HTTP_REDIRECT_REASON,
     MANGAALL_NETWORK_SOURCE,
@@ -634,6 +640,9 @@ enum class DiagnosticMangaFireMaterialFailure : DiagnosticSafeCode {
     SUBTLE_UNAVAILABLE,
     IMPORT_KEY_NOT_CALLED,
     BRIDGE_MISSING,
+    TRIGGER_NO_SCRIPT,
+    TRIGGER_NO_SIGN_EXPORT,
+    TRIGGER_SIGN_FAILED,
     KEY_EXTRACT_TIMEOUT,
     KEY_EXTRACT_FAILED,
     KEY_PARSE_FAILED,
@@ -651,6 +660,23 @@ enum class DiagnosticMangaFireMaterialJsError : DiagnosticSafeCode {
 enum class DiagnosticMangaFireMaterialStrategy : DiagnosticSafeCode {
     LIVE_PAGE,
     MODULE_TRIGGER,
+}
+
+enum class DiagnosticMangaFireMaterialTrigger : DiagnosticSafeCode {
+    OK,
+    NO_SCRIPT,
+    NO_SIGN_EXPORT,
+    SIGN_FAILED,
+    NO_HOOK,
+    SUBTLE_MISSING,
+}
+
+enum class DiagnosticMangaFireMaterialScriptFrom : DiagnosticSafeCode {
+    PASSED,
+    SCRIPT,
+    MODULEPRELOAD,
+    RESOURCE,
+    NONE,
 }
 
 enum class DiagnosticProviderHttpFailure : DiagnosticSafeCode {
@@ -1201,6 +1227,12 @@ object StructuredDiagnosticSanitizer {
                     DiagnosticAttribute.MANGAFIRE_MATERIAL_BRIDGE_RECEIVED,
                     DiagnosticAttribute.MANGAFIRE_MATERIAL_JS_ERROR,
                     DiagnosticAttribute.MANGAFIRE_MATERIAL_STRATEGY,
+                    DiagnosticAttribute.MANGAFIRE_MATERIAL_SUBTLE,
+                    DiagnosticAttribute.MANGAFIRE_MATERIAL_HMAC,
+                    DiagnosticAttribute.MANGAFIRE_MATERIAL_AES,
+                    DiagnosticAttribute.MANGAFIRE_MATERIAL_PREFIX,
+                    DiagnosticAttribute.MANGAFIRE_MATERIAL_TRIGGER,
+                    DiagnosticAttribute.MANGAFIRE_MATERIAL_SCRIPT_FROM,
                 ) && event.name != DiagnosticEventName.MANGAFIRE_V2_MATERIAL
             ) {
                 return@mapNotNull null
@@ -1541,6 +1573,10 @@ object StructuredDiagnosticSanitizer {
         DiagnosticAttribute.MANGAFIRE_MATERIAL_SCRIPT_FOUND,
         DiagnosticAttribute.MANGAFIRE_MATERIAL_PAGE_FINISHED,
         DiagnosticAttribute.MANGAFIRE_MATERIAL_BRIDGE_RECEIVED,
+        DiagnosticAttribute.MANGAFIRE_MATERIAL_SUBTLE,
+        DiagnosticAttribute.MANGAFIRE_MATERIAL_HMAC,
+        DiagnosticAttribute.MANGAFIRE_MATERIAL_AES,
+        DiagnosticAttribute.MANGAFIRE_MATERIAL_PREFIX,
         -> value as? DiagnosticAttributeValue.Flag
 
         DiagnosticAttribute.TORRENT_NO_MATCH_REASON -> (value as? DiagnosticAttributeValue.Code)
@@ -1590,6 +1626,10 @@ object StructuredDiagnosticSanitizer {
             ?.takeIf { it.value is DiagnosticMangaFireMaterialJsError }
         DiagnosticAttribute.MANGAFIRE_MATERIAL_STRATEGY -> (value as? DiagnosticAttributeValue.Code)
             ?.takeIf { it.value is DiagnosticMangaFireMaterialStrategy }
+        DiagnosticAttribute.MANGAFIRE_MATERIAL_TRIGGER -> (value as? DiagnosticAttributeValue.Code)
+            ?.takeIf { it.value is DiagnosticMangaFireMaterialTrigger }
+        DiagnosticAttribute.MANGAFIRE_MATERIAL_SCRIPT_FROM -> (value as? DiagnosticAttributeValue.Code)
+            ?.takeIf { it.value is DiagnosticMangaFireMaterialScriptFrom }
         DiagnosticAttribute.MANGAFIRE_MATERIAL_SCRIPT_STATUS -> (value as? DiagnosticAttributeValue.Number)
             ?.takeIf { it.value in 100L..599L }
         DiagnosticAttribute.MANGAFIRE_MATERIAL_SCRIPT_BYTES -> (value as? DiagnosticAttributeValue.Number)

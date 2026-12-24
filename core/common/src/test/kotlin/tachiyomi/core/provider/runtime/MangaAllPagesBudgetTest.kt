@@ -19,9 +19,9 @@ class MangaAllPagesBudgetTest {
     @Test
     fun `reviewed page capability reserves Host and script completion inside smoke deadline`() {
         val limits = configure(request)
-        limits.wallClockTimeoutMs shouldBe 6_500L
-        limits.jsExecutionTimeoutMs shouldBe 6_000L
-        MangaAllPagesBudget.hostTimeout(request.copy(limits = limits)) shouldBe 5_500L
+        limits.wallClockTimeoutMs shouldBe 8_500L
+        limits.jsExecutionTimeoutMs shouldBe 8_000L
+        MangaAllPagesBudget.hostTimeout(request.copy(limits = limits)) shouldBe 7_500L
         // Existing global limits on resources and output remain unchanged.
         limits.memoryLimitBytes shouldBe request.limits.memoryLimitBytes
         limits.stackLimitBytes shouldBe request.limits.stackLimitBytes

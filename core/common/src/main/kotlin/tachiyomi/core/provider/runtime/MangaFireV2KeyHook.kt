@@ -13,12 +13,15 @@ object MangaFireV2KeyHook {
             subtle: !!(window.crypto && window.crypto.subtle && window.SubtleCrypto),
             calls: 0,
             keys: {},
-            prefix: null
+            prefix: null,
+            trigger: null,
+            scriptFrom: null
           };
           window.__tsuzukiMf = state;
           function rememberVrf(url) {
             try {
-              var parsed = new URL(url, location.href);
+              if (!url) return;
+              var parsed = new URL(String(url), location.href);
               var vrf = parsed.searchParams.get('vrf');
               if (vrf) state.prefix = String(vrf).split('.')[0];
             } catch (e) {}
@@ -47,9 +50,21 @@ object MangaFireV2KeyHook {
           if (originalFetch) {
             window.fetch = function (input, init) {
               try {
-                rememberVrf(typeof input === 'string' ? input : (input && input.url));
+                if (typeof input === 'string') rememberVrf(input);
+                else if (input && typeof input.url === 'string') rememberVrf(input.url);
+                else if (input && typeof input.href === 'string') rememberVrf(input.href);
               } catch (e) {}
               return originalFetch.apply(this, arguments);
+            };
+          }
+          if (window.XMLHttpRequest && XMLHttpRequest.prototype) {
+            var originalOpen = XMLHttpRequest.prototype.open;
+            XMLHttpRequest.prototype.open = function (method, url) {
+              try { rememberVrf(url); } catch (e) {}
+              this.addEventListener('load', function () {
+                try { rememberVrf(this.responseURL); } catch (e) {}
+              });
+              return originalOpen.apply(this, arguments);
             };
           }
         })();
@@ -65,49 +80,17 @@ object MangaFireV2KeyHook {
             hmac: !!keys.HMAC,
             aes: !!keys['AES-GCM'],
             prefix: !!state.prefix,
-            bridge: typeof bridge !== 'undefined'
+            bridge: typeof bridge !== 'undefined',
+            trigger: state.trigger || null,
+            scriptFrom: state.scriptFrom || null
           });
         })();
     """
 
-    const val TRIGGER = """
-        (async function () {
-          try {
-            var state = window.__tsuzukiMf;
-            if (!state) return 'NO_HOOK';
-            if (!state.subtle) return 'SUBTLE_MISSING';
-            var scripts = Array.prototype.map.call(document.scripts, function (script) {
-              return script.src || '';
-            });
-            var script = scripts.filter(function (src) {
-              return /\/polyfill-[^\/]+\.js/.test(src);
-            })[0];
-            if (script) {
-              var site = await import(script);
-              var sign = Object.values(site).find(function (value) {
-                return typeof value === 'function' && value.length === 2;
-              });
-              if (sign) {
-                var result = await sign(
-                  { url: location.origin + '/api/v2/me' },
-                  function (config) { return config.url; }
-                );
-                var signed = result && result.url ? result.url : '';
-                var vrf = new URL(signed, location.href).searchParams.get('vrf');
-                if (vrf) state.prefix = String(vrf).split('.')[0];
-              }
-            }
-            if (!state.prefix) {
-              await fetch(location.origin + '/api/v2/titles?limit=1', {
-                headers: { Accept: 'application/json' }
-              });
-            }
-            return 'TRIGGERED';
-          } catch (e) {
-            return 'TRIGGER_FAILED';
-          }
-        })();
-    """
+    fun trigger(scriptUrl: String): String {
+        require(SAFE_SCRIPT.matches(scriptUrl)) { "MangaFire signing script URL is invalid" }
+        return TRIGGER.replace("PASSED_SCRIPT", scriptUrl)
+    }
 
     const val PUBLISH = """
         (function () {
@@ -122,6 +105,80 @@ object MangaFireV2KeyHook {
             data: keys['AES-GCM']
           }));
           return 'PUBLISHED';
+        })();
+    """
+
+    private val SAFE_SCRIPT = Regex("""https://\S+/polyfill-\S+\.js""")
+
+    private const val TRIGGER = """
+        (async function () {
+          var state = window.__tsuzukiMf;
+          function finish(reason) {
+            if (state) state.trigger = reason;
+            return reason;
+          }
+          try {
+            if (!state) return 'NO_HOOK';
+            if (!state.subtle) return 'SUBTLE_MISSING';
+            var pattern = /\/polyfill-[^\/]+\.js/;
+            var found = null;
+            var source = null;
+            var passed = "PASSED_SCRIPT";
+            if (passed && pattern.test(passed)) {
+              found = passed;
+              source = 'PASSED';
+            }
+            if (!found) {
+              var scripts = Array.prototype.map.call(document.scripts || [], function (script) {
+                return script.src || '';
+              });
+              found = scripts.filter(function (src) { return pattern.test(src); })[0] || null;
+              if (found) source = 'SCRIPT';
+            }
+            if (!found) {
+              var links = document.querySelectorAll
+                ? document.querySelectorAll('link[rel="modulepreload"][href]')
+                : [];
+              for (var i = 0; i < links.length; i++) {
+                var href = links[i].href || links[i].getAttribute('href') || '';
+                if (pattern.test(href)) {
+                  found = href;
+                  source = 'MODULEPRELOAD';
+                  break;
+                }
+              }
+            }
+            if (!found && window.performance && performance.getEntriesByType) {
+              var entries = performance.getEntriesByType('resource') || [];
+              for (var j = 0; j < entries.length; j++) {
+                var name = entries[j] && entries[j].name ? entries[j].name : '';
+                if (pattern.test(name)) {
+                  found = name;
+                  source = 'RESOURCE';
+                  break;
+                }
+              }
+            }
+            if (state) state.scriptFrom = source;
+            if (!found) return finish('NO_SCRIPT');
+            var loader = window.__tsuzukiImport || function (url) { return import(url); };
+            var site = await loader(found);
+            var sign = Object.values(site).find(function (value) {
+              return typeof value === 'function' && value.length === 2;
+            });
+            if (!sign) return finish('NO_SIGN_EXPORT');
+            var result = await sign(
+              { url: location.origin + '/api/v2/me' },
+              function (config) { return config.url; }
+            );
+            var signed = result && result.url ? result.url : '';
+            var vrf = new URL(signed, location.href).searchParams.get('vrf');
+            if (!vrf) return finish('SIGN_FAILED');
+            state.prefix = String(vrf).split('.')[0];
+            return finish('OK');
+          } catch (e) {
+            return finish('SIGN_FAILED');
+          }
         })();
     """
 }

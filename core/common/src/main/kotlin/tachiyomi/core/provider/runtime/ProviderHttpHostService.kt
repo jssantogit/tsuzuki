@@ -86,6 +86,7 @@ class DefaultProviderHttpHostService(
         require(maxResponseBytes > 0) { "Provider HTTP byte limit must be positive" }
         require(invocationTimeoutMs > 0L) { "Provider HTTP invocation timeout must be positive" }
         if (mangaFireV2Enabled) {
+            // Start key acquisition before the provider script issues its first request.
             mangaFireV2MaterialSource?.prefetch()
         }
     }
@@ -225,6 +226,7 @@ class DefaultProviderHttpHostService(
             ProviderHttpFailureFamily.ACCESS_PREREQUISITE_MISSING,
             "Provider access prerequisite is unavailable",
         )
+        if (source.preparing()) source.prefetch()
         // A completed lookup returning no material is different from the invocation timing out.
         val completed = try {
             withTimeoutOrNull(remaining) {

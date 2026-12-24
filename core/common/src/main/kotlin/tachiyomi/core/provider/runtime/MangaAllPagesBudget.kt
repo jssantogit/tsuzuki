@@ -5,14 +5,15 @@ package tachiyomi.core.provider.runtime
  * fresh source/episode evidence, followed by the actual page-list response.
  * Keep a single network budget for the whole invocation; reserve completion
  * time for the script and Host bookkeeping under the ten-second smoke probe.
+ * The extra time also lets a cold Reader page request wait for MangaFire keys.
  * This is a timing policy only, not a permission or a retry.
  */
 object MangaAllPagesBudget {
-    private const val HOST_MILLIS = 5_500L
+    private const val HOST_MILLIS = 7_500L
     private val defaultLimits = ProviderRuntimeLimitsDto()
     private val pageLimits = defaultLimits.copy(
-        wallClockTimeoutMs = 6_500L,
-        jsExecutionTimeoutMs = 6_000L,
+        wallClockTimeoutMs = 8_500L,
+        jsExecutionTimeoutMs = 8_000L,
     )
 
     fun runtimeLimits(

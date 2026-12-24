@@ -38,6 +38,9 @@ fun interface MangaFireV2MaterialSource {
      */
     fun prefetch() {}
 
+    /** True while a shared load is still running and no snapshot is cached. */
+    fun preparing(): Boolean = false
+
     /**
      * Browser-equivalent headers for the signed MangaFire hop, including any
      * clearance cookie obtained while reading the site. Never log the values.

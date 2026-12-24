@@ -45,11 +45,23 @@ class MangaAllLookupBudgetTest {
                     versioned.limits,
                     initialPage = initial,
                 )
+                val code19Initial = version == 19L && initial
                 val expanded = version in 18L..19L && initial
-                limits.wallClockTimeoutMs shouldBe if (expanded) 6_000L else 5_000L
-                limits.jsExecutionTimeoutMs shouldBe if (expanded) 5_600L else 4_600L
-                MangaAllLookupBudget.hostTimeout(versioned.copy(limits = limits)) shouldBe
-                    if (expanded) 4_800L else 3_800L
+                limits.wallClockTimeoutMs shouldBe when {
+                    code19Initial -> 7_500L
+                    expanded -> 6_000L
+                    else -> 5_000L
+                }
+                limits.jsExecutionTimeoutMs shouldBe when {
+                    code19Initial -> 7_000L
+                    expanded -> 5_600L
+                    else -> 4_600L
+                }
+                MangaAllLookupBudget.hostTimeout(versioned.copy(limits = limits)) shouldBe when {
+                    code19Initial -> 6_500L
+                    expanded -> 4_800L
+                    else -> 3_800L
+                }
             }
         }
         val custom = request.limits.copy(wallClockTimeoutMs = 9_000L)

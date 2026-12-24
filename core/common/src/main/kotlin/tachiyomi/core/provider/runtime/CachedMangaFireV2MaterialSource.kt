@@ -40,6 +40,8 @@ class CachedMangaFireV2MaterialSource(
         }
     }
 
+    override fun preparing(): Boolean = inFlight?.isActive == true && cached == null
+
     override suspend fun current(): MangaFireV2SessionMaterial? = awaitLoad(force = false, seenGeneration = null)
 
     override suspend fun refreshAfterRetirement(): MangaFireV2SessionMaterial? {

@@ -205,6 +205,12 @@ class AndroidMangaFireV2MaterialSource(
                 bridgeReceived = snapshot?.bridgeReceived,
                 jsError = snapshot?.jsError,
                 strategy = snapshot?.strategy,
+                subtle = snapshot?.subtle,
+                hmac = snapshot?.hmac,
+                aes = snapshot?.aes,
+                prefix = snapshot?.prefix,
+                trigger = snapshot?.trigger,
+                scriptFrom = snapshot?.scriptFrom,
             )
             return null
         }
@@ -223,6 +229,20 @@ class AndroidMangaFireV2MaterialSource(
             MangaFireV2MaterialDiagnostic.Stage.KEYS,
             durationMs(started),
             source,
+            scriptFound = true,
+            scriptStatus = probe.status,
+            scriptBytes = probe.bytes,
+            pageFinished = lastExtractSnapshot.get()?.pageFinished,
+            importKeyCalls = lastExtractSnapshot.get()?.calls,
+            bridgeReceived = true,
+            jsError = lastExtractSnapshot.get()?.jsError,
+            strategy = lastExtractSnapshot.get()?.strategy,
+            subtle = lastExtractSnapshot.get()?.subtle,
+            hmac = true,
+            aes = true,
+            prefix = true,
+            trigger = lastExtractSnapshot.get()?.trigger,
+            scriptFrom = lastExtractSnapshot.get()?.scriptFrom,
         )
         return material
     }
@@ -244,6 +264,8 @@ class AndroidMangaFireV2MaterialSource(
         val hmac: Boolean,
         val aes: Boolean,
         val prefix: Boolean,
+        val trigger: MangaFireV2MaterialDiagnostic.Trigger?,
+        val scriptFrom: MangaFireV2MaterialDiagnostic.ScriptFrom?,
     )
 
     private suspend fun probeScript(scriptUrl: String): ScriptProbe = withContext(Dispatchers.IO) {
@@ -306,6 +328,8 @@ class AndroidMangaFireV2MaterialSource(
                 val triggered = AtomicBoolean(false)
                 val jsError = AtomicReference(MangaFireV2MaterialDiagnostic.JsError.NONE)
                 val strategy = AtomicReference(MangaFireV2MaterialDiagnostic.Strategy.LIVE_PAGE)
+                val triggerReason = AtomicReference<MangaFireV2MaterialDiagnostic.Trigger?>(null)
+                val scriptFrom = AtomicReference<MangaFireV2MaterialDiagnostic.ScriptFrom?>(null)
                 val mainHandler = Handler(Looper.getMainLooper())
 
                 fun snapshot(status: KeyStatus?) = ExtractSnapshot(
@@ -318,6 +342,8 @@ class AndroidMangaFireV2MaterialSource(
                     hmac = status?.hmac ?: false,
                     aes = status?.aes ?: false,
                     prefix = status?.prefix ?: false,
+                    trigger = triggerReason.get() ?: status?.trigger,
+                    scriptFrom = scriptFrom.get() ?: status?.scriptFrom,
                 )
 
                 fun complete(value: String?) {
@@ -337,15 +363,34 @@ class AndroidMangaFireV2MaterialSource(
                     if (finished.get()) return
                     view.evaluateJavascript(MangaFireV2KeyHook.STATUS) { raw ->
                         if (finished.get()) return@evaluateJavascript
-                        val status = KeyStatus.parse(raw)
+                        val status = parseKeyStatus(raw)
                         lastExtractSnapshot.set(snapshot(status))
                         if (status != null && status.hmac && status.aes && status.prefix && status.bridge) {
                             view.evaluateJavascript(MangaFireV2KeyHook.PUBLISH, null)
                         } else if (pageFinished.get() && triggered.compareAndSet(false, true)) {
                             strategy.set(MangaFireV2MaterialDiagnostic.Strategy.MODULE_TRIGGER)
-                            view.evaluateJavascript(MangaFireV2KeyHook.TRIGGER, null)
+                            // evaluateJavascript does not await the async trigger. The poll reads
+                            // the reason the trigger stores on the page state.
+                            view.evaluateJavascript(MangaFireV2KeyHook.trigger(scriptUrl), null)
                         }
-                        mainHandler.postDelayed({ poll(view) }, POLL_MS)
+                        when (status?.trigger) {
+                            MangaFireV2MaterialDiagnostic.Trigger.NO_SCRIPT -> {
+                                lastExtractFailure.set(MangaFireV2MaterialDiagnostic.Failure.TRIGGER_NO_SCRIPT)
+                                complete(null)
+                            }
+                            MangaFireV2MaterialDiagnostic.Trigger.NO_SIGN_EXPORT -> {
+                                lastExtractFailure.set(
+                                    MangaFireV2MaterialDiagnostic.Failure.TRIGGER_NO_SIGN_EXPORT,
+                                )
+                                complete(null)
+                            }
+                            MangaFireV2MaterialDiagnostic.Trigger.SIGN_FAILED -> {
+                                lastExtractFailure.set(MangaFireV2MaterialDiagnostic.Failure.TRIGGER_SIGN_FAILED)
+                                complete(null)
+                            }
+                            else -> Unit
+                        }
+                        if (!finished.get()) mainHandler.postDelayed({ poll(view) }, POLL_MS)
                     }
                 }
 
@@ -438,6 +483,12 @@ class AndroidMangaFireV2MaterialSource(
                         MangaFireV2MaterialDiagnostic.Failure.WEBVIEW_FAILED
                     !snapshot.subtle -> MangaFireV2MaterialDiagnostic.Failure.SUBTLE_UNAVAILABLE
                     snapshot.calls <= 0 -> MangaFireV2MaterialDiagnostic.Failure.IMPORT_KEY_NOT_CALLED
+                    snapshot.trigger == MangaFireV2MaterialDiagnostic.Trigger.NO_SCRIPT ->
+                        MangaFireV2MaterialDiagnostic.Failure.TRIGGER_NO_SCRIPT
+                    snapshot.trigger == MangaFireV2MaterialDiagnostic.Trigger.NO_SIGN_EXPORT ->
+                        MangaFireV2MaterialDiagnostic.Failure.TRIGGER_NO_SIGN_EXPORT
+                    snapshot.trigger == MangaFireV2MaterialDiagnostic.Trigger.SIGN_FAILED ->
+                        MangaFireV2MaterialDiagnostic.Failure.TRIGGER_SIGN_FAILED
                     !snapshot.bridgeReceived -> MangaFireV2MaterialDiagnostic.Failure.KEY_EXTRACT_TIMEOUT
                     else -> MangaFireV2MaterialDiagnostic.Failure.KEY_EXTRACT_TIMEOUT
                 },
@@ -453,19 +504,43 @@ class AndroidMangaFireV2MaterialSource(
         val aes: Boolean,
         val prefix: Boolean,
         val bridge: Boolean,
-    ) {
-        companion object {
-            fun parse(raw: String?): KeyStatus? {
-                val json = raw?.trim()?.removeSurrounding("\"")
-                    ?.replace("\\\"", "\"")
-                    ?: return null
-                if (!json.startsWith("{")) return null
-                fun flag(name: String) = json.contains("\"$name\":true")
-                val calls = Regex("\"calls\":(\\d+)").find(json)?.groupValues?.get(1)?.toIntOrNull() ?: 0
-                return KeyStatus(flag("subtle"), calls, flag("hmac"), flag("aes"), flag("prefix"), flag("bridge"))
-            }
-        }
+        val trigger: MangaFireV2MaterialDiagnostic.Trigger?,
+        val scriptFrom: MangaFireV2MaterialDiagnostic.ScriptFrom?,
+    )
+
+    private fun parseKeyStatus(raw: String?): KeyStatus? {
+        val json = unquoteStatus(raw) ?: return null
+        if (!json.startsWith("{")) return null
+        fun flag(name: String) = json.contains("\"$name\":true")
+        val calls = Regex("\"calls\":(\\d+)").find(json)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+        return KeyStatus(
+            flag("subtle"),
+            calls,
+            flag("hmac"),
+            flag("aes"),
+            flag("prefix"),
+            flag("bridge"),
+            parseTrigger(jsonField(json, "trigger")),
+            parseScriptFrom(jsonField(json, "scriptFrom")),
+        )
     }
+
+    private fun unquote(raw: String?): String? = unquoteStatus(raw)
+
+    private fun unquoteStatus(raw: String?): String? {
+        val text = raw?.trim() ?: return null
+        if (text == "null") return null
+        return text.removeSurrounding("\"").replace("\\\"", "\"")
+    }
+
+    private fun jsonField(json: String, name: String): String? =
+        Regex("\"$name\":\"([A-Z_]+)\"").find(json)?.groupValues?.get(1)
+
+    private fun parseTrigger(value: String?): MangaFireV2MaterialDiagnostic.Trigger? =
+        value?.let { runCatching { MangaFireV2MaterialDiagnostic.Trigger.valueOf(it) }.getOrNull() }
+
+    private fun parseScriptFrom(value: String?): MangaFireV2MaterialDiagnostic.ScriptFrom? =
+        value?.let { runCatching { MangaFireV2MaterialDiagnostic.ScriptFrom.valueOf(it) }.getOrNull() }
 
     private fun classifyJsError(message: String?): MangaFireV2MaterialDiagnostic.JsError {
         val text = message.orEmpty()
@@ -493,6 +568,12 @@ class AndroidMangaFireV2MaterialSource(
         bridgeReceived: Boolean? = null,
         jsError: MangaFireV2MaterialDiagnostic.JsError? = null,
         strategy: MangaFireV2MaterialDiagnostic.Strategy? = null,
+        subtle: Boolean? = null,
+        hmac: Boolean? = null,
+        aes: Boolean? = null,
+        prefix: Boolean? = null,
+        trigger: MangaFireV2MaterialDiagnostic.Trigger? = null,
+        scriptFrom: MangaFireV2MaterialDiagnostic.ScriptFrom? = null,
     ) {
         emit(
             MangaFireV2MaterialDiagnostic.Phase.FAILED,
@@ -508,6 +589,12 @@ class AndroidMangaFireV2MaterialSource(
             bridgeReceived,
             jsError,
             strategy,
+            subtle,
+            hmac,
+            aes,
+            prefix,
+            trigger,
+            scriptFrom,
         )
     }
 
@@ -525,6 +612,12 @@ class AndroidMangaFireV2MaterialSource(
         bridgeReceived: Boolean? = null,
         jsError: MangaFireV2MaterialDiagnostic.JsError? = null,
         strategy: MangaFireV2MaterialDiagnostic.Strategy? = null,
+        subtle: Boolean? = null,
+        hmac: Boolean? = null,
+        aes: Boolean? = null,
+        prefix: Boolean? = null,
+        trigger: MangaFireV2MaterialDiagnostic.Trigger? = null,
+        scriptFrom: MangaFireV2MaterialDiagnostic.ScriptFrom? = null,
     ) {
         runCatching {
             diagnosticSink(
@@ -542,6 +635,12 @@ class AndroidMangaFireV2MaterialSource(
                     bridgeReceived = bridgeReceived,
                     jsError = jsError,
                     strategy = strategy,
+                    subtle = subtle,
+                    hmac = hmac,
+                    aes = aes,
+                    prefix = prefix,
+                    trigger = trigger,
+                    scriptFrom = scriptFrom,
                 ),
             )
         }

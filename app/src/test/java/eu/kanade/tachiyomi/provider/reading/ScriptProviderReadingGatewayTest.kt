@@ -283,7 +283,7 @@ class ScriptProviderReadingGatewayTest {
                 request.capabilityId shouldBe "reading.pages"
                 request.capabilityVersion shouldBe 1
                 request.limits shouldBe if (code == 19L && supplied == defaultLimits) {
-                    defaultLimits.copy(wallClockTimeoutMs = 6_500L, jsExecutionTimeoutMs = 6_000L)
+                    defaultLimits.copy(wallClockTimeoutMs = 8_500L, jsExecutionTimeoutMs = 8_000L)
                 } else {
                     supplied
                 }
