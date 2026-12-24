@@ -1109,13 +1109,18 @@ class StructuredDiagnosticEventTest {
                     DiagnosticMangaFireMaterialStage.HOMEPAGE,
                 ),
                 "mangafire_material_failure" to DiagnosticAttributeValue.Code(
-                    DiagnosticMangaFireMaterialFailure.HOMEPAGE_CHALLENGE,
+                    DiagnosticMangaFireMaterialFailure.IMPORT_KEY_NOT_CALLED,
                 ),
+                "mangafire_material_script_found" to DiagnosticAttributeValue.Flag(true),
+                "mangafire_material_import_key_calls" to DiagnosticAttributeValue.Number(0),
+                "mangafire_material_bridge_received" to DiagnosticAttributeValue.Flag(false),
             ),
         )
         val sanitized = requireNotNull(StructuredDiagnosticSanitizer.sanitize(event))
         sanitized.attributes[DiagnosticAttribute.MANGAFIRE_MATERIAL_FAILURE] shouldBe
-            DiagnosticAttributeValue.Code(DiagnosticMangaFireMaterialFailure.HOMEPAGE_CHALLENGE)
+            DiagnosticAttributeValue.Code(DiagnosticMangaFireMaterialFailure.IMPORT_KEY_NOT_CALLED)
+        sanitized.attributes[DiagnosticAttribute.MANGAFIRE_MATERIAL_IMPORT_KEY_CALLS] shouldBe
+            DiagnosticAttributeValue.Number(0)
         val leaked = event.copy(
             name = DiagnosticEventName.PROVIDER_HTTP_REQUEST,
         )

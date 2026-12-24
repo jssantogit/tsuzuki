@@ -349,6 +349,14 @@ enum class DiagnosticAttribute {
     MANGAFIRE_MATERIAL_SOURCE,
     MANGAFIRE_MATERIAL_STAGE,
     MANGAFIRE_MATERIAL_FAILURE,
+    MANGAFIRE_MATERIAL_SCRIPT_FOUND,
+    MANGAFIRE_MATERIAL_SCRIPT_STATUS,
+    MANGAFIRE_MATERIAL_SCRIPT_BYTES,
+    MANGAFIRE_MATERIAL_PAGE_FINISHED,
+    MANGAFIRE_MATERIAL_IMPORT_KEY_CALLS,
+    MANGAFIRE_MATERIAL_BRIDGE_RECEIVED,
+    MANGAFIRE_MATERIAL_JS_ERROR,
+    MANGAFIRE_MATERIAL_STRATEGY,
     PROVIDER_HTTP_OPERATION,
     PROVIDER_HTTP_REDIRECT_REASON,
     MANGAALL_NETWORK_SOURCE,
@@ -610,6 +618,9 @@ enum class DiagnosticMangaFireMaterialStage : DiagnosticSafeCode {
     CACHE,
     HOMEPAGE,
     SCRIPT,
+    WEBVIEW,
+    IMPORT_KEY,
+    BRIDGE,
     KEYS,
 }
 
@@ -618,10 +629,28 @@ enum class DiagnosticMangaFireMaterialFailure : DiagnosticSafeCode {
     HOMEPAGE_CHALLENGE,
     HOMEPAGE_FAILED,
     SCRIPT_MISSING,
+    SCRIPT_DOWNLOAD_FAILED,
+    WEBVIEW_FAILED,
+    SUBTLE_UNAVAILABLE,
+    IMPORT_KEY_NOT_CALLED,
+    BRIDGE_MISSING,
     KEY_EXTRACT_TIMEOUT,
     KEY_EXTRACT_FAILED,
     KEY_PARSE_FAILED,
     UNKNOWN,
+}
+
+enum class DiagnosticMangaFireMaterialJsError : DiagnosticSafeCode {
+    NONE,
+    SUBTLE_MISSING,
+    MODULE_IMPORT,
+    BRIDGE_MISSING,
+    OTHER,
+}
+
+enum class DiagnosticMangaFireMaterialStrategy : DiagnosticSafeCode {
+    LIVE_PAGE,
+    MODULE_TRIGGER,
 }
 
 enum class DiagnosticProviderHttpFailure : DiagnosticSafeCode {
@@ -1164,6 +1193,14 @@ object StructuredDiagnosticSanitizer {
                     DiagnosticAttribute.MANGAFIRE_MATERIAL_SOURCE,
                     DiagnosticAttribute.MANGAFIRE_MATERIAL_STAGE,
                     DiagnosticAttribute.MANGAFIRE_MATERIAL_FAILURE,
+                    DiagnosticAttribute.MANGAFIRE_MATERIAL_SCRIPT_FOUND,
+                    DiagnosticAttribute.MANGAFIRE_MATERIAL_SCRIPT_STATUS,
+                    DiagnosticAttribute.MANGAFIRE_MATERIAL_SCRIPT_BYTES,
+                    DiagnosticAttribute.MANGAFIRE_MATERIAL_PAGE_FINISHED,
+                    DiagnosticAttribute.MANGAFIRE_MATERIAL_IMPORT_KEY_CALLS,
+                    DiagnosticAttribute.MANGAFIRE_MATERIAL_BRIDGE_RECEIVED,
+                    DiagnosticAttribute.MANGAFIRE_MATERIAL_JS_ERROR,
+                    DiagnosticAttribute.MANGAFIRE_MATERIAL_STRATEGY,
                 ) && event.name != DiagnosticEventName.MANGAFIRE_V2_MATERIAL
             ) {
                 return@mapNotNull null
@@ -1501,6 +1538,9 @@ object StructuredDiagnosticSanitizer {
         DiagnosticAttribute.TSUZUKI_RATING_PRESENT,
         DiagnosticAttribute.PROVIDER_RETRYABLE,
         DiagnosticAttribute.TORRENT_VOLUME_REQUESTED,
+        DiagnosticAttribute.MANGAFIRE_MATERIAL_SCRIPT_FOUND,
+        DiagnosticAttribute.MANGAFIRE_MATERIAL_PAGE_FINISHED,
+        DiagnosticAttribute.MANGAFIRE_MATERIAL_BRIDGE_RECEIVED,
         -> value as? DiagnosticAttributeValue.Flag
 
         DiagnosticAttribute.TORRENT_NO_MATCH_REASON -> (value as? DiagnosticAttributeValue.Code)
@@ -1546,6 +1586,16 @@ object StructuredDiagnosticSanitizer {
             ?.takeIf { it.value is DiagnosticMangaFireMaterialStage }
         DiagnosticAttribute.MANGAFIRE_MATERIAL_FAILURE -> (value as? DiagnosticAttributeValue.Code)
             ?.takeIf { it.value is DiagnosticMangaFireMaterialFailure }
+        DiagnosticAttribute.MANGAFIRE_MATERIAL_JS_ERROR -> (value as? DiagnosticAttributeValue.Code)
+            ?.takeIf { it.value is DiagnosticMangaFireMaterialJsError }
+        DiagnosticAttribute.MANGAFIRE_MATERIAL_STRATEGY -> (value as? DiagnosticAttributeValue.Code)
+            ?.takeIf { it.value is DiagnosticMangaFireMaterialStrategy }
+        DiagnosticAttribute.MANGAFIRE_MATERIAL_SCRIPT_STATUS -> (value as? DiagnosticAttributeValue.Number)
+            ?.takeIf { it.value in 100L..599L }
+        DiagnosticAttribute.MANGAFIRE_MATERIAL_SCRIPT_BYTES -> (value as? DiagnosticAttributeValue.Number)
+            ?.takeIf { it.value in 0L..2_000_000L }
+        DiagnosticAttribute.MANGAFIRE_MATERIAL_IMPORT_KEY_CALLS -> (value as? DiagnosticAttributeValue.Number)
+            ?.takeIf { it.value in 0L..1_000L }
         DiagnosticAttribute.PROVIDER_HTTP_OPERATION -> (value as? DiagnosticAttributeValue.Code)
             ?.takeIf {
                 it.value in setOf(

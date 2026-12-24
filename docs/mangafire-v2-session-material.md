@@ -11,7 +11,7 @@ Older notes that forbade reading dynamic signing material are superseded by that
 
 1. `AndroidMangaFireV2MaterialSource` prefetches `https://mangafire.to/` when the Host source is created, and again when a MangaFire-enabled invocation starts. The fetch uses the app client, including Cloudflare clearance.
 2. The homepage polyfill script URL is parsed.
-3. A Host WebView imports that script, captures `HMAC` and `AES-GCM` keys from `SubtleCrypto.importKey`, and returns `{ prefix, sign, data }`.
+3. A Host WebView loads the real `https://mangafire.to/` page, installs a document-start `SubtleCrypto.importKey` hook, and if the page itself does not sign a request, triggers the site signer. The captured `{ prefix, sign, data }` never enters diagnostics.
 4. `CachedMangaFireV2MaterialSource` keeps the snapshot for a 10-minute validity window. A provider request may wait only for its own deadline; cancelling that wait does not cancel the shared load.
 5. The signed API hop reuses the app User-Agent and MangaFire clearance cookies.
 6. A `403` body containing `"key_retired"` invalidates the cache, reloads material, and retries the signed request once.

@@ -4,8 +4,10 @@ import tachiyomi.core.provider.runtime.MangaFireV2MaterialDiagnostic
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttributeValue
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticEventName
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticMangaFireMaterialFailure
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticMangaFireMaterialJsError
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticMangaFireMaterialSource
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticMangaFireMaterialStage
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticMangaFireMaterialStrategy
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticOutcome
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticSeverity
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticStage
@@ -34,6 +36,30 @@ internal fun MangaFireV2MaterialDiagnostic.toStructuredDiagnosticEvent(
             put(
                 "mangafire_material_failure",
                 DiagnosticAttributeValue.Code(DiagnosticMangaFireMaterialFailure.valueOf(it.name)),
+            )
+        }
+        scriptFound?.let { put("mangafire_material_script_found", DiagnosticAttributeValue.Flag(it)) }
+        scriptStatus?.takeIf { it in 100..599 }?.let {
+            put("mangafire_material_script_status", DiagnosticAttributeValue.Number(it.toLong()))
+        }
+        scriptBytes?.takeIf { it in 0..2_000_000L }?.let {
+            put("mangafire_material_script_bytes", DiagnosticAttributeValue.Number(it))
+        }
+        pageFinished?.let { put("mangafire_material_page_finished", DiagnosticAttributeValue.Flag(it)) }
+        importKeyCalls?.takeIf { it in 0..1_000 }?.let {
+            put("mangafire_material_import_key_calls", DiagnosticAttributeValue.Number(it.toLong()))
+        }
+        bridgeReceived?.let { put("mangafire_material_bridge_received", DiagnosticAttributeValue.Flag(it)) }
+        jsError?.let {
+            put(
+                "mangafire_material_js_error",
+                DiagnosticAttributeValue.Code(DiagnosticMangaFireMaterialJsError.valueOf(it.name)),
+            )
+        }
+        strategy?.let {
+            put(
+                "mangafire_material_strategy",
+                DiagnosticAttributeValue.Code(DiagnosticMangaFireMaterialStrategy.valueOf(it.name)),
             )
         }
     }

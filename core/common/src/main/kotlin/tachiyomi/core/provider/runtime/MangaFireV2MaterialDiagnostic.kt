@@ -10,21 +10,47 @@ data class MangaFireV2MaterialDiagnostic(
     val stage: Stage,
     val failure: Failure? = null,
     val durationMs: Long,
+    val scriptFound: Boolean? = null,
+    val scriptStatus: Int? = null,
+    val scriptBytes: Long? = null,
+    val pageFinished: Boolean? = null,
+    val importKeyCalls: Int? = null,
+    val bridgeReceived: Boolean? = null,
+    val jsError: JsError? = null,
+    val strategy: Strategy? = null,
 ) {
     enum class Phase { STARTED, SUCCEEDED, FAILED }
 
     enum class Source { PREFETCH, REQUEST, RETIREMENT }
 
-    enum class Stage { CACHE, HOMEPAGE, SCRIPT, KEYS }
+    enum class Stage { CACHE, HOMEPAGE, SCRIPT, WEBVIEW, IMPORT_KEY, BRIDGE, KEYS }
 
     enum class Failure {
         HOMEPAGE_HTTP,
         HOMEPAGE_CHALLENGE,
         HOMEPAGE_FAILED,
         SCRIPT_MISSING,
+        SCRIPT_DOWNLOAD_FAILED,
+        WEBVIEW_FAILED,
+        SUBTLE_UNAVAILABLE,
+        IMPORT_KEY_NOT_CALLED,
+        BRIDGE_MISSING,
         KEY_EXTRACT_TIMEOUT,
         KEY_EXTRACT_FAILED,
         KEY_PARSE_FAILED,
         UNKNOWN,
+    }
+
+    enum class JsError {
+        NONE,
+        SUBTLE_MISSING,
+        MODULE_IMPORT,
+        BRIDGE_MISSING,
+        OTHER,
+    }
+
+    enum class Strategy {
+        LIVE_PAGE,
+        MODULE_TRIGGER,
     }
 }

@@ -1,0 +1,49 @@
+package tachiyomi.core.provider.runtime
+
+import io.kotest.matchers.shouldBe
+import org.junit.jupiter.api.Assumptions.assumeTrue
+import org.junit.jupiter.api.Test
+import java.nio.file.Files
+import java.nio.file.Path
+import java.util.concurrent.TimeUnit
+import kotlin.io.path.writeText
+
+class MangaFireV2KeyHookTest {
+    @Test
+    fun `document start hook captures importKey only when installed before the page event`() {
+        val node = listOf("node", "nodejs").firstOrNull { commandExists(it) }
+        assumeTrue(node != null, "node is unavailable")
+        val fixture = locateFixture()
+        assumeTrue(fixture != null, "hook fixture is missing")
+
+        val hookFile = Files.createTempFile("mangafire-hook", ".js")
+        hookFile.writeText(MangaFireV2KeyHook.DOCUMENT_START)
+        try {
+            val process = ProcessBuilder(node, fixture.toString(), hookFile.toString())
+                .redirectErrorStream(true)
+                .start()
+            val finished = process.waitFor(20, TimeUnit.SECONDS)
+            if (!finished) process.destroyForcibly()
+            finished shouldBe true
+            val output = process.inputStream.bufferedReader().readText()
+            process.exitValue() shouldBe 0
+            output.contains("\"status\":\"PASSED\"") shouldBe true
+            output.contains("11".repeat(32)) shouldBe false
+        } finally {
+            Files.deleteIfExists(hookFile)
+        }
+    }
+
+    private fun commandExists(command: String): Boolean =
+        runCatching {
+            ProcessBuilder("sh", "-c", "command -v $command").start().waitFor() == 0
+        }.getOrDefault(false)
+
+    private fun locateFixture(): Path? {
+        val candidates = listOf(
+            Path.of("src/test/js/mangafire_key_hook_fixture.mjs"),
+            Path.of("core/common/src/test/js/mangafire_key_hook_fixture.mjs"),
+        )
+        return candidates.firstOrNull { Files.isRegularFile(it) }
+    }
+}

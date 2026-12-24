@@ -6,9 +6,10 @@ import android.os.Handler
 import android.os.Looper
 import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
-import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -19,13 +20,11 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import tachiyomi.core.provider.runtime.CachedMangaFireV2MaterialSource
+import tachiyomi.core.provider.runtime.MangaFireV2KeyHook
 import tachiyomi.core.provider.runtime.MangaFireV2MaterialDiagnostic
 import tachiyomi.core.provider.runtime.MangaFireV2MaterialSource
 import tachiyomi.core.provider.runtime.MangaFireV2SessionMaterial
 import tachiyomi.core.provider.runtime.MangaFireV2SiteMaterialParser
-import java.io.ByteArrayInputStream
-import java.net.InetAddress
-import java.net.URI
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.resume
@@ -136,14 +135,46 @@ class AndroidMangaFireV2MaterialSource(
             } else {
                 MangaFireV2MaterialDiagnostic.Failure.SCRIPT_MISSING
             }
-            fail(source, MangaFireV2MaterialDiagnostic.Stage.SCRIPT, failure, started)
+            fail(
+                source,
+                MangaFireV2MaterialDiagnostic.Stage.SCRIPT,
+                failure,
+                started,
+                scriptFound = false,
+            )
             return null
         }
+        emit(
+            MangaFireV2MaterialDiagnostic.Phase.STARTED,
+            MangaFireV2MaterialDiagnostic.Stage.SCRIPT,
+            durationMs(started),
+            source,
+            scriptFound = true,
+        )
+        val probe = if (injectedExtractor == null) probeScript(scriptUrl) else ScriptProbe(200, 1)
+        val scriptDownloaded = probe.status in 200..299 && probe.bytes > 0L
+        emit(
+            if (scriptDownloaded) {
+                MangaFireV2MaterialDiagnostic.Phase.SUCCEEDED
+            } else {
+                MangaFireV2MaterialDiagnostic.Phase.FAILED
+            },
+            MangaFireV2MaterialDiagnostic.Stage.SCRIPT,
+            durationMs(started),
+            source,
+            if (scriptDownloaded) null else MangaFireV2MaterialDiagnostic.Failure.SCRIPT_DOWNLOAD_FAILED,
+            scriptFound = true,
+            scriptStatus = probe.status,
+            scriptBytes = probe.bytes,
+        )
         emit(
             MangaFireV2MaterialDiagnostic.Phase.STARTED,
             MangaFireV2MaterialDiagnostic.Stage.KEYS,
             durationMs(started),
             source,
+            scriptFound = true,
+            scriptStatus = probe.status,
+            scriptBytes = probe.bytes,
         )
         val payload = try {
             keyExtractor(scriptUrl, userAgent().trim())
@@ -159,8 +190,22 @@ class AndroidMangaFireV2MaterialSource(
             return null
         }
         if (payload == null) {
+            val snapshot = lastExtractSnapshot.get()
             val failure = lastExtractFailure.get() ?: MangaFireV2MaterialDiagnostic.Failure.KEY_EXTRACT_FAILED
-            fail(source, MangaFireV2MaterialDiagnostic.Stage.KEYS, failure, started)
+            fail(
+                source,
+                MangaFireV2MaterialDiagnostic.Stage.KEYS,
+                failure,
+                started,
+                scriptFound = true,
+                scriptStatus = probe.status,
+                scriptBytes = probe.bytes,
+                pageFinished = snapshot?.pageFinished,
+                importKeyCalls = snapshot?.calls,
+                bridgeReceived = snapshot?.bridgeReceived,
+                jsError = snapshot?.jsError,
+                strategy = snapshot?.strategy,
+            )
             return null
         }
         val material = MangaFireV2SiteMaterialParser.material(payload)
@@ -184,7 +229,37 @@ class AndroidMangaFireV2MaterialSource(
 
     private val lastHomepageFailure = AtomicReference<MangaFireV2MaterialDiagnostic.Failure?>(null)
     private val lastExtractFailure = AtomicReference<MangaFireV2MaterialDiagnostic.Failure?>(null)
+    private val lastExtractSnapshot = AtomicReference<ExtractSnapshot?>(null)
     private val loadCount = java.util.concurrent.atomic.AtomicInteger(0)
+
+    private data class ScriptProbe(val status: Int, val bytes: Long)
+
+    private data class ExtractSnapshot(
+        val pageFinished: Boolean,
+        val calls: Int,
+        val bridgeReceived: Boolean,
+        val jsError: MangaFireV2MaterialDiagnostic.JsError,
+        val strategy: MangaFireV2MaterialDiagnostic.Strategy,
+        val subtle: Boolean,
+        val hmac: Boolean,
+        val aes: Boolean,
+        val prefix: Boolean,
+    )
+
+    private suspend fun probeScript(scriptUrl: String): ScriptProbe = withContext(Dispatchers.IO) {
+        val request = Request.Builder()
+            .url(scriptUrl)
+            .header("Accept", "application/javascript,*/*;q=0.8")
+            .header("User-Agent", userAgent().trim())
+            .get()
+            .build()
+        runCatching {
+            client.newCall(request).execute().use { response ->
+                val bytes = response.body.bytes().size.toLong()
+                ScriptProbe(response.code, bytes)
+            }
+        }.getOrDefault(ScriptProbe(0, 0))
+    }
 
     private suspend fun fetchHomepage(): String? = withContext(Dispatchers.IO) {
         lastHomepageFailure.set(null)
@@ -221,12 +296,29 @@ class AndroidMangaFireV2MaterialSource(
     @SuppressLint("SetJavaScriptEnabled")
     private suspend fun extractKeys(scriptUrl: String, agent: String): String? {
         lastExtractFailure.set(null)
-        val html = MangaFireV2SiteMaterialParser.keysPage(scriptUrl)
+        lastExtractSnapshot.set(null)
         val payload = withTimeoutOrNull(EXTRACT_TIMEOUT_MS) {
             suspendCancellableCoroutine { continuation ->
                 val finished = AtomicBoolean(false)
                 val webView = AtomicReference<WebView?>(null)
+                val pageFinished = AtomicBoolean(false)
+                val bridgeReceived = AtomicBoolean(false)
+                val triggered = AtomicBoolean(false)
+                val jsError = AtomicReference(MangaFireV2MaterialDiagnostic.JsError.NONE)
+                val strategy = AtomicReference(MangaFireV2MaterialDiagnostic.Strategy.LIVE_PAGE)
                 val mainHandler = Handler(Looper.getMainLooper())
+
+                fun snapshot(status: KeyStatus?) = ExtractSnapshot(
+                    pageFinished = pageFinished.get(),
+                    calls = status?.calls ?: 0,
+                    bridgeReceived = bridgeReceived.get(),
+                    jsError = jsError.get(),
+                    strategy = strategy.get(),
+                    subtle = status?.subtle ?: false,
+                    hmac = status?.hmac ?: false,
+                    aes = status?.aes ?: false,
+                    prefix = status?.prefix ?: false,
+                )
 
                 fun complete(value: String?) {
                     if (!finished.compareAndSet(false, true)) return
@@ -239,15 +331,31 @@ class AndroidMangaFireV2MaterialSource(
                     if (continuation.isActive) continuation.resume(value)
                 }
 
-                continuation.invokeOnCancellation {
-                    complete(null)
+                continuation.invokeOnCancellation { complete(null) }
+
+                fun poll(view: WebView) {
+                    if (finished.get()) return
+                    view.evaluateJavascript(MangaFireV2KeyHook.STATUS) { raw ->
+                        if (finished.get()) return@evaluateJavascript
+                        val status = KeyStatus.parse(raw)
+                        lastExtractSnapshot.set(snapshot(status))
+                        if (status != null && status.hmac && status.aes && status.prefix && status.bridge) {
+                            view.evaluateJavascript(MangaFireV2KeyHook.PUBLISH, null)
+                        } else if (pageFinished.get() && triggered.compareAndSet(false, true)) {
+                            strategy.set(MangaFireV2MaterialDiagnostic.Strategy.MODULE_TRIGGER)
+                            view.evaluateJavascript(MangaFireV2KeyHook.TRIGGER, null)
+                        }
+                        mainHandler.postDelayed({ poll(view) }, POLL_MS)
+                    }
                 }
 
                 mainHandler.post {
                     if (finished.get()) return@post
                     try {
+                        android.webkit.CookieManager.getInstance().setAcceptCookie(true)
                         val view = WebView(context)
                         webView.set(view)
+                        android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(view, true)
                         view.settings.apply {
                             javaScriptEnabled = true
                             domStorageEnabled = true
@@ -255,27 +363,65 @@ class AndroidMangaFireV2MaterialSource(
                             allowContentAccess = false
                             if (agent.isNotEmpty()) userAgentString = agent
                         }
+                        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+                            WebViewCompat.addDocumentStartJavaScript(
+                                view,
+                                MangaFireV2KeyHook.DOCUMENT_START,
+                                setOf(HOME_ORIGIN),
+                            )
+                        }
                         view.addJavascriptInterface(
                             object {
                                 @JavascriptInterface
                                 fun postMessage(payload: String?) {
+                                    bridgeReceived.set(true)
                                     complete(payload?.takeIf { it.length <= MAX_PAYLOAD_CHARS })
                                 }
                             },
                             "bridge",
                         )
-                        view.webViewClient = object : WebViewClient() {
-                            override fun shouldInterceptRequest(
-                                view: WebView?,
-                                request: WebResourceRequest?,
-                            ): WebResourceResponse? {
-                                val target = request ?: return blocked()
-                                if (target.isForMainFrame) return null
-                                return proxy(target) ?: blocked()
+                        view.webChromeClient = object : android.webkit.WebChromeClient() {
+                            override fun onConsoleMessage(consoleMessage: android.webkit.ConsoleMessage?): Boolean {
+                                val level = consoleMessage?.messageLevel()
+                                if (level == android.webkit.ConsoleMessage.MessageLevel.ERROR) {
+                                    jsError.set(classifyJsError(consoleMessage.message()))
+                                }
+                                return true
                             }
                         }
-                        // Keiyoushi loads this page with the site origin so the module import runs.
-                        view.loadDataWithBaseURL(HOME_URL, html, "text/html", "utf-8", HOME_URL)
+                        view.webViewClient = object : WebViewClient() {
+                            override fun onPageStarted(
+                                view: WebView?,
+                                url: String?,
+                                favicon: android.graphics.Bitmap?,
+                            ) {
+                                if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+                                    view?.evaluateJavascript(MangaFireV2KeyHook.DOCUMENT_START, null)
+                                }
+                            }
+
+                            override fun onPageFinished(view: WebView?, url: String?) {
+                                pageFinished.set(true)
+                                if (view != null) poll(view)
+                            }
+
+                            override fun onReceivedError(
+                                view: WebView?,
+                                request: WebResourceRequest?,
+                                error: android.webkit.WebResourceError?,
+                            ) {
+                                if (request?.isForMainFrame == true) {
+                                    jsError.compareAndSet(
+                                        MangaFireV2MaterialDiagnostic.JsError.NONE,
+                                        MangaFireV2MaterialDiagnostic.JsError.OTHER,
+                                    )
+                                }
+                            }
+                        }
+                        // The real HTTPS page is a secure context, so crypto.subtle exists.
+                        // loadDataWithBaseURL is not used: a data document can hide SubtleCrypto.
+                        view.loadUrl(HOME_URL)
+                        mainHandler.postDelayed({ webView.get()?.let(::poll) }, POLL_MS)
                     } catch (error: CancellationException) {
                         throw error
                     } catch (_: Exception) {
@@ -285,71 +431,84 @@ class AndroidMangaFireV2MaterialSource(
             }
         }
         if (payload == null) {
-            lastExtractFailure.set(MangaFireV2MaterialDiagnostic.Failure.KEY_EXTRACT_TIMEOUT)
+            val snapshot = lastExtractSnapshot.get()
+            lastExtractFailure.set(
+                when {
+                    snapshot == null || !snapshot.pageFinished ->
+                        MangaFireV2MaterialDiagnostic.Failure.WEBVIEW_FAILED
+                    !snapshot.subtle -> MangaFireV2MaterialDiagnostic.Failure.SUBTLE_UNAVAILABLE
+                    snapshot.calls <= 0 -> MangaFireV2MaterialDiagnostic.Failure.IMPORT_KEY_NOT_CALLED
+                    !snapshot.bridgeReceived -> MangaFireV2MaterialDiagnostic.Failure.KEY_EXTRACT_TIMEOUT
+                    else -> MangaFireV2MaterialDiagnostic.Failure.KEY_EXTRACT_TIMEOUT
+                },
+            )
         }
         return payload
     }
 
-    private fun proxy(request: WebResourceRequest): WebResourceResponse? {
-        val url = request.url?.toString() ?: return null
-        if (!isPublicHttps(url)) return null
-        return runCatching {
-            val proxied = Request.Builder()
-                .url(url)
-                .get()
-                .apply {
-                    request.requestHeaders.forEach { (name, value) ->
-                        if (!name.equals("Accept-Encoding", ignoreCase = true)) {
-                            header(name, value)
-                        }
-                    }
-                }
-                .build()
-            client.newCall(proxied).execute().use { response ->
-                val bytes = response.body.bytes()
-                val contentType = response.body.contentType()
-                WebResourceResponse(
-                    contentType?.let { "${it.type}/${it.subtype}" } ?: "application/javascript",
-                    contentType?.charset()?.name() ?: "utf-8",
-                    response.code,
-                    response.message.ifBlank { "OK" },
-                    response.headers.names().associateWith { name -> response.header(name).orEmpty() },
-                    ByteArrayInputStream(bytes),
-                )
+    private data class KeyStatus(
+        val subtle: Boolean,
+        val calls: Int,
+        val hmac: Boolean,
+        val aes: Boolean,
+        val prefix: Boolean,
+        val bridge: Boolean,
+    ) {
+        companion object {
+            fun parse(raw: String?): KeyStatus? {
+                val json = raw?.trim()?.removeSurrounding("\"")
+                    ?.replace("\\\"", "\"")
+                    ?: return null
+                if (!json.startsWith("{")) return null
+                fun flag(name: String) = json.contains("\"$name\":true")
+                val calls = Regex("\"calls\":(\\d+)").find(json)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+                return KeyStatus(flag("subtle"), calls, flag("hmac"), flag("aes"), flag("prefix"), flag("bridge"))
             }
-        }.getOrNull()
-    }
-
-    private fun isPublicHttps(url: String): Boolean {
-        val uri = runCatching { URI(url) }.getOrNull() ?: return false
-        if (uri.scheme != "https" || uri.host.isNullOrBlank() || uri.userInfo != null) return false
-        val addresses = runCatching { InetAddress.getAllByName(uri.host) }.getOrNull() ?: return false
-        return addresses.isNotEmpty() && addresses.none { address ->
-            address.isAnyLocalAddress ||
-                address.isLoopbackAddress ||
-                address.isLinkLocalAddress ||
-                address.isSiteLocalAddress ||
-                address.isMulticastAddress
         }
     }
 
-    private fun blocked(): WebResourceResponse =
-        WebResourceResponse(
-            "text/plain",
-            "utf-8",
-            403,
-            "Blocked by Host network policy",
-            emptyMap(),
-            ByteArrayInputStream(ByteArray(0)),
-        )
+    private fun classifyJsError(message: String?): MangaFireV2MaterialDiagnostic.JsError {
+        val text = message.orEmpty()
+        return when {
+            text.contains("subtle", ignoreCase = true) ->
+                MangaFireV2MaterialDiagnostic.JsError.SUBTLE_MISSING
+            text.contains("import", ignoreCase = true) || text.contains("module", ignoreCase = true) ->
+                MangaFireV2MaterialDiagnostic.JsError.MODULE_IMPORT
+            text.contains("bridge", ignoreCase = true) ->
+                MangaFireV2MaterialDiagnostic.JsError.BRIDGE_MISSING
+            else -> MangaFireV2MaterialDiagnostic.JsError.OTHER
+        }
+    }
 
     private fun fail(
         source: MangaFireV2MaterialDiagnostic.Source,
         stage: MangaFireV2MaterialDiagnostic.Stage,
         failure: MangaFireV2MaterialDiagnostic.Failure,
         startedNanos: Long,
+        scriptFound: Boolean? = null,
+        scriptStatus: Int? = null,
+        scriptBytes: Long? = null,
+        pageFinished: Boolean? = null,
+        importKeyCalls: Int? = null,
+        bridgeReceived: Boolean? = null,
+        jsError: MangaFireV2MaterialDiagnostic.JsError? = null,
+        strategy: MangaFireV2MaterialDiagnostic.Strategy? = null,
     ) {
-        emit(MangaFireV2MaterialDiagnostic.Phase.FAILED, stage, durationMs(startedNanos), source, failure)
+        emit(
+            MangaFireV2MaterialDiagnostic.Phase.FAILED,
+            stage,
+            durationMs(startedNanos),
+            source,
+            failure,
+            scriptFound,
+            scriptStatus,
+            scriptBytes,
+            pageFinished,
+            importKeyCalls,
+            bridgeReceived,
+            jsError,
+            strategy,
+        )
     }
 
     private fun emit(
@@ -358,6 +517,14 @@ class AndroidMangaFireV2MaterialSource(
         durationMs: Long,
         source: MangaFireV2MaterialDiagnostic.Source = acquisitionSource.get(),
         failure: MangaFireV2MaterialDiagnostic.Failure? = null,
+        scriptFound: Boolean? = null,
+        scriptStatus: Int? = null,
+        scriptBytes: Long? = null,
+        pageFinished: Boolean? = null,
+        importKeyCalls: Int? = null,
+        bridgeReceived: Boolean? = null,
+        jsError: MangaFireV2MaterialDiagnostic.JsError? = null,
+        strategy: MangaFireV2MaterialDiagnostic.Strategy? = null,
     ) {
         runCatching {
             diagnosticSink(
@@ -367,6 +534,14 @@ class AndroidMangaFireV2MaterialSource(
                     stage = stage,
                     failure = failure,
                     durationMs = durationMs.coerceAtLeast(0),
+                    scriptFound = scriptFound,
+                    scriptStatus = scriptStatus,
+                    scriptBytes = scriptBytes,
+                    pageFinished = pageFinished,
+                    importKeyCalls = importKeyCalls,
+                    bridgeReceived = bridgeReceived,
+                    jsError = jsError,
+                    strategy = strategy,
                 ),
             )
         }
@@ -381,6 +556,8 @@ class AndroidMangaFireV2MaterialSource(
             "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
         const val MAX_HOME_CHARS = 512 * 1024
         const val MAX_PAYLOAD_CHARS = 4 * 1024
-        const val EXTRACT_TIMEOUT_MS = 20_000L
+        const val HOME_ORIGIN = "https://mangafire.to"
+        const val EXTRACT_TIMEOUT_MS = 45_000L
+        const val POLL_MS = 500L
     }
 }
