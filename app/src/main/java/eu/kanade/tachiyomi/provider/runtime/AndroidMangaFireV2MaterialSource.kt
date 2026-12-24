@@ -116,7 +116,12 @@ class AndroidMangaFireV2MaterialSource(
         } catch (error: CancellationException) {
             throw error
         } catch (_: Exception) {
-            fail(source, MangaFireV2MaterialDiagnostic.Stage.HOMEPAGE, MangaFireV2MaterialDiagnostic.Failure.HOMEPAGE_FAILED, started)
+            fail(
+                source,
+                MangaFireV2MaterialDiagnostic.Stage.HOMEPAGE,
+                MangaFireV2MaterialDiagnostic.Failure.HOMEPAGE_FAILED,
+                started,
+            )
             return null
         }
         if (home == null) {
@@ -134,13 +139,23 @@ class AndroidMangaFireV2MaterialSource(
             fail(source, MangaFireV2MaterialDiagnostic.Stage.SCRIPT, failure, started)
             return null
         }
-        emit(MangaFireV2MaterialDiagnostic.Phase.STARTED, MangaFireV2MaterialDiagnostic.Stage.KEYS, durationMs(started), source)
+        emit(
+            MangaFireV2MaterialDiagnostic.Phase.STARTED,
+            MangaFireV2MaterialDiagnostic.Stage.KEYS,
+            durationMs(started),
+            source,
+        )
         val payload = try {
             keyExtractor(scriptUrl, userAgent().trim())
         } catch (error: CancellationException) {
             throw error
         } catch (_: Exception) {
-            fail(source, MangaFireV2MaterialDiagnostic.Stage.KEYS, MangaFireV2MaterialDiagnostic.Failure.KEY_EXTRACT_FAILED, started)
+            fail(
+                source,
+                MangaFireV2MaterialDiagnostic.Stage.KEYS,
+                MangaFireV2MaterialDiagnostic.Failure.KEY_EXTRACT_FAILED,
+                started,
+            )
             return null
         }
         if (payload == null) {
@@ -150,10 +165,20 @@ class AndroidMangaFireV2MaterialSource(
         }
         val material = MangaFireV2SiteMaterialParser.material(payload)
         if (material == null) {
-            fail(source, MangaFireV2MaterialDiagnostic.Stage.KEYS, MangaFireV2MaterialDiagnostic.Failure.KEY_PARSE_FAILED, started)
+            fail(
+                source,
+                MangaFireV2MaterialDiagnostic.Stage.KEYS,
+                MangaFireV2MaterialDiagnostic.Failure.KEY_PARSE_FAILED,
+                started,
+            )
             return null
         }
-        emit(MangaFireV2MaterialDiagnostic.Phase.SUCCEEDED, MangaFireV2MaterialDiagnostic.Stage.KEYS, durationMs(started), source)
+        emit(
+            MangaFireV2MaterialDiagnostic.Phase.SUCCEEDED,
+            MangaFireV2MaterialDiagnostic.Stage.KEYS,
+            durationMs(started),
+            source,
+        )
         return material
     }
 

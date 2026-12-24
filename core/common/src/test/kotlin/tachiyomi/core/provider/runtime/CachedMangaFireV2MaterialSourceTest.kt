@@ -54,7 +54,7 @@ class CachedMangaFireV2MaterialSourceTest {
     }
 
     @Test
-    fun `unavailable material is not cached and a cancelled waiter does not abort the shared load`(): Unit = runBlocking {
+    fun `cancelled waiter does not abort the shared material load`(): Unit = runBlocking {
         var loads = 0
         val missing = CachedMangaFireV2MaterialSource(
             loader = {
