@@ -175,7 +175,7 @@ class ProviderHostInvocationFactory(
     private val p2pServiceFactory: (String) -> ProviderP2pHostService? = { null },
     private val approvedP2pServiceFactory: ((String, ProviderP2pAcquireRequest?) -> ProviderP2pHostService?)? = null,
     val managedFiles: ProviderManagedFileStore = ProviderManagedFileStore(context.applicationContext),
-    // Host-owned session material from the live MangaFire site; never exposed to a script.
+    // Host-provided session material only, never resolved or exposed by a script.
     private val mangaFireV2MaterialSource: MangaFireV2MaterialSource? = null,
     private val routerDiagnosticSink: (String, String, String) -> Unit = { _, _, _ -> },
 ) {
