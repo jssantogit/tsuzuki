@@ -384,7 +384,12 @@ class ScriptProviderReadingGatewayTest {
                 reader.sourceAccessBlockReason(dot, versionCode) shouldBe null
                 reader.sourceAccessBlockReason(fire.copy(providerId = providerId), versionCode) shouldBe null
                 reader.sourceAccessBlockReason(fire.copy(facetId = "es-la"), versionCode) shouldBe null
-                reader.sourceAccessBlockReason(fire, 20L) shouldBe null
+                // Code20 still requires a configured source; it is not an unconditional grant.
+                reader.sourceAccessBlockReason(fire, 20L) shouldBe if (!configured) {
+                    ProviderReadingSourceAccessBlockReason.ACCESS_PREREQUISITE_MISSING
+                } else {
+                    null
+                }
                 reader.pages(id, ProviderReadingPagesRequest(dot, "mangadot:uploads:1"))
                 reader.lookup(id, ProviderReadingLookupRequest(titles = listOf("Fixture")))
                 calls shouldBe listOf("reading.pages", "reading.lookup")

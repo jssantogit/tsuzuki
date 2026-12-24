@@ -820,8 +820,11 @@ class ProviderWorkSourcePortfolioTest {
             reasons(candidate) shouldBe emptySet()
             trusted(candidate, 19L) shouldBe listOf(candidate)
             reasons(candidate, 19L) shouldBe emptySet()
-            trusted(candidate, 20L) shouldBe emptyList()
-            reasons(candidate, 20L) shouldBe setOf(ProviderWorkSourceTrustRejectionReason.UNSUPPORTED_SOURCE)
+            // Candidate evidence alone cannot grant reader access or promote a chapter.
+            trusted(candidate, 20L) shouldBe listOf(candidate)
+            reasons(candidate, 20L) shouldBe emptySet()
+            trusted(candidate, 21L) shouldBe emptyList()
+            reasons(candidate, 21L) shouldBe setOf(ProviderWorkSourceTrustRejectionReason.UNSUPPORTED_SOURCE)
 
             val incomplete = candidate.copy(
                 detailOutcome = ProviderWorkDetailOutcome.DETAIL_FAILED,
@@ -833,11 +836,13 @@ class ProviderWorkSourcePortfolioTest {
                 coverageHasMore = null,
             )
             trusted(incomplete) shouldBe emptyList()
+            trusted(incomplete, 20L) shouldBe emptyList()
             reasons(incomplete) shouldBe setOf(
                 ProviderWorkSourceTrustRejectionReason.DETAIL_FAILED,
                 ProviderWorkSourceTrustRejectionReason.AUTHOR_MISSING,
                 ProviderWorkSourceTrustRejectionReason.COVERAGE_UNKNOWN,
             )
+            reasons(incomplete, 20L) shouldBe reasons(incomplete)
             val verified = ProviderWorkSourcePortfolio.assess(
                 provider,
                 facet,
@@ -848,6 +853,16 @@ class ProviderWorkSourcePortfolioTest {
             verified.canCollectProvisionalChapters shouldBe true
             verified.canOpenReader shouldBe false
             verified.canPromoteChapters shouldBe false
+            val candidate20 = ProviderWorkSourcePortfolio.assess(
+                provider,
+                facet,
+                candidate.title,
+                candidate.authors.toSet(),
+                trusted(candidate, 20L),
+            ).single()
+            candidate20.canCollectProvisionalChapters shouldBe true
+            candidate20.canOpenReader shouldBe false
+            candidate20.canPromoteChapters shouldBe false
         }
 
         for (id in listOf("kagane:series", "onisaga:fixture", "comick:fixture", "comikey:fixture")) {
