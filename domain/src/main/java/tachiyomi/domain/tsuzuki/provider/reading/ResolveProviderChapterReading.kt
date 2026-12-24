@@ -393,8 +393,8 @@ class ResolveProviderChapterReading(
     private suspend fun evaluateOptions(
         canonicalChapterId: String,
         funnel: ReaderCandidateFunnel? = null,
-        audit: ((ProviderBindingRef?, ProviderReadingOptionRejection) -> Unit)? = null,
         includeAccessBlocked: Boolean = false,
+        audit: ((ProviderBindingRef?, ProviderReadingOptionRejection) -> Unit)? = null,
     ): List<ProviderChapterReadingOption> {
         val chapter = canonicalChapterRepository.getById(canonicalChapterId) ?: return emptyList()
         providerRegistry.awaitReady()

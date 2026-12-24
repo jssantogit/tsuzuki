@@ -74,6 +74,15 @@ internal fun readerHasSelectableProviderOptions(groups: List<List<ProviderChapte
 internal fun readerReleaseGroupIsAccessBlocked(releases: List<ProviderChapterReadingOption>): Boolean =
     releases.isNotEmpty() && releases.all { it.accessBlockReason != null }
 
+/** Suppress only a retry of a known local blocker, never a generic failure or another viable source. */
+internal fun shouldSuppressAccessBlockedRetry(
+    groups: List<List<ProviderChapterReadingOption>>,
+    selectorCompleteWithoutOtherOptions: Boolean,
+    hasFailure: Boolean,
+): Boolean =
+    selectorCompleteWithoutOtherOptions && !hasFailure &&
+        groups.isNotEmpty() && groups.all(::readerReleaseGroupIsAccessBlocked)
+
 @Composable
 fun ColumnScope.ReaderSourceCard(
     state: ContentSelectorScreenState,
@@ -104,7 +113,15 @@ fun ColumnScope.ReaderSourceCard(
         val displayLocale = LocalConfiguration.current.locales[0] ?: Locale.getDefault()
         val groups = remember(providerOptions) { readerReleaseGroups(providerOptions) }
         val hasVisibleProviderOptions = readerHasSelectableProviderOptions(groups)
-        val hasAccessBlockedOptions = groups.any { releases -> releases.any { it.accessBlockReason != null } }
+        val suppressBlockedRetry = shouldSuppressAccessBlockedRetry(
+            groups = groups,
+            selectorCompleteWithoutOtherOptions = when (state) {
+                is ContentSelectorScreenState.Ready -> state.options.isEmpty()
+                is ContentSelectorScreenState.Empty -> true
+                else -> false
+            },
+            hasFailure = failure != null,
+        )
         val activeProvider = providerOptions.firstOrNull {
             it.readerSourceKey == activeProviderSourceKey && it.accessBlockReason == null
         }
@@ -295,7 +312,7 @@ fun ColumnScope.ReaderSourceCard(
                             null
                         },
                         enabled = !selectionInProgress,
-                        showRetry = !hasAccessBlockedOptions,
+                        showRetry = !suppressBlockedRetry,
                     )
                 } else {
                     if (state.options.isNotEmpty()) {
@@ -362,7 +379,7 @@ fun ColumnScope.ReaderSourceCard(
                             null
                         },
                         enabled = !selectionInProgress,
-                        showRetry = !hasAccessBlockedOptions,
+                        showRetry = !suppressBlockedRetry,
                     )
                 }
             }

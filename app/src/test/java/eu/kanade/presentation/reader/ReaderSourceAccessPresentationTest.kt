@@ -37,4 +37,35 @@ class ReaderSourceAccessPresentationTest {
         readerReleaseGroupIsAccessBlocked(groups.single { it.first().contentSourceId == "mangaball" }) shouldBe false
         readerHasSelectableProviderOptions(groups) shouldBe true
     }
+
+    @Test
+    fun `retry is suppressed only for complete blocked-only selection without unrelated failure`() {
+        val blocked = readerReleaseGroups(listOf(fire))
+        shouldSuppressAccessBlockedRetry(
+            blocked,
+            selectorCompleteWithoutOtherOptions = true,
+            hasFailure = false,
+        ) shouldBe true
+        shouldSuppressAccessBlockedRetry(
+            blocked,
+            selectorCompleteWithoutOtherOptions = true,
+            hasFailure = true,
+        ) shouldBe false
+        shouldSuppressAccessBlockedRetry(
+            blocked,
+            selectorCompleteWithoutOtherOptions = false,
+            hasFailure = false,
+        ) shouldBe false
+        val mixed = readerReleaseGroups(listOf(fire, ball))
+        shouldSuppressAccessBlockedRetry(
+            mixed,
+            selectorCompleteWithoutOtherOptions = true,
+            hasFailure = false,
+        ) shouldBe false
+        shouldSuppressAccessBlockedRetry(
+            emptyList(),
+            selectorCompleteWithoutOtherOptions = true,
+            hasFailure = false,
+        ) shouldBe false
+    }
 }
