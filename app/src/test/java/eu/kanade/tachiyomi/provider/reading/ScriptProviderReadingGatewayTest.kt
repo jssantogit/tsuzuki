@@ -306,7 +306,7 @@ class ScriptProviderReadingGatewayTest {
     }
 
     @Test
-    fun `unconfigured source stops chapter and page calls without suppressing independent facets`() = runBlocking {
+    fun `unconfigured source blocks direct reading without suppressing independent facets`(): Unit = runBlocking {
         val id = ProviderId("app.tsuzuki.mangaall")
         val fire = ProviderBindingRef(id, "en", "mangafire:work-fixture")
         val dot = ProviderBindingRef(id, "en", "mangadot:317")

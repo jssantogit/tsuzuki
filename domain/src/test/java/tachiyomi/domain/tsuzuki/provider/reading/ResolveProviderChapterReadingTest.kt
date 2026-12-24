@@ -1676,7 +1676,7 @@ class ResolveProviderChapterReadingTest {
     }
 
     @Test
-    fun `access blocked history stays visible but cannot become a delivery`() = runBlocking {
+    fun `access blocked history stays visible but cannot become a delivery`(): Unit = runBlocking {
         val id = ProviderId("app.tsuzuki.mangaall")
         val fire = binding.copy(
             id = "fire-history",
