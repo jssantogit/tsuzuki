@@ -78,7 +78,7 @@ class MangaAllLookupBudgetTest {
     fun `legacy versions other capabilities and custom limits remain unchanged`() {
         for (other in listOf(
             request.copy(artifactVersionCode = 16),
-            request.copy(artifactVersionCode = 20),
+            request.copy(artifactVersionCode = 21),
             request.copy(providerId = "org.example.reader"),
             request.copy(capabilityId = "reading.chapters"),
             request.copy(limits = request.limits.copy(wallClockTimeoutMs = 9_000L)),

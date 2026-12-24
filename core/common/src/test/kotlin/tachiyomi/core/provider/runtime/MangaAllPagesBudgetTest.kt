@@ -18,11 +18,15 @@ class MangaAllPagesBudgetTest {
 
     @Test
     fun `reviewed page capability reserves Host and script completion inside smoke deadline`() {
-        val limits = configure(request)
-        limits.wallClockTimeoutMs shouldBe 8_500L
-        limits.jsExecutionTimeoutMs shouldBe 8_000L
-        MangaAllPagesBudget.hostTimeout(request.copy(limits = limits)) shouldBe 7_500L
+        for (version in listOf(19L, 20L)) {
+            val reviewed = request.copy(artifactVersionCode = version)
+            val limits = configure(reviewed)
+            limits.wallClockTimeoutMs shouldBe 8_500L
+            limits.jsExecutionTimeoutMs shouldBe 8_000L
+            MangaAllPagesBudget.hostTimeout(reviewed.copy(limits = limits)) shouldBe 7_500L
+        }
         // Existing global limits on resources and output remain unchanged.
+        val limits = configure(request)
         limits.memoryLimitBytes shouldBe request.limits.memoryLimitBytes
         limits.stackLimitBytes shouldBe request.limits.stackLimitBytes
         (limits.wallClockTimeoutMs < 10_000L) shouldBe true
@@ -34,7 +38,7 @@ class MangaAllPagesBudgetTest {
         for (other in listOf(
             request.copy(providerId = "org.example.reader"),
             request.copy(artifactVersionCode = 18),
-            request.copy(artifactVersionCode = 20),
+            request.copy(artifactVersionCode = 21),
             request.copy(capabilityId = "reading.lookup"),
             request.copy(capabilityId = "reading.chapters"),
             request.copy(capabilityVersion = 2),

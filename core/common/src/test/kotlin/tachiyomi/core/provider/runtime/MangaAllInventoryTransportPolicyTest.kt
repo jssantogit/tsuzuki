@@ -27,7 +27,7 @@ class MangaAllInventoryTransportPolicyTest {
         }
         for (denied in listOf(
             request.copy(artifactVersionCode = 16),
-            request.copy(artifactVersionCode = 20),
+            request.copy(artifactVersionCode = 21),
             request.copy(providerId = "org.example.other"),
             request.copy(capabilityVersion = 2),
             request.copy(capabilityId = "catalog.search"),
