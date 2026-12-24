@@ -51,6 +51,7 @@ class ProviderHttpPageLoaderTest {
         val server = MockWebServer()
         server.start()
         server.enqueue(MockResponse.Builder().code(403).build())
+        server.enqueue(MockResponse.Builder().body(imageBody()).build())
         val events = mutableListOf<StructuredDiagnosticEvent>()
         val recorder = object : StructuredDiagnosticRecorder {
             override val sessionId = "00000000-0000-0000-0000-000000000001"
@@ -81,7 +82,20 @@ class ProviderHttpPageLoaderTest {
             transfers.last().attributes["http_status"] shouldBe DiagnosticAttributeValue.Number(403L)
             transfers.last().attributes["page_index"] shouldBe DiagnosticAttributeValue.Number(0L)
             events.toString().contains("secret") shouldBe false
-            (page.status is Page.State.Error) shouldBe true
+            (page.status as Page.State.Error).error.terminalProviderAccessStatus() shouldBe 403
+
+            // Viewer rebinds and duplicate loads must not create another GET
+            // for the same denied page. No success or new failure is invented.
+            page.status = Page.State.Queue
+            loader.loadPage(page)
+            (page.status as Page.State.Error).error.terminalProviderAccessStatus() shouldBe 403
+            val retained = events.filter { it.name == DiagnosticEventName.READER_PAGE_LOAD }
+            retained.map { it.outcome } shouldBe
+                listOf(DiagnosticOutcome.STARTED, DiagnosticOutcome.FAILED, DiagnosticOutcome.SKIPPED)
+            retained.last().attributes["http_status"] shouldBe DiagnosticAttributeValue.Number(403L)
+            events.toString().contains("secret") shouldBe false
+            server.requestCount shouldBe 1
+            tempDir.toFile().walkTopDown().none { it.isFile } shouldBe true
         } finally {
             loader.recycle()
             server.close()
@@ -99,7 +113,11 @@ class ProviderHttpPageLoaderTest {
         )
         val request = PreparedHttpPage(
             url = server.url("/001.jpg").toString(),
-            headers = mapOf("Referer" to "https://reader.example/"),
+            headers = mapOf(
+                "Referer" to "https://reader.example/",
+                "Origin" to "https://reader.example",
+                "User-Agent" to "Tsuzuki-Test",
+            ),
             allowedOrigins = setOf(server.origin()),
             allowLocalNetwork = true,
         )
@@ -120,7 +138,11 @@ class ProviderHttpPageLoaderTest {
             page.stream!!.invoke().use { input ->
                 input.readBytes().contentEquals(pageImage) shouldBe true
             }
-            server.takeRequest().headers["Referer"] shouldBe "https://reader.example/"
+            val headers = server.takeRequest().headers
+            headers["Referer"] shouldBe "https://reader.example/"
+            headers["Origin"] shouldBe "https://reader.example"
+            headers["User-Agent"] shouldBe "Tsuzuki-Test"
+            headers["Cookie"] shouldBe null
         } finally {
             loader.recycle()
             server.close()
@@ -233,6 +255,77 @@ class ProviderHttpPageLoaderTest {
         } finally {
             releaseRequest.countDown()
             ioScope.cancel()
+            loader.recycle()
+            server.close()
+        }
+    }
+
+    @Test
+    fun `a denied page never poisons siblings or a newly opened chapter`() = runTest {
+        val server = MockWebServer()
+        server.start()
+        server.enqueue(MockResponse.Builder().code(401).build())
+        repeat(2) { server.enqueue(MockResponse.Builder().body(imageBody()).build()) }
+        val requests = listOf("/denied.jpg", "/sibling.jpg").map { path ->
+            PreparedHttpPage(
+                url = server.url(path).toString(),
+                allowedOrigins = setOf(server.origin()),
+                allowLocalNetwork = true,
+            )
+        }
+        val loader = ProviderHttpPageLoader(requests, tempDir.toFile())
+        val reopened = ProviderHttpPageLoader(requests, tempDir.toFile())
+        try {
+            val (denied, sibling) = loader.getPages()
+            // Two simultaneous viewer requests share the terminal result as
+            // well as the ordinary Ready file path.
+            val first = async(Dispatchers.IO) { loader.loadPage(denied) }
+            val second = async(Dispatchers.IO) { loader.loadPage(denied) }
+            first.await()
+            second.await()
+            (denied.status as Page.State.Error).error.terminalProviderAccessStatus() shouldBe 401
+            server.requestCount shouldBe 1
+            loader.loadPage(sibling)
+            sibling.status shouldBe Page.State.Ready
+            server.requestCount shouldBe 2
+
+            // A new loader is a new explicitly opened chapter/manifest; do
+            // not persist the old refusal globally or treat it as a Ready page.
+            val freshPage = reopened.getPages().first()
+            reopened.loadPage(freshPage)
+            freshPage.status shouldBe Page.State.Ready
+            server.requestCount shouldBe 3
+        } finally {
+            loader.recycle()
+            reopened.recycle()
+            server.close()
+        }
+    }
+
+    @Test
+    fun `ordinary status remains retryable and never uses terminal denial presentation`() = runTest {
+        val server = MockWebServer()
+        server.start()
+        server.enqueue(MockResponse.Builder().code(429).build())
+        server.enqueue(MockResponse.Builder().body(imageBody()).build())
+        val loader = ProviderHttpPageLoader(
+            requests = listOf(
+                PreparedHttpPage(
+                    url = server.url("/retry.jpg").toString(),
+                    allowedOrigins = setOf(server.origin()),
+                    allowLocalNetwork = true,
+                ),
+            ),
+            cacheRoot = tempDir.toFile(),
+        )
+        try {
+            val page = loader.getPages().single()
+            loader.loadPage(page)
+            (page.status as Page.State.Error).error.terminalProviderAccessStatus() shouldBe null
+            loader.loadPage(page)
+            page.status shouldBe Page.State.Ready
+            server.requestCount shouldBe 2
+        } finally {
             loader.recycle()
             server.close()
         }
@@ -691,6 +784,89 @@ class ProviderHttpPageLoaderTest {
             refreshCalls.get() shouldBe 1
             server.takeRequest().target shouldBe "/page?token=expired"
             server.takeRequest().target shouldBe "/page?token=renewed"
+            (page.status as Page.State.Error).error.terminalProviderAccessStatus() shouldBe 403
+            loader.loadPage(page)
+            (page.status as Page.State.Error).error.terminalProviderAccessStatus() shouldBe 403
+            refreshCalls.get() shouldBe 1
+            server.requestCount shouldBe 2
+        } finally {
+            loader.recycle()
+            server.close()
+        }
+    }
+
+    @Test
+    fun `same rejected renewal preserves the first HTTP denial and suppresses a replay`() = runTest {
+        val server = MockWebServer()
+        server.start()
+        server.enqueue(MockResponse.Builder().code(403).addHeader("Content-Type", "application/json").build())
+        server.enqueue(MockResponse.Builder().body(imageBody()).build())
+        val refreshCalls = AtomicInteger()
+        val initial = PreparedHttpPage(
+            url = server.url("/page.jpg").toString(),
+            allowedOrigins = setOf(server.origin()),
+            allowLocalNetwork = true,
+        )
+        val loader = ProviderHttpPageLoader(
+            requests = listOf(initial),
+            cacheRoot = tempDir.toFile(),
+            refreshPages = {
+                refreshCalls.incrementAndGet()
+                listOf(initial)
+            },
+            refreshOnAuthorizationFailure = true,
+        )
+        try {
+            val page = loader.getPages().single()
+            loader.loadPage(page)
+            (page.status as Page.State.Error).error.terminalProviderAccessStatus() shouldBe 403
+            loader.loadPage(page)
+            (page.status as Page.State.Error).error.terminalProviderAccessStatus() shouldBe 403
+            server.requestCount shouldBe 1
+            refreshCalls.get() shouldBe 1
+        } finally {
+            loader.recycle()
+            server.close()
+        }
+    }
+
+    @Test
+    fun `supported sibling renewal admits a different request without replaying a denied one`() = runTest {
+        val server = MockWebServer()
+        server.start()
+        repeat(3) {
+            server.enqueue(MockResponse.Builder().code(403).addHeader("Content-Type", "application/json").build())
+        }
+        repeat(2) { server.enqueue(MockResponse.Builder().body(imageBody()).build()) }
+        fun request(path: String) = PreparedHttpPage(
+            url = server.url(path).toString(),
+            allowedOrigins = setOf(server.origin()),
+            allowLocalNetwork = true,
+        )
+        val initial = listOf(request("/first-a"), request("/second-a"))
+        val renewed = listOf(request("/first-b"), initial[1])
+        val secondRenewal = listOf(request("/first-c"), request("/second-b"))
+        val refreshCalls = AtomicInteger()
+        val loader = ProviderHttpPageLoader(
+            requests = initial,
+            cacheRoot = tempDir.toFile(),
+            refreshPages = { if (refreshCalls.incrementAndGet() == 1) renewed else secondRenewal },
+            refreshOnAuthorizationFailure = true,
+        )
+        try {
+            val (first, second) = loader.getPages()
+            loader.loadPage(first)
+            (first.status as Page.State.Error).error.terminalProviderAccessStatus() shouldBe 403
+            loader.loadPage(first)
+            server.requestCount shouldBe 2
+            loader.loadPage(second)
+            second.status shouldBe Page.State.Ready
+            loader.loadPage(first)
+            first.status shouldBe Page.State.Ready
+            server.requestCount shouldBe 5
+            refreshCalls.get() shouldBe 2
+            (1..5).map { server.takeRequest().target } shouldBe
+                listOf("/first-a", "/first-b", "/second-a", "/second-b", "/first-c")
         } finally {
             loader.recycle()
             server.close()

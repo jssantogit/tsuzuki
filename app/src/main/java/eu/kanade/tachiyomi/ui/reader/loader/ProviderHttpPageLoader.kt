@@ -81,7 +81,13 @@ internal class ProviderHttpPageException(
     val httpStatus: Int? = null,
     val diagnosticFailure: DiagnosticProviderHttpFailure? = null,
     val responseContentType: String? = null,
+    val terminalAccessDenied: Boolean = false,
 ) : IOException(message, cause)
+
+// Both Reader holders use the same closed presentation rule. Ordinary
+// transport/decode errors still expose the existing retry action.
+internal fun Throwable?.terminalProviderAccessStatus(): Int? =
+    (this as? ProviderHttpPageException)?.takeIf { it.terminalAccessDenied }?.httpStatus
 
 internal class ProviderHttpPageLoader(
     private val requests: List<PreparedHttpPage>,
@@ -144,12 +150,61 @@ internal class ProviderHttpPageLoader(
     private val manifestMutex = Mutex()
     private var currentRequests = requests
 
+    /**
+     * A denial applies only to the exact page request in this loader's chapter
+     * manifest, never to a different page or a future Reader session.
+     */
+    private data class TerminalPageDenial(
+        val request: PreparedHttpPage,
+        val error: ProviderHttpPageException,
+    )
+
+    private val terminalDenials = ConcurrentHashMap<Int, TerminalPageDenial>()
+
+    private suspend fun retainedAccessDenial(index: Int): ProviderHttpPageException? = manifestMutex.withLock {
+        val denied = terminalDenials[index] ?: return@withLock null
+        // A source with an existing, legitimate renewal contract may publish a
+        // different request through another page. That generation can load.
+        denied.error.takeIf { currentRequests.getOrNull(index) == denied.request }
+    }
+
+    private class RetainedPageAccessDenial(val error: ProviderHttpPageException) : IOException()
+
+    private fun checkRetainedRequest(index: Int, request: PreparedHttpPage) {
+        val denied = terminalDenials[index] ?: return
+        if (denied.request == request) throw RetainedPageAccessDenial(denied.error)
+    }
+
+    private fun terminalizeAccessDenial(
+        index: Int,
+        request: PreparedHttpPage,
+        error: ProviderHttpPageException,
+        cause: Throwable = error,
+    ): ProviderHttpPageException {
+        if (error.httpStatus != 401 && error.httpStatus != 403) return error
+        val denied = ProviderHttpPageException(
+            "Provider Reader access denied",
+            cause = cause,
+            httpStatus = error.httpStatus,
+            diagnosticFailure = DiagnosticProviderHttpFailure.HTTP_STATUS,
+            responseContentType = error.responseContentType,
+            terminalAccessDenied = true,
+        )
+        synchronized(lifecycleLock) {
+            if (!isRecycled) terminalDenials[index] = TerminalPageDenial(request, denied)
+        }
+        return denied
+    }
+
     private suspend fun requestFor(index: Int): PreparedHttpPage = manifestMutex.withLock {
         val current = currentRequests.getOrNull(index)
             ?: throw ProviderHttpPageException("Provider Reader page index is invalid")
+        // Check again under the manifest lock after the viewer's fast skip:
+        // a sibling's concurrent renewal must not reintroduce this denial.
+        checkRetainedRequest(index, current)
         val refresh = refreshPages ?: return@withLock current
         if (!isProviderPageUrlExpiring(current.url, System.currentTimeMillis() / 1000)) return@withLock current
-        refreshPageRequestLocked(index, current, refresh)
+        refreshPageRequestLocked(index, current, refresh).also { checkRetainedRequest(index, it) }
     }
 
     private suspend fun refreshPageRequest(
@@ -207,11 +262,30 @@ internal class ProviderHttpPageLoader(
         try {
             download(request, target)
         } catch (error: ProviderHttpPageException) {
-            if (!shouldRefreshRejectedPage(error)) throw error
+            if (!shouldRefreshRejectedPage(error)) {
+                throw terminalizeAccessDenial(index, request, error)
+            }
             target.delete()
-            val renewed = refreshPageRequest(index, request)
-            // Exactly one retry. A second denial is terminal for this page load.
-            download(renewed, target)
+            val renewed = try {
+                refreshPageRequest(index, request)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (refreshFailure: Exception) {
+                // No new request was authorized. Preserve the real original
+                // denial instead of losing it behind a generic refresh error.
+                if (error.httpStatus == 401 || error.httpStatus == 403) {
+                    throw terminalizeAccessDenial(index, request, error, refreshFailure)
+                }
+                throw refreshFailure
+            }
+            // Exactly one supported renewal attempt. A second denial is
+            // terminal for that request; a retry must not replay it.
+            try {
+                checkRetainedRequest(index, renewed)
+                download(renewed, target)
+            } catch (retryError: ProviderHttpPageException) {
+                throw terminalizeAccessDenial(index, renewed, retryError)
+            }
         }
     }
 
@@ -237,6 +311,16 @@ internal class ProviderHttpPageLoader(
                 recordPage(trace, page.index, DiagnosticOutcome.HIT, started, target.length())
                 return
             }
+        }
+
+        retainedAccessDenial(page.index)?.let { denied ->
+            if (isRecycled) return
+            // There is no transport attempt here. Keep the previous failure
+            // visible and record the suppressed retry as SKIPPED, not READY
+            // or an additional HTTP failure.
+            page.status = Page.State.Error(denied)
+            recordPage(trace, page.index, DiagnosticOutcome.SKIPPED, started, error = denied)
+            return
         }
 
         recordPage(trace, page.index, DiagnosticOutcome.STARTED, started)
@@ -275,6 +359,7 @@ internal class ProviderHttpPageLoader(
             coroutineContext.ensureActive()
             synchronized(lifecycleLock) {
                 if (isRecycled) throw CancellationException("Provider Reader recycled before publication")
+                terminalDenials.remove(page.index)
                 page.stream = { target.inputStream() }
                 page.status = Page.State.Ready
                 recordPage(trace, page.index, DiagnosticOutcome.READY, started, target.length())
@@ -286,6 +371,15 @@ internal class ProviderHttpPageLoader(
             page.status = Page.State.Queue
             recordPage(trace, page.index, DiagnosticOutcome.CANCELLED, started)
             throw error
+        } catch (retained: RetainedPageAccessDenial) {
+            target.delete()
+            if (isRecycled || !coroutineContext.isActive) {
+                page.status = Page.State.Queue
+                recordPage(trace, page.index, DiagnosticOutcome.CANCELLED, started)
+                throw CancellationException("Provider Reader cancelled before a suppressed request")
+            }
+            page.status = Page.State.Error(retained.error)
+            recordPage(trace, page.index, DiagnosticOutcome.SKIPPED, started, error = retained.error)
         } catch (error: Exception) {
             target.delete()
             if (isRecycled || !coroutineContext.isActive) {
@@ -377,7 +471,7 @@ internal class ProviderHttpPageLoader(
 
     override fun retryPage(page: ReaderPage) {
         if (isRecycled) return
-        if (page.status is Page.State.Error) {
+        if (page.status is Page.State.Error && terminalDenials[page.index] == null) {
             page.status = Page.State.Queue
         }
         scope.launch {
@@ -392,6 +486,7 @@ internal class ProviderHttpPageLoader(
         }
         activeCalls.forEach(Call::cancel)
         activeCalls.clear()
+        terminalDenials.clear()
         scope.cancel()
         directory.deleteRecursively()
     }
