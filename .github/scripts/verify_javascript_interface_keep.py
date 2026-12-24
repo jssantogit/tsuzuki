@@ -55,11 +55,17 @@ def removed_members(usage_text: str) -> list[tuple[str, str]]:
 
 def mapping_keeps_method(mapping_text: str, class_name: str, method: str) -> bool:
     in_class = False
+    class_header = f"{class_name} ->"
+    method_pattern = re.compile(rf"\b{re.escape(method)}\s*\(")
     for raw in mapping_text.splitlines():
-        if not raw.startswith((" ", "\t")):
-            in_class = raw.startswith(f"{class_name} ->")
+        stripped = raw.strip()
+        if not stripped or stripped.startswith("#"):
+            # R8 writes a sourceFile comment between the class header and members.
             continue
-        if in_class and re.search(rf"\b{re.escape(method)}\b", raw):
+        if not raw.startswith((" ", "\t")):
+            in_class = raw.startswith(class_header)
+            continue
+        if in_class and method_pattern.search(raw):
             return True
     return False
 

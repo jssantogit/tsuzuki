@@ -61,9 +61,11 @@ class JavascriptInterfaceKeepTest(unittest.TestCase):
             mapping.write_text(
                 "eu.kanade.tachiyomi.provider.runtime.MangaFireV2KeyBridge -> "
                 "eu.kanade.tachiyomi.provider.runtime.MangaFireV2KeyBridge:\n"
+                '# {"id":"sourceFile","fileName":"AndroidMangaFireV2MaterialSource.kt"}\n'
                 "    void postMessage(java.lang.String) -> postMessage\n"
                 "eu.kanade.tachiyomi.network.interceptor.CloudflareChallengeBridge -> "
                 "eu.kanade.tachiyomi.network.interceptor.CloudflareChallengeBridge:\n"
+                '# {"id":"sourceFile","fileName":"CloudflareInterceptor.kt"}\n'
                 "    void interactiveDetected() -> interactiveDetected\n",
                 encoding="utf-8",
             )
@@ -94,9 +96,11 @@ class JavascriptInterfaceKeepTest(unittest.TestCase):
             mapping.write_text(
                 "eu.kanade.tachiyomi.provider.runtime.MangaFireV2KeyBridge -> "
                 "eu.kanade.tachiyomi.provider.runtime.MangaFireV2KeyBridge:\n"
+                '# {"id":"sourceFile","fileName":"AndroidMangaFireV2MaterialSource.kt"}\n'
                 "    void postMessage(java.lang.String) -> postMessage\n"
                 "eu.kanade.tachiyomi.network.interceptor.CloudflareChallengeBridge -> "
                 "eu.kanade.tachiyomi.network.interceptor.CloudflareChallengeBridge:\n"
+                '# {"id":"sourceFile","fileName":"CloudflareInterceptor.kt"}\n'
                 "    void interactiveDetected() -> interactiveDetected\n",
                 encoding="utf-8",
             )
@@ -109,6 +113,13 @@ class JavascriptInterfaceKeepTest(unittest.TestCase):
                 b"interactiveDetected",
             )
             self.assertEqual(MODULE.verify(usage, mapping, apk, [sources]), [])
+            self.assertTrue(
+                MODULE.mapping_keeps_method(
+                    mapping.read_text(encoding="utf-8"),
+                    "eu.kanade.tachiyomi.provider.runtime.MangaFireV2KeyBridge",
+                    "postMessage",
+                ),
+            )
 
     def test_missing_dex_method_fails(self):
         with tempfile.TemporaryDirectory() as raw:
@@ -125,9 +136,11 @@ class JavascriptInterfaceKeepTest(unittest.TestCase):
             mapping.write_text(
                 "eu.kanade.tachiyomi.provider.runtime.MangaFireV2KeyBridge -> "
                 "eu.kanade.tachiyomi.provider.runtime.MangaFireV2KeyBridge:\n"
+                '# {"id":"sourceFile","fileName":"AndroidMangaFireV2MaterialSource.kt"}\n'
                 "    void postMessage(java.lang.String) -> postMessage\n"
                 "eu.kanade.tachiyomi.network.interceptor.CloudflareChallengeBridge -> "
                 "eu.kanade.tachiyomi.network.interceptor.CloudflareChallengeBridge:\n"
+                '# {"id":"sourceFile","fileName":"CloudflareInterceptor.kt"}\n'
                 "    void interactiveDetected() -> interactiveDetected\n",
                 encoding="utf-8",
             )
