@@ -30,7 +30,7 @@ data class MangaBallInventoryScope private constructor(val workId: String?, val 
         ): MangaBallInventoryScope? {
             if (
                 request.providerId != "app.tsuzuki.mangaall" ||
-                request.artifactVersionCode !in 17L..19L ||
+                request.artifactVersionCode !in 17L..20L ||
                 request.capabilityVersion != 1
             ) {
                 return null

@@ -137,6 +137,7 @@ enum class DiagnosticEventName {
     MANGAALL_ROUTER_INVOCATION,
     PROVIDER_READING_SOURCE_ASSOCIATION,
     PROVIDER_HTTP_REQUEST,
+    MANGAFIRE_V2_MATERIAL,
     PROVIDER_RUNTIME_STAGE,
     PROVIDER_BROWSER_REQUEST,
 
@@ -299,6 +300,9 @@ enum class DiagnosticAttribute {
     PERSISTED_UNMAPPED_COUNT,
     PERSISTED_DETACHED_COUNT,
     ROUTER_RESUMED,
+    CHAPTER_ID_KIND,
+    CHAPTER_ID_LENGTH,
+    CHAPTER_ID_STORED,
     ROUTER_HTTP_OPERATION,
     WEBCOMICS_SAMPLE_KIND,
     WEBCOMICS_SAMPLE_PAGE,
@@ -345,6 +349,24 @@ enum class DiagnosticAttribute {
     PROVIDER_CANONICAL_CREDIT_BASIS,
     PROVIDER_EDITION_QUALIFICATION,
     PROVIDER_HTTP_FAILURE,
+    MANGAFIRE_MATERIAL_SOURCE,
+    MANGAFIRE_MATERIAL_STAGE,
+    MANGAFIRE_MATERIAL_FAILURE,
+    MANGAFIRE_MATERIAL_SCRIPT_FOUND,
+    MANGAFIRE_MATERIAL_SCRIPT_STATUS,
+    MANGAFIRE_MATERIAL_SCRIPT_BYTES,
+    MANGAFIRE_MATERIAL_PAGE_FINISHED,
+    MANGAFIRE_MATERIAL_IMPORT_KEY_CALLS,
+    MANGAFIRE_MATERIAL_BRIDGE_RECEIVED,
+    MANGAFIRE_MATERIAL_BRIDGE_FN,
+    MANGAFIRE_MATERIAL_JS_ERROR,
+    MANGAFIRE_MATERIAL_STRATEGY,
+    MANGAFIRE_MATERIAL_SUBTLE,
+    MANGAFIRE_MATERIAL_HMAC,
+    MANGAFIRE_MATERIAL_AES,
+    MANGAFIRE_MATERIAL_PREFIX,
+    MANGAFIRE_MATERIAL_TRIGGER,
+    MANGAFIRE_MATERIAL_SCRIPT_FROM,
     PROVIDER_HTTP_OPERATION,
     PROVIDER_HTTP_REDIRECT_REASON,
     MANGAALL_NETWORK_SOURCE,
@@ -594,6 +616,72 @@ enum class DiagnosticProviderHttpRedirectReason : DiagnosticSafeCode {
     INVALID_URL,
     SCHEME,
     UNKNOWN,
+}
+
+enum class DiagnosticMangaFireMaterialSource : DiagnosticSafeCode {
+    PREFETCH,
+    REQUEST,
+    RETIREMENT,
+}
+
+enum class DiagnosticMangaFireMaterialStage : DiagnosticSafeCode {
+    CACHE,
+    HOMEPAGE,
+    SCRIPT,
+    WEBVIEW,
+    IMPORT_KEY,
+    BRIDGE,
+    KEYS,
+}
+
+enum class DiagnosticMangaFireMaterialFailure : DiagnosticSafeCode {
+    HOMEPAGE_HTTP,
+    HOMEPAGE_CHALLENGE,
+    HOMEPAGE_FAILED,
+    SCRIPT_MISSING,
+    SCRIPT_DOWNLOAD_FAILED,
+    WEBVIEW_FAILED,
+    SUBTLE_UNAVAILABLE,
+    IMPORT_KEY_NOT_CALLED,
+    BRIDGE_MISSING,
+    BRIDGE_CALL_FAILED,
+    TRIGGER_NO_SCRIPT,
+    TRIGGER_NO_SIGN_EXPORT,
+    TRIGGER_SIGN_FAILED,
+    KEY_EXTRACT_TIMEOUT,
+    KEY_EXTRACT_FAILED,
+    KEY_PARSE_FAILED,
+    UNKNOWN,
+}
+
+enum class DiagnosticMangaFireMaterialJsError : DiagnosticSafeCode {
+    NONE,
+    SUBTLE_MISSING,
+    MODULE_IMPORT,
+    BRIDGE_MISSING,
+    OTHER,
+}
+
+enum class DiagnosticMangaFireMaterialStrategy : DiagnosticSafeCode {
+    LIVE_PAGE,
+    MODULE_TRIGGER,
+}
+
+enum class DiagnosticMangaFireMaterialTrigger : DiagnosticSafeCode {
+    OK,
+    NO_SCRIPT,
+    NO_SIGN_EXPORT,
+    SIGN_FAILED,
+    NO_HOOK,
+    SUBTLE_MISSING,
+}
+
+enum class DiagnosticMangaFireMaterialScriptFrom : DiagnosticSafeCode {
+    PASSED,
+    SCRIPT,
+    MODULEPRELOAD,
+    RESOURCE,
+    NONE,
 }
 
 enum class DiagnosticProviderHttpFailure : DiagnosticSafeCode {
@@ -874,6 +962,7 @@ enum class DiagnosticProviderPageFailureStage : DiagnosticSafeCode {
     AT_HOME_REQUEST_FAILED,
     UNTRUSTED_IMAGE_ORIGIN,
     INVALID_PAGE_METADATA,
+    STALE_CHAPTER_MAPPING,
 }
 
 /** A bounded, content-free reason a persisted source cannot be a Reader option. */
@@ -1132,6 +1221,29 @@ object StructuredDiagnosticSanitizer {
             if (attribute == DiagnosticAttribute.PROVIDER_HTTP_OPERATION && !validHttpOperation) {
                 return@mapNotNull null
             }
+            if (attribute in setOf(
+                    DiagnosticAttribute.MANGAFIRE_MATERIAL_SOURCE,
+                    DiagnosticAttribute.MANGAFIRE_MATERIAL_STAGE,
+                    DiagnosticAttribute.MANGAFIRE_MATERIAL_FAILURE,
+                    DiagnosticAttribute.MANGAFIRE_MATERIAL_SCRIPT_FOUND,
+                    DiagnosticAttribute.MANGAFIRE_MATERIAL_SCRIPT_STATUS,
+                    DiagnosticAttribute.MANGAFIRE_MATERIAL_SCRIPT_BYTES,
+                    DiagnosticAttribute.MANGAFIRE_MATERIAL_PAGE_FINISHED,
+                    DiagnosticAttribute.MANGAFIRE_MATERIAL_IMPORT_KEY_CALLS,
+                    DiagnosticAttribute.MANGAFIRE_MATERIAL_BRIDGE_RECEIVED,
+                    DiagnosticAttribute.MANGAFIRE_MATERIAL_BRIDGE_FN,
+                    DiagnosticAttribute.MANGAFIRE_MATERIAL_JS_ERROR,
+                    DiagnosticAttribute.MANGAFIRE_MATERIAL_STRATEGY,
+                    DiagnosticAttribute.MANGAFIRE_MATERIAL_SUBTLE,
+                    DiagnosticAttribute.MANGAFIRE_MATERIAL_HMAC,
+                    DiagnosticAttribute.MANGAFIRE_MATERIAL_AES,
+                    DiagnosticAttribute.MANGAFIRE_MATERIAL_PREFIX,
+                    DiagnosticAttribute.MANGAFIRE_MATERIAL_TRIGGER,
+                    DiagnosticAttribute.MANGAFIRE_MATERIAL_SCRIPT_FROM,
+                ) && event.name != DiagnosticEventName.MANGAFIRE_V2_MATERIAL
+            ) {
+                return@mapNotNull null
+            }
             if (event.name == DiagnosticEventName.CATALOG_CREATOR_ALIAS_RESULT &&
                 attribute in setOf(DiagnosticAttribute.PROVIDER_ID, DiagnosticAttribute.CATALOG_ITEM_REF) &&
                 !validCreatorAliasResult
@@ -1301,6 +1413,7 @@ object StructuredDiagnosticSanitizer {
         DiagnosticAttribute.PREFERRED_SOURCE_COUNT,
         DiagnosticAttribute.TARGET_SOURCE_COUNT,
         DiagnosticAttribute.CANDIDATE_COUNT,
+        DiagnosticAttribute.CHAPTER_ID_LENGTH,
         DiagnosticAttribute.CANDIDATE_INDEX,
         DiagnosticAttribute.QUERY_INDEX,
         DiagnosticAttribute.PROVIDER_WORK_CHAPTER_COUNT,
@@ -1449,6 +1562,7 @@ object StructuredDiagnosticSanitizer {
         DiagnosticAttribute.COVER_PRESENT,
         DiagnosticAttribute.AUTHOR_PRESENT,
         DiagnosticAttribute.ROUTER_RESUMED,
+        DiagnosticAttribute.CHAPTER_ID_STORED,
         DiagnosticAttribute.READER_FACET_OBSERVED,
         DiagnosticAttribute.DESCRIPTION_PRESENT,
         DiagnosticAttribute.PROVIDER_COVERAGE_HAS_MORE,
@@ -1465,6 +1579,14 @@ object StructuredDiagnosticSanitizer {
         DiagnosticAttribute.TSUZUKI_RATING_PRESENT,
         DiagnosticAttribute.PROVIDER_RETRYABLE,
         DiagnosticAttribute.TORRENT_VOLUME_REQUESTED,
+        DiagnosticAttribute.MANGAFIRE_MATERIAL_SCRIPT_FOUND,
+        DiagnosticAttribute.MANGAFIRE_MATERIAL_PAGE_FINISHED,
+        DiagnosticAttribute.MANGAFIRE_MATERIAL_BRIDGE_RECEIVED,
+        DiagnosticAttribute.MANGAFIRE_MATERIAL_BRIDGE_FN,
+        DiagnosticAttribute.MANGAFIRE_MATERIAL_SUBTLE,
+        DiagnosticAttribute.MANGAFIRE_MATERIAL_HMAC,
+        DiagnosticAttribute.MANGAFIRE_MATERIAL_AES,
+        DiagnosticAttribute.MANGAFIRE_MATERIAL_PREFIX,
         -> value as? DiagnosticAttributeValue.Flag
 
         DiagnosticAttribute.TORRENT_NO_MATCH_REASON -> (value as? DiagnosticAttributeValue.Code)
@@ -1504,6 +1626,26 @@ object StructuredDiagnosticSanitizer {
             ?.takeIf { it.value is DiagnosticProviderReaderOptionRejectionReason }
         DiagnosticAttribute.PROVIDER_HTTP_FAILURE -> (value as? DiagnosticAttributeValue.Code)
             ?.takeIf { it.value is DiagnosticProviderHttpFailure }
+        DiagnosticAttribute.MANGAFIRE_MATERIAL_SOURCE -> (value as? DiagnosticAttributeValue.Code)
+            ?.takeIf { it.value is DiagnosticMangaFireMaterialSource }
+        DiagnosticAttribute.MANGAFIRE_MATERIAL_STAGE -> (value as? DiagnosticAttributeValue.Code)
+            ?.takeIf { it.value is DiagnosticMangaFireMaterialStage }
+        DiagnosticAttribute.MANGAFIRE_MATERIAL_FAILURE -> (value as? DiagnosticAttributeValue.Code)
+            ?.takeIf { it.value is DiagnosticMangaFireMaterialFailure }
+        DiagnosticAttribute.MANGAFIRE_MATERIAL_JS_ERROR -> (value as? DiagnosticAttributeValue.Code)
+            ?.takeIf { it.value is DiagnosticMangaFireMaterialJsError }
+        DiagnosticAttribute.MANGAFIRE_MATERIAL_STRATEGY -> (value as? DiagnosticAttributeValue.Code)
+            ?.takeIf { it.value is DiagnosticMangaFireMaterialStrategy }
+        DiagnosticAttribute.MANGAFIRE_MATERIAL_TRIGGER -> (value as? DiagnosticAttributeValue.Code)
+            ?.takeIf { it.value is DiagnosticMangaFireMaterialTrigger }
+        DiagnosticAttribute.MANGAFIRE_MATERIAL_SCRIPT_FROM -> (value as? DiagnosticAttributeValue.Code)
+            ?.takeIf { it.value is DiagnosticMangaFireMaterialScriptFrom }
+        DiagnosticAttribute.MANGAFIRE_MATERIAL_SCRIPT_STATUS -> (value as? DiagnosticAttributeValue.Number)
+            ?.takeIf { it.value in 100L..599L }
+        DiagnosticAttribute.MANGAFIRE_MATERIAL_SCRIPT_BYTES -> (value as? DiagnosticAttributeValue.Number)
+            ?.takeIf { it.value in 0L..2_000_000L }
+        DiagnosticAttribute.MANGAFIRE_MATERIAL_IMPORT_KEY_CALLS -> (value as? DiagnosticAttributeValue.Number)
+            ?.takeIf { it.value in 0L..1_000L }
         DiagnosticAttribute.PROVIDER_HTTP_OPERATION -> (value as? DiagnosticAttributeValue.Code)
             ?.takeIf {
                 it.value in setOf(
@@ -1611,6 +1753,8 @@ object StructuredDiagnosticSanitizer {
             ?.takeIf { providerVersionPattern.matches(it.value) }
         DiagnosticAttribute.PROVIDER_ERROR_CODE -> (value as? DiagnosticAttributeValue.Text)
             ?.takeIf { providerErrorCodePattern.matches(it.value) }
+        DiagnosticAttribute.CHAPTER_ID_KIND -> (value as? DiagnosticAttributeValue.Text)
+            ?.takeIf { it.value in setOf("numeric", "token") }
         DiagnosticAttribute.CANONICAL_TITLE_REF,
         DiagnosticAttribute.CANONICAL_CHAPTER_REF,
         DiagnosticAttribute.MIHON_MANGA_REF,

@@ -100,14 +100,14 @@ object MangaAllReadingIdentity {
                 13L -> code13Languages[source] ?: return false
                 14L, 15L -> code14LanguageOverrides[source] ?: code13Languages[source] ?: return false
                 16L -> code16LanguageOverrides[source] ?: return false
-                17L, 18L, 19L -> code17LanguageOverrides[source] ?: return false
+                17L, 18L, 19L, 20L -> code17LanguageOverrides[source] ?: return false
                 else -> return false
             }
             return language?.lowercase() in languages
         }
         if (source !in legacyLanguages) return false
         val languages = when {
-            version == null || version in 12L..19L -> MANGAALL_MANGADEX_LANGUAGES
+            version == null || version in 12L..20L -> MANGAALL_MANGADEX_LANGUAGES
             version == 11L && source == "mangadex" -> MANGAALL_MANGADEX_LANGUAGES
             version in 1L..11L -> legacyLanguages.getValue(source)
             else -> emptySet()

@@ -1087,4 +1087,47 @@ class StructuredDiagnosticEventTest {
         requireNotNull(StructuredDiagnosticSanitizer.sanitize(unsafe)).attributes shouldBe
             expected - DiagnosticAttribute.PROVIDER_SOURCE_REJECTION_SUMMARY
     }
+
+    @Test
+    fun `MangaFire material diagnostics keep only closed source stage and failure codes`() {
+        val event = StructuredDiagnosticEvent(
+            timestampMillis = 1_790_755_200_000L,
+            severity = DiagnosticSeverity.WARN,
+            subsystem = DiagnosticSubsystem.NETWORK,
+            name = DiagnosticEventName.MANGAFIRE_V2_MATERIAL,
+            sessionId = "d2719c3b-4518-4d6b-9b09-2834381a322c",
+            operationId = null,
+            stage = DiagnosticStage.READ,
+            outcome = DiagnosticOutcome.FAILED,
+            durationMillis = 1_200L,
+            attributes = mapOf(
+                "provider_id" to DiagnosticAttributeValue.Text("app.tsuzuki.mangaall"),
+                "mangafire_material_source" to DiagnosticAttributeValue.Code(
+                    DiagnosticMangaFireMaterialSource.PREFETCH,
+                ),
+                "mangafire_material_stage" to DiagnosticAttributeValue.Code(
+                    DiagnosticMangaFireMaterialStage.HOMEPAGE,
+                ),
+                "mangafire_material_failure" to DiagnosticAttributeValue.Code(
+                    DiagnosticMangaFireMaterialFailure.IMPORT_KEY_NOT_CALLED,
+                ),
+                "mangafire_material_script_found" to DiagnosticAttributeValue.Flag(true),
+                "mangafire_material_import_key_calls" to DiagnosticAttributeValue.Number(0),
+                "mangafire_material_bridge_received" to DiagnosticAttributeValue.Flag(false),
+                "mangafire_material_bridge_fn" to DiagnosticAttributeValue.Flag(false),
+            ),
+        )
+        val sanitized = requireNotNull(StructuredDiagnosticSanitizer.sanitize(event))
+        sanitized.attributes[DiagnosticAttribute.MANGAFIRE_MATERIAL_FAILURE] shouldBe
+            DiagnosticAttributeValue.Code(DiagnosticMangaFireMaterialFailure.IMPORT_KEY_NOT_CALLED)
+        sanitized.attributes[DiagnosticAttribute.MANGAFIRE_MATERIAL_IMPORT_KEY_CALLS] shouldBe
+            DiagnosticAttributeValue.Number(0)
+        sanitized.attributes[DiagnosticAttribute.MANGAFIRE_MATERIAL_BRIDGE_FN] shouldBe
+            DiagnosticAttributeValue.Flag(false)
+        val leaked = event.copy(
+            name = DiagnosticEventName.PROVIDER_HTTP_REQUEST,
+        )
+        requireNotNull(StructuredDiagnosticSanitizer.sanitize(leaked))
+            .attributes[DiagnosticAttribute.MANGAFIRE_MATERIAL_FAILURE] shouldBe null
+    }
 }

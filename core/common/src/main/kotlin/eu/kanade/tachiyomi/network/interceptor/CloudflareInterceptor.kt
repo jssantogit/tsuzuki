@@ -79,14 +79,7 @@ class CloudflareInterceptor(
             webview = createWebView(originalRequest)
 
             webview.addJavascriptInterface(
-                object {
-                    @Suppress("unused")
-                    @JavascriptInterface
-                    fun interactiveDetected() {
-                        // The challenge cannot be solved non-interactively, abort.
-                        latch.countDown()
-                    }
-                },
+                CloudflareChallengeBridge(latch),
                 "mihon",
             )
 
@@ -170,5 +163,15 @@ class CloudflareInterceptor(
 
 private val SERVER_CHECK = arrayOf("cloudflare-nginx", "cloudflare")
 private val COOKIE_NAMES = listOf("cf_clearance")
+
+internal class CloudflareChallengeBridge(
+    private val latch: CountDownLatch,
+) {
+    @JavascriptInterface
+    fun interactiveDetected() {
+        // The challenge cannot be solved non-interactively, abort.
+        latch.countDown()
+    }
+}
 
 private class CloudflareBypassException : Exception()

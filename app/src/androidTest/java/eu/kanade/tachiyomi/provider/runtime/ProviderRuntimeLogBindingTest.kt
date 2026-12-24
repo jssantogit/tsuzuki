@@ -12,6 +12,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import tachiyomi.core.common.preference.InMemoryPreferenceStore
+import tachiyomi.core.provider.runtime.MangaFireV2MaterialSource
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttribute
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttributeValue
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticEventName
@@ -49,6 +50,7 @@ class ProviderRuntimeLogBindingTest {
                 p2pJobs = p2pJobs,
                 logSink = logSink,
                 diagnosticRecorder = NoOpStructuredDiagnosticRecorder,
+                mangaFireV2MaterialSource = MangaFireV2MaterialSource { null },
             )
             factory.create(
                 ProviderHostInvocationPolicy(
@@ -100,6 +102,7 @@ class ProviderRuntimeLogBindingTest {
                 p2pJobs = p2pJobs,
                 logSink = logSink,
                 diagnosticRecorder = NoOpStructuredDiagnosticRecorder,
+                mangaFireV2MaterialSource = MangaFireV2MaterialSource { null },
             )
             val origin = server.url("/").let { "${it.scheme}://${it.host}:${it.port}" }
             factory.create(
@@ -174,6 +177,7 @@ class ProviderRuntimeLogBindingTest {
                 p2pJobs = p2pJobs,
                 logSink = ProviderRuntimeLogSink { _, _ -> },
                 diagnosticRecorder = recorder,
+                mangaFireV2MaterialSource = MangaFireV2MaterialSource { null },
             )
             val origin = server.url("/").let { "${it.scheme}://${it.host}:${it.port}" }
             factory.create(

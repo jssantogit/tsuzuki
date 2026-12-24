@@ -108,6 +108,59 @@ class MangaFireV2RuntimeRoutingTest {
     }
 
     @Test
+    fun `retired signing key refreshes material once and retries the signed request`(): Unit = runBlocking {
+        var refreshes = 0
+        val seen = mutableListOf<String?>()
+        val rotated = MangaFireV2SessionMaterial("rotated", key, key)
+        val source = object : MangaFireV2MaterialSource {
+            override suspend fun current(): MangaFireV2SessionMaterial =
+                MangaFireV2SessionMaterial("fixture", key, key)
+
+            override suspend fun refreshAfterRetirement(): MangaFireV2SessionMaterial {
+                refreshes++
+                return rotated
+            }
+        }
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            seen += request.url.queryParameter("vrf")
+            val retired = seen.size == 1
+            Response.Builder()
+                .request(request)
+                .protocol(Protocol.HTTP_1_1)
+                .code(if (retired) 403 else 200)
+                .message("Fixture")
+                .body(
+                    if (retired) {
+                        """{"error":"key_retired"}""".toResponseBody()
+                    } else {
+                        """{"data":[]}""".toResponseBody()
+                    },
+                )
+                .build()
+        }.build()
+        val broker = DefaultProviderHttpHostService(
+            owner = owner,
+            resources = ProviderResourceStore(),
+            policy = ProviderNetworkPolicy(allowedOrigins = setOf("https://mangafire.to")),
+            cookieJar = ProviderHttpSessionStore().cookieJar(owner.providerId),
+            baseClient = client,
+            mangaFireV2Enabled = true,
+            mangaFireV2MaterialSource = source,
+        )
+        try {
+            ProviderHttpProtocol.decodeResponse(broker.requestEncoded(request)) shouldBe
+                ProviderHttpResponse(200, """{"data":[]}""")
+            refreshes shouldBe 1
+            seen.size shouldBe 2
+            seen[0]?.startsWith("fixture.") shouldBe true
+            seen[1]?.startsWith("rotated.") shouldBe true
+        } finally {
+            broker.close()
+        }
+    }
+
+    @Test
     fun `local access source failures are scoped and never attributed to HTTP`(): Unit = runBlocking {
         for ((source, family) in listOf(
             MangaFireV2MaterialSource { null } to ProviderHttpFailureFamily.ACCESS_PREREQUISITE_MISSING,
@@ -144,6 +197,27 @@ class MangaFireV2RuntimeRoutingTest {
         closed.close()
         runCatching { closed.requestEncoded(request) }.isFailure shouldBe true
         assertLocalFailure(diagnostics, ProviderHttpFailureFamily.CANCELLED)
+    }
+
+    @Test
+    fun `a timed out waiter does not discard material that finishes after the request deadline`(): Unit = runBlocking {
+        val release = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val cached = CachedMangaFireV2MaterialSource(
+            loader = {
+                release.await()
+                MangaFireV2SessionMaterial("fixture", key, key)
+            },
+        )
+        val diagnostics = mutableListOf<ProviderHttpDiagnostic>()
+        val broker = offlineBroker(diagnostics, cached, timeoutMs = 400L)
+        try {
+            runCatching { broker.requestEncoded(request) }.isFailure shouldBe true
+            assertLocalFailure(diagnostics, ProviderHttpFailureFamily.HOST_DEADLINE)
+            release.complete(Unit)
+            (cached.current() != null) shouldBe true
+        } finally {
+            broker.close()
+        }
     }
 
     @Test
