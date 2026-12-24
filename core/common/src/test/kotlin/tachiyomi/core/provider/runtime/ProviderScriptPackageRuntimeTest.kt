@@ -245,7 +245,7 @@ class ProviderScriptPackageRuntimeTest {
         }
         val services = ProviderHostServices(mangaAllChapterSnapshot = bridge)
         val runtime = ProviderScriptPackageRuntime()
-        for (version in 11L..19L) {
+        for (version in 11L..20L) {
             val reviewed = granted.copy(
                 manifest = granted.manifest.copy(version = ProviderManifestVersion("fixture", version)),
             )

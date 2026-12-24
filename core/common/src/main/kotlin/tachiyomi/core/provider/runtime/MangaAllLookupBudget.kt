@@ -31,8 +31,8 @@ object MangaAllLookupBudget {
         initialPage: Boolean = false,
     ): ProviderRuntimeLimitsDto = when {
         !applies(providerId, versionCode, capabilityId) || limits != defaultLimits -> limits
-        versionCode == 19L && initialPage -> code19InitialLimits
-        versionCode in 18L..19L && initialPage -> code18InitialLimits
+        versionCode in 19L..20L && initialPage -> code19InitialLimits
+        versionCode in 18L..20L && initialPage -> code18InitialLimits
         else -> lookupLimits
     }
 
@@ -43,9 +43,9 @@ object MangaAllLookupBudget {
             return request.limits.wallClockTimeoutMs
         }
         return when {
-            request.artifactVersionCode == 19L && request.limits == code19InitialLimits ->
+            request.artifactVersionCode in 19L..20L && request.limits == code19InitialLimits ->
                 CODE19_INITIAL_NETWORK_MILLIS
-            request.artifactVersionCode in 18L..19L && request.limits == code18InitialLimits ->
+            request.artifactVersionCode in 18L..20L && request.limits == code18InitialLimits ->
                 CODE18_INITIAL_NETWORK_MILLIS
             request.limits == lookupLimits -> NETWORK_MILLIS
             else -> request.limits.wallClockTimeoutMs
@@ -53,5 +53,5 @@ object MangaAllLookupBudget {
     }
 
     private fun applies(providerId: String, versionCode: Long, capabilityId: String): Boolean =
-        providerId == "app.tsuzuki.mangaall" && versionCode in 17L..19L && capabilityId == "reading.lookup"
+        providerId == "app.tsuzuki.mangaall" && versionCode in 17L..20L && capabilityId == "reading.lookup"
 }

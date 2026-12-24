@@ -15,7 +15,16 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.jupiter.api.Test
+import tachiyomi.domain.tsuzuki.chapter.evidence.CanonicalChapterConfirmation
+import tachiyomi.domain.tsuzuki.chapter.evidence.ChapterEvidence
 import tachiyomi.domain.tsuzuki.chapter.evidence.ChapterEvidenceAuthority
+import tachiyomi.domain.tsuzuki.chapter.evidence.ChapterEvidenceRepository
+import tachiyomi.domain.tsuzuki.chapter.evidence.PersistedChapterEvidence
+import tachiyomi.domain.tsuzuki.chapter.evidence.ProducerKind
+import tachiyomi.domain.tsuzuki.chapter.model.CanonicalChapter
+import tachiyomi.domain.tsuzuki.chapter.model.CanonicalChapterType
+import tachiyomi.domain.tsuzuki.chapter.model.ChapterVariant
+import tachiyomi.domain.tsuzuki.chapter.repository.CanonicalChapterRepository
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttribute
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttributeValue
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticErrorCategory
@@ -7071,6 +7080,158 @@ class CollectProviderReadingEvidenceTest {
                 it.outcome != DiagnosticOutcome.STARTED
         }
         lookup.outcome shouldBe DiagnosticOutcome.PARTIAL
+    }
+
+    @Test
+    fun `a title with no prior MangaFire evidence gets MangaFire after a successful search`() = runBlocking<Unit> {
+        val mangaAll = ProviderId("app.tsuzuki.mangaall")
+        val metadataId = IntegrationId("mal")
+        val metadata = mockk<CanonicalMetadataSnapshotRepository>()
+        coEvery { metadata.get(canonicalTitle.id) } returns CanonicalMetadataSnapshot(
+            canonicalTitleId = canonicalTitle.id,
+            configurationFingerprint = "current",
+            metadata = ResolvedMetadata(
+                authors = ProvenancedMetadata(listOf("Hiromu Arakawa"), metadataId, externalId = "verified"),
+                externalIds = mapOf(metadataId to "verified"),
+            ),
+            refreshedAt = 42L,
+        )
+        val associations = MemoryWorkSourceAssociationRepository()
+        val bindings = MemoryBindingRepository()
+        var lookups = 0
+        val collector = CollectProviderReadingEvidence(
+            canonicalTitleRepository = titleRepository(canonicalTitle),
+            providerRegistry = registry(provider = mangaAll, versionCode = 20L),
+            gateway = gateway(
+                lookupHandler = {
+                    lookups += 1
+                    if (lookups == 1) {
+                        ProviderCallResult.Failure(
+                            ProviderError(
+                                ProviderErrorCode.SOURCE_READ_ERROR,
+                                retryable = false,
+                                sourceFailureCode = ProviderLookupFailureCode.INVALID_RESPONSE,
+                            ),
+                        )
+                    } else {
+                        ProviderCallResult.Success(
+                            ProviderPage(
+                                items = listOf(
+                                    ProviderWorkCandidate(
+                                        externalWorkId = "mangafire:fresh-work",
+                                        title = "Dandadan",
+                                        language = "en",
+                                        authors = listOf("Arakawa Hiromu"),
+                                        detailOutcome = ProviderWorkDetailOutcome.VERIFIED_NO_ALIASES,
+                                        coverageOutcome = ProviderCoverageOutcome.OBSERVED,
+                                        coverageObservedCount = 1,
+                                        coverageMinMilli = 1_000,
+                                        coverageMaxMilli = 1_000,
+                                        coverageHasMore = false,
+                                    ),
+                                ),
+                                nextCursor = null,
+                            ),
+                        )
+                    }
+                },
+                chaptersHandler = {
+                    ProviderCallResult.Success(
+                        ProviderPage(
+                            items = listOf(
+                                ProviderChapterObservation(
+                                    providerChapterId = "mangafire:fresh-work:chapter-one",
+                                    rawLabel = "Chapter 1",
+                                    rawNumber = 1.0,
+                                    language = "en",
+                                ),
+                            ),
+                            nextCursor = null,
+                        ),
+                    )
+                },
+                expectedProviderId = mangaAll,
+            ),
+            bindingRepository = bindings,
+            evidenceAdapter = ProviderChapterEvidenceAdapter(),
+            clock = { 42L },
+            canonicalMetadataSnapshotRepository = metadata,
+            workSourceAssociationRepository = associations,
+        )
+
+        bindings.getByTitle(canonicalTitle.id) shouldBe emptyList()
+        associations.getByTitle(canonicalTitle.id) shouldBe emptyList()
+        val failed = collector.execute(canonicalTitle.id)
+        failed.partialEvidence shouldBe emptyList()
+        associations.getByTitle(canonicalTitle.id) shouldBe emptyList()
+
+        val collected = collector.execute(canonicalTitle.id)
+        collected.partialEvidence.map { it.externalChapterKey } shouldBe listOf("mangafire:fresh-work:chapter-one")
+        associations.getByTitle(canonicalTitle.id).single().workVerification shouldBe
+            ProviderWorkVerification.AUTHOR_CORROBORATED
+
+        val chapter = CanonicalChapter(
+            id = "chapter-canonical-1",
+            canonicalTitleId = canonicalTitle.id,
+            displayNumber = "1",
+            volume = null,
+            title = null,
+            type = CanonicalChapterType.REGULAR,
+            baseNumber = 1,
+            part = null,
+            alphaSuffix = null,
+            confidence = 0.95,
+            createdAt = 1,
+            updatedAt = 1,
+            confirmation = CanonicalChapterConfirmation.PROVISIONAL,
+        )
+        val persisted = collected.partialEvidence.map { PersistedChapterEvidence(it, chapter.id) }
+        val resolver = ResolveProviderChapterReading(
+            canonicalChapterRepository = object : CanonicalChapterRepository {
+                override suspend fun getByCanonicalTitleId(canonicalTitleId: String) =
+                    listOf(chapter).filter { it.canonicalTitleId == canonicalTitleId }
+                override fun observeByCanonicalTitleId(canonicalTitleId: String) =
+                    flowOf(listOf(chapter).filter { it.canonicalTitleId == canonicalTitleId })
+                override suspend fun getById(id: String) = chapter.takeIf { it.id == id }
+                override suspend fun getVariantBySourceIdentity(sourceId: Long, sourceChapterId: String) = null
+                override suspend fun getVariantsByCanonicalChapterId(canonicalChapterId: String) = emptyList<ChapterVariant>()
+                override suspend fun getVariantsBySourceMappingId(sourceMappingId: String) = emptyList<ChapterVariant>()
+                override suspend fun upsert(chapter: CanonicalChapter) = Unit
+                override suspend fun upsertVariant(variant: ChapterVariant) = Unit
+                override suspend fun consolidateExactDuplicateIfSafe(
+                    canonicalTitleId: String,
+                    duplicateChapterId: String,
+                    survivingChapterId: String,
+                ) = false
+                override suspend fun upsertBatch(chapters: List<CanonicalChapter>, variants: List<ChapterVariant>) = Unit
+            },
+            evidenceRepository = object : ChapterEvidenceRepository {
+                override suspend fun getByCanonicalTitleId(canonicalTitleId: String) =
+                    persisted.filter { it.evidence.canonicalTitleId == canonicalTitleId }
+                override suspend fun getByProducerExternalKey(
+                    producerKind: ProducerKind,
+                    producerId: String,
+                    externalChapterKey: String,
+                ) = persisted.firstOrNull {
+                    it.evidence.producerKind == producerKind &&
+                        it.evidence.producerId == producerId &&
+                        it.evidence.externalChapterKey == externalChapterKey
+                }
+                override suspend fun upsert(evidence: ChapterEvidence, mappedCanonicalChapterId: String?) =
+                    PersistedChapterEvidence(evidence, mappedCanonicalChapterId)
+            },
+            bindingRepository = bindings,
+            workSourceAssociationRepository = associations,
+            providerRegistry = registry(provider = mangaAll, versionCode = 20L),
+            gateway = gateway(
+                lookupHandler = { error("reader selection must not search again") },
+                chaptersHandler = { error("reader selection must not reload chapters") },
+                expectedProviderId = mangaAll,
+            ),
+        )
+        val options = resolver.options(chapter.id)
+        options.map { it.externalWorkId } shouldBe listOf("mangafire:fresh-work")
+        options.single().providerChapterId shouldBe "mangafire:fresh-work:chapter-one"
     }
 
     private class CapturingProviderDiagnostics(

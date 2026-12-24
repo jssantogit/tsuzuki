@@ -67,7 +67,7 @@ class MangaAllFutureHostBinderPolicyTest {
             "legacy-languages",
         )
         legacy.mangaAllChapterSnapshotLanguages shouldBe setOf("en", "pt-br")
-        for (code in 12L..19L) {
+        for (code in 12L..20L) {
             val candidate = ProviderHostInvocationPolicy.fromManifest(
                 manifest(code = code).copy(contentLanguages = languages),
                 "candidate-languages",

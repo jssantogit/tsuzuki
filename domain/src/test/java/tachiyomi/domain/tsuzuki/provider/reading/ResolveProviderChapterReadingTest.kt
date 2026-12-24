@@ -1713,7 +1713,7 @@ class ResolveProviderChapterReadingTest {
                 artifactVersionCode: Long,
             ): ProviderReadingSourceAccessBlockReason? =
                 accessBlock.takeIf {
-                    !materialConfigured && artifactVersionCode == 19L &&
+                    !materialConfigured && artifactVersionCode in 19L..20L &&
                         MangaAllReadingIdentity.sourceId(binding) == "mangafire"
                 }
 

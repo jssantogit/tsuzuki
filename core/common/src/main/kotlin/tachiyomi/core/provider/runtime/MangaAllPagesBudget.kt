@@ -46,7 +46,7 @@ object MangaAllPagesBudget {
         capabilityVersion: Int,
     ): Boolean =
         providerId == "app.tsuzuki.mangaall" &&
-            versionCode == 19L &&
+            versionCode in 19L..20L &&
             capabilityId == "reading.pages" &&
             capabilityVersion == 1
 }

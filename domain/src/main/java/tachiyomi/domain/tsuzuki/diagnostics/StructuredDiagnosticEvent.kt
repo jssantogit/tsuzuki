@@ -300,6 +300,9 @@ enum class DiagnosticAttribute {
     PERSISTED_UNMAPPED_COUNT,
     PERSISTED_DETACHED_COUNT,
     ROUTER_RESUMED,
+    CHAPTER_ID_KIND,
+    CHAPTER_ID_LENGTH,
+    CHAPTER_ID_STORED,
     ROUTER_HTTP_OPERATION,
     WEBCOMICS_SAMPLE_KIND,
     WEBCOMICS_SAMPLE_PAGE,
@@ -959,6 +962,7 @@ enum class DiagnosticProviderPageFailureStage : DiagnosticSafeCode {
     AT_HOME_REQUEST_FAILED,
     UNTRUSTED_IMAGE_ORIGIN,
     INVALID_PAGE_METADATA,
+    STALE_CHAPTER_MAPPING,
 }
 
 /** A bounded, content-free reason a persisted source cannot be a Reader option. */
@@ -1409,6 +1413,7 @@ object StructuredDiagnosticSanitizer {
         DiagnosticAttribute.PREFERRED_SOURCE_COUNT,
         DiagnosticAttribute.TARGET_SOURCE_COUNT,
         DiagnosticAttribute.CANDIDATE_COUNT,
+        DiagnosticAttribute.CHAPTER_ID_LENGTH,
         DiagnosticAttribute.CANDIDATE_INDEX,
         DiagnosticAttribute.QUERY_INDEX,
         DiagnosticAttribute.PROVIDER_WORK_CHAPTER_COUNT,
@@ -1557,6 +1562,7 @@ object StructuredDiagnosticSanitizer {
         DiagnosticAttribute.COVER_PRESENT,
         DiagnosticAttribute.AUTHOR_PRESENT,
         DiagnosticAttribute.ROUTER_RESUMED,
+        DiagnosticAttribute.CHAPTER_ID_STORED,
         DiagnosticAttribute.READER_FACET_OBSERVED,
         DiagnosticAttribute.DESCRIPTION_PRESENT,
         DiagnosticAttribute.PROVIDER_COVERAGE_HAS_MORE,
@@ -1747,6 +1753,8 @@ object StructuredDiagnosticSanitizer {
             ?.takeIf { providerVersionPattern.matches(it.value) }
         DiagnosticAttribute.PROVIDER_ERROR_CODE -> (value as? DiagnosticAttributeValue.Text)
             ?.takeIf { providerErrorCodePattern.matches(it.value) }
+        DiagnosticAttribute.CHAPTER_ID_KIND -> (value as? DiagnosticAttributeValue.Text)
+            ?.takeIf { it.value in setOf("numeric", "token") }
         DiagnosticAttribute.CANONICAL_TITLE_REF,
         DiagnosticAttribute.CANONICAL_CHAPTER_REF,
         DiagnosticAttribute.MIHON_MANGA_REF,
