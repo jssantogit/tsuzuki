@@ -481,7 +481,6 @@ class ScriptProviderReadingGateway internal constructor(
                     providerChapterId = request.providerChapterId,
                     diagnosticsVersion = 2,
                     chapterIdStored = true,
-                    chapterNumber = request.chapterNumber,
                 ),
             ),
             packageGate = { active -> supportsActiveFacet(request.binding, active.versionCode) },
@@ -496,10 +495,7 @@ class ScriptProviderReadingGateway internal constructor(
                     val stage = DiagnosticProviderPageFailureStage.valueOf(
                         decoded.pageFailureStage ?: error("Provider page failure has no stage"),
                     )
-                    throw SourcePageFailure(
-                        stage,
-                        retryable = stage == DiagnosticProviderPageFailureStage.STALE_CHAPTER_MAPPING,
-                    )
+                    throw SourcePageFailure(stage)
                 }
                 PAGE_LIST_TYPE -> {
                     if (decoded.pageFailureStage != null) {
@@ -747,7 +743,7 @@ class ScriptProviderReadingGateway internal constructor(
             ProviderCallResult.Failure(
                 ProviderError(
                     code = ProviderErrorCode.SOURCE_READ_ERROR,
-                    retryable = error.retryable,
+                    retryable = false,
                     pageFailureStage = error.stage,
                 ),
             )
@@ -863,7 +859,6 @@ class ScriptProviderReadingGateway internal constructor(
 
     private class SourcePageFailure(
         val stage: DiagnosticProviderPageFailureStage,
-        val retryable: Boolean = false,
     ) : RuntimeException()
 
     private fun matchesRegistration(
@@ -996,7 +991,6 @@ class ScriptProviderReadingGateway internal constructor(
         /** New Providers opt into structured failures only on this Host. */
         val diagnosticsVersion: Int,
         val chapterIdStored: Boolean = false,
-        val chapterNumber: Double? = null,
     )
 
     @Serializable

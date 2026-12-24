@@ -75,6 +75,13 @@ class InheritedApplicationUpdaterRemovalTest(unittest.TestCase):
         self.assertIn("APK_MIME", extension_installer)
         self.assertIn("ext_updates", notifications)
 
+    def test_startup_does_not_retarget_provider_repository_or_install_packages(self):
+        app = source("app/src/main/java/eu/kanade/tachiyomi/App.kt")
+        self.assertLess(app.index("Injekt.addSingleton<Context>(this)"), app.index("graph.inject(this)"))
+        for reference in ("MangaAllSmokePackageUpdate", "providerRepositoryManager", "installIfNeeded("):
+            self.assertNotIn(reference, app)
+        self.assertFalse((ROOT / "app/src/main/java/eu/kanade/tachiyomi/provider/repository/MangaAllSmokePackageUpdate.kt").exists())
+
 
 if __name__ == "__main__":
     unittest.main()

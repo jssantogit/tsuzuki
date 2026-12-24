@@ -109,15 +109,6 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
 
     @Inject private lateinit var diagnosticCrashContextStore: DiagnosticCrashContextStore
 
-    @Inject private lateinit var providerRepositoryEnrollmentStore:
-        tachiyomi.core.provider.supplychain.ProviderRepositoryEnrollmentStore
-
-    @Inject private lateinit var providerRepositoryManager:
-        tachiyomi.core.provider.supplychain.ProviderRepositoryManager
-
-    @Inject private lateinit var providerArtifactStore:
-        tachiyomi.core.provider.supplychain.ProviderArtifactStore
-
     private val disableIncognitoReceiver = DisableIncognitoReceiver()
 
     override fun attachBaseContext(base: Context) {
@@ -179,17 +170,8 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
 
         SupabaseSyncJob.setupTask(this)
 
-        // Smoke18 must load the signed MangaALL package that accepts live search
-        // pagination. A failed refresh leaves the previously installed package.
-        scope.launch(Dispatchers.IO) {
-            runCatching {
-                eu.kanade.tachiyomi.provider.repository.MangaAllSmokePackageUpdate(
-                    enrollmentStore = providerRepositoryEnrollmentStore,
-                    repositoryManager = providerRepositoryManager,
-                    artifactStore = providerArtifactStore,
-                ).installIfNeeded()
-            }
-        }
+        // Provider enrollment and installation are explicit repository actions.
+        // Application startup must not redirect or mutate an existing repository.
 
         // Show notification to disable Incognito Mode when it's enabled
         basePreferences.incognitoMode.changes()
