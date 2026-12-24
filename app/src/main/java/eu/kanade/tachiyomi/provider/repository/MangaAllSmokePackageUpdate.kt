@@ -44,7 +44,7 @@ class MangaAllSmokePackageUpdate(
             indexUrl = SMOKE_INDEX_URL,
             signingKey = ProviderRepositorySigningKey(
                 keyId = "tsuzuki-provider-root-2026-02",
-                publicKeyBase64 = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEbMgJgxuSDFzFOgh+kTtDlUAgVwh4dtXEz4J5rn2udb1fdw7eKDHrkJBXP3l13k35/42i8NBs7pCGSCO3o75nnw==",
+                publicKeyBase64 = SMOKE_PUBLIC_KEY,
             ),
         ),
     )
@@ -53,6 +53,9 @@ class MangaAllSmokePackageUpdate(
         const val REPOSITORY_ID = "app.tsuzuki.providers"
         const val PROVIDER_ID = "app.tsuzuki.mangaall"
         const val SMOKE_VERSION_CODE = 20L
+        const val SMOKE_PUBLIC_KEY =
+            "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEbMgJgxuSDFzFOgh+kTtDlUAgVwh4dtXEz4J5" +
+                "rn2udb1fdw7eKDHrkJBXP3l13k35/42i8NBs7pCGSCO3o75nnw=="
         const val SMOKE_INDEX_URL =
             "https://raw.githubusercontent.com/jssantogit/providers-tsuzuki/fix/smoke18-mangafire-search-pagination-0e02/dist/index.json"
     }

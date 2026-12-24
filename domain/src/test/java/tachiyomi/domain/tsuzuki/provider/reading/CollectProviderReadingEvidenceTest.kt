@@ -7194,7 +7194,9 @@ class CollectProviderReadingEvidenceTest {
                     flowOf(listOf(chapter).filter { it.canonicalTitleId == canonicalTitleId })
                 override suspend fun getById(id: String) = chapter.takeIf { it.id == id }
                 override suspend fun getVariantBySourceIdentity(sourceId: Long, sourceChapterId: String) = null
-                override suspend fun getVariantsByCanonicalChapterId(canonicalChapterId: String) = emptyList<ChapterVariant>()
+                override suspend fun getVariantsByCanonicalChapterId(
+                    canonicalChapterId: String,
+                ) = emptyList<ChapterVariant>()
                 override suspend fun getVariantsBySourceMappingId(sourceMappingId: String) = emptyList<ChapterVariant>()
                 override suspend fun upsert(chapter: CanonicalChapter) = Unit
                 override suspend fun upsertVariant(variant: ChapterVariant) = Unit
@@ -7203,7 +7205,10 @@ class CollectProviderReadingEvidenceTest {
                     duplicateChapterId: String,
                     survivingChapterId: String,
                 ) = false
-                override suspend fun upsertBatch(chapters: List<CanonicalChapter>, variants: List<ChapterVariant>) = Unit
+                override suspend fun upsertBatch(
+                    chapters: List<CanonicalChapter>,
+                    variants: List<ChapterVariant>,
+                ) = Unit
             },
             evidenceRepository = object : ChapterEvidenceRepository {
                 override suspend fun getByCanonicalTitleId(canonicalTitleId: String) =

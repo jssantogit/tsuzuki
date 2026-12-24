@@ -109,15 +109,6 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
 
     @Inject private lateinit var diagnosticCrashContextStore: DiagnosticCrashContextStore
 
-    @Inject private lateinit var providerRepositoryEnrollmentStore:
-        tachiyomi.core.provider.supplychain.ProviderRepositoryEnrollmentStore
-
-    @Inject private lateinit var providerRepositoryManager:
-        tachiyomi.core.provider.supplychain.ProviderRepositoryManager
-
-    @Inject private lateinit var providerArtifactStore:
-        tachiyomi.core.provider.supplychain.ProviderArtifactStore
-
     private val disableIncognitoReceiver = DisableIncognitoReceiver()
 
     override fun attachBaseContext(base: Context) {
@@ -152,6 +143,10 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
             WebView.setDataDirectorySuffix(process)
         }
 
+        // Legacy tracker dependencies can resolve Context during Metro member injection.
+        // Register process-local context before requesting any graph member.
+        Injekt.addSingleton<Application>(this)
+        Injekt.addSingleton<Context>(this)
         graph.inject(this)
         GlobalExceptionHandler.installDiagnosticContext {
             if (basePreferences.incognitoMode.get()) "" else diagnosticCrashContextStore.describe()
@@ -180,9 +175,10 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
         scope.launch(Dispatchers.IO) {
             runCatching {
                 eu.kanade.tachiyomi.provider.repository.MangaAllSmokePackageUpdate(
-                    enrollmentStore = providerRepositoryEnrollmentStore,
-                    repositoryManager = providerRepositoryManager,
-                    artifactStore = providerArtifactStore,
+                    // Resolve optional startup services only after the legacy interop is ready.
+                    enrollmentStore = graph.providerRepositoryEnrollmentStore,
+                    repositoryManager = graph.providerRepositoryManager,
+                    artifactStore = graph.providerArtifactStore,
                 ).installIfNeeded()
             }
         }
@@ -266,8 +262,6 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
     }
 
     private fun setupInjekt() {
-        Injekt.addSingleton<Application>(this)
-        Injekt.addSingleton<Context>(this)
         Injekt.importModule(injektMetroInteropModule)
     }
 
