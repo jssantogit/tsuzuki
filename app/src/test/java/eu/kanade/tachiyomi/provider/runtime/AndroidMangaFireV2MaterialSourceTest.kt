@@ -10,6 +10,7 @@ import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import org.junit.jupiter.api.Test
 import tachiyomi.core.provider.runtime.MangaFireV2MaterialSource
+import java.nio.file.Files
 
 class AndroidMangaFireV2MaterialSourceTest {
     private val signingHex = "11".repeat(32)
@@ -68,6 +69,7 @@ class AndroidMangaFireV2MaterialSourceTest {
     fun `factory wiring reports a configured MangaFire v2 material source`() {
         val context = mockk<Context>(relaxed = true)
         every { context.applicationContext } returns context
+        every { context.filesDir } returns Files.createTempDirectory("mangafire-factory").toFile()
         val managedFiles = mockk<ProviderManagedFileStore>(relaxed = true)
         val absent = ProviderHostInvocationFactory(context = context, managedFiles = managedFiles)
         absent.hasMangaFireV2MaterialSource shouldBe false

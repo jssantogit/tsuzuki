@@ -73,7 +73,7 @@ class AndroidMangaFireV2MaterialSource(
         try {
             call.execute().use { response ->
                 if (!response.isSuccessful) return@withContext null
-                response.body?.string()?.takeIf { it.isNotBlank() && it.length <= MAX_HOME_CHARS }
+                response.body.string().takeIf { it.isNotBlank() && it.length <= MAX_HOME_CHARS }
             }
         } catch (error: CancellationException) {
             call.cancel()
@@ -163,8 +163,8 @@ class AndroidMangaFireV2MaterialSource(
                 }
                 .build()
             client.newCall(proxied).execute().use { response ->
-                val bytes = response.body?.bytes() ?: ByteArray(0)
-                val contentType = response.body?.contentType()
+                val bytes = response.body.bytes()
+                val contentType = response.body.contentType()
                 WebResourceResponse(
                     contentType?.let { "${it.type}/${it.subtype}" } ?: "application/javascript",
                     contentType?.charset()?.name() ?: "utf-8",
