@@ -156,7 +156,7 @@ class ReaderEditionDefaultSkinContractTest {
         selection shouldContain "option.accessBlockReason != null"
         selection.replace(Regex("\\s+"), " ") shouldContain
             "mutableState.value.providerSourceOptions.none { " +
-                "it.readerSourceKey == option.readerSourceKey && it.accessBlockReason == null }"
+            "it.readerSourceKey == option.readerSourceKey && it.accessBlockReason == null }"
         selection shouldContain "option.canonicalChapterId != selector.canonicalChapterId"
         selection shouldNotContain "resolveChapterContent.execute("
     }
