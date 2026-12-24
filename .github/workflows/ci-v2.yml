@@ -37,12 +37,29 @@ on:
         required: false
         default: false
         type: boolean
+  pull_request:
+    branches:
+      - main
+      - 'tsuzuki/**'
+      - 'mangaall/**'
+      - 'fix/**'
+      - 'audit/**'
+      - 'feat/issue-155-independent-chapter-inventory'
+    paths:
+      - '**'
+      - '!**.md'
+      - '!fastlane/**'
+      - '!i18n/src/commonMain/moko-resources/**/strings.xml'
+      - '!i18n/src/commonMain/moko-resources/**/plurals.xml'
+      - 'i18n/src/commonMain/moko-resources/base/strings.xml'
+      - 'i18n/src/commonMain/moko-resources/base/plurals.xml'
   push:
     branches:
       - main
       - 'tsuzuki/**'
       - 'mangaall/**'
       - 'fix/**'
+      - 'cursor/**'
       - 'fix/canonical-chapter-resolver-hardening'
       - 'audit/**'
       - 'feat/issue-155-independent-chapter-inventory'
@@ -119,6 +136,7 @@ jobs:
           REQUESTED_MODE: ${{ inputs.mode }}
           REF_NAME: ${{ github.ref_name }}
           COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
+          BASE_REF: ${{ github.base_ref }}
         run: |
           mode="affected"
 
@@ -134,6 +152,12 @@ jobs:
 
           if [[ "$COMMIT_MESSAGE" == *"[ci-full]"* ]]; then
             mode="full"
+          fi
+
+          if [ "$EVENT_NAME" = "pull_request" ] && [ -n "$BASE_REF" ]; then
+            if git log --format=%B "origin/${BASE_REF}..HEAD" | grep -Fq '[ci-full]'; then
+              mode="full"
+            fi
           fi
 
           echo "mode=$mode" >> "$GITHUB_OUTPUT"
