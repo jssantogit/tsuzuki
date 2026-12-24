@@ -95,7 +95,7 @@ class MangaAllFutureScriptExecutorGateTest {
             invokePackage = ScriptProviderRuntimeInvoker { request, _, _, policy ->
                 val allowed = policy.allowedHostModules()
                 (ProviderHostModule.MANGAALL_CHAPTER_SNAPSHOT in allowed) shouldBe
-                    (request.capabilityId == "reading.chapters" && code in 11L..20L && granted)
+                    (request.capabilityId == "reading.chapters" && code in 11L..19L && granted)
                 captured += request.capabilityId
                 ProviderRuntimeInvocationResponse.success("{}")
             },

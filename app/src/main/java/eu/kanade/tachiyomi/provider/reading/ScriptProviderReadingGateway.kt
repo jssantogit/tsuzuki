@@ -219,7 +219,7 @@ class ScriptProviderReadingGateway internal constructor(
             val policy = ProviderHostInvocationPolicy.fromManifest(
                 manifest = active.parsed.manifest,
                 invocationId = invocationIdFactory(),
-            ).forCapability(capability.id)
+            ).enableMangaAllCode20(active.parsed.manifest).forCapability(capability.id)
             ProviderHostModule.MANGAALL_CHAPTER_SNAPSHOT in policy.allowedHostModules() &&
                 facetId in policy.mangaAllChapterSnapshotLanguages &&
                 registry.registration(providerId) == registration
@@ -481,6 +481,7 @@ class ScriptProviderReadingGateway internal constructor(
                     providerChapterId = request.providerChapterId,
                     diagnosticsVersion = 2,
                     chapterIdStored = true,
+                    chapterNumber = request.chapterNumber,
                 ),
             ),
             packageGate = { active -> supportsActiveFacet(request.binding, active.versionCode) },
@@ -605,7 +606,7 @@ class ScriptProviderReadingGateway internal constructor(
             ProviderHostInvocationPolicy.fromManifest(
                 manifest = active.parsed.manifest,
                 invocationId = invocationId,
-            ).forCapability(capability.id)
+            ).enableMangaAllCode20(active.parsed.manifest).forCapability(capability.id)
         } catch (_: Throwable) {
             return malformed()
         }
@@ -817,6 +818,28 @@ class ScriptProviderReadingGateway internal constructor(
         }
     }
 
+    private fun ProviderHostInvocationPolicy.enableMangaAllCode20(
+        manifest: tachiyomi.core.provider.packageformat.ProviderScriptManifest,
+    ): ProviderHostInvocationPolicy {
+        if (manifest.id != "app.tsuzuki.mangaall" || manifest.version.code != 20L || manifest.minHostApi < 2) {
+            return this
+        }
+        val network = manifest.permissions.network
+        val fire = network?.localNetwork == false && "https://mangafire.to" in network.origins
+        val snapshot = manifest.permissions.mangaAllChapterSnapshot.enabled &&
+            network?.localNetwork == false &&
+            "https://mangadot.net" in network.origins
+        return copy(
+            mangaFireV2Enabled = fire,
+            mangaAllChapterSnapshotEnabled = snapshot,
+            mangaAllChapterSnapshotLanguages = if (snapshot) {
+                manifest.contentLanguages.intersect(setOf("en", "pt-br", "pt", "es"))
+            } else {
+                emptySet()
+            },
+        )
+    }
+
     private data class ChapterIdMarker(val kind: String, val length: Long, val stored: Boolean)
 
     private fun chapterIdMarker(capabilityId: String, inputJson: String): ChapterIdMarker? {
@@ -973,6 +996,7 @@ class ScriptProviderReadingGateway internal constructor(
         /** New Providers opt into structured failures only on this Host. */
         val diagnosticsVersion: Int,
         val chapterIdStored: Boolean = false,
+        val chapterNumber: Double? = null,
     )
 
     @Serializable

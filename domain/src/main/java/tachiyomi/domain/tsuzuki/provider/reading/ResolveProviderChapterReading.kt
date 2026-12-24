@@ -980,11 +980,13 @@ class ResolveProviderChapterReading(
             return ProviderCallResult.Failure(reason.toProviderError())
         }
 
+        val chapterNumber = canonicalChapterRepository.getById(current.canonicalChapterId)?.baseNumber?.toDouble()
         val result = gateway.pages(
             providerId = current.providerId,
             request = ProviderReadingPagesRequest(
                 binding = current.bindingRef(),
                 providerChapterId = current.providerChapterId,
+                chapterNumber = chapterNumber,
             ),
         )
         if (result is ProviderCallResult.Success &&

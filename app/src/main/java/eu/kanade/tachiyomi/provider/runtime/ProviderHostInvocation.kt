@@ -133,20 +133,20 @@ data class ProviderHostInvocationPolicy(
                 storageEnabled = manifest.permissions.storage.enabled,
                 mangaAllChapterSnapshotEnabled =
                 manifest.id == "app.tsuzuki.mangaall" &&
-                    manifest.version.code in 11L..20L &&
+                    manifest.version.code in 11L..19L &&
                     manifest.minHostApi >= 2 &&
                     manifest.permissions.mangaAllChapterSnapshot.enabled &&
                     manifest.permissions.network?.localNetwork == false &&
                     "https://mangadot.net" in manifest.permissions.network?.origins.orEmpty(),
                 mangaFireV2Enabled =
                 manifest.id == "app.tsuzuki.mangaall" &&
-                    manifest.version.code in 19L..20L &&
+                    manifest.version.code == 19L &&
                     manifest.minHostApi >= 2 &&
                     manifest.permissions.network?.localNetwork == false &&
                     "https://mangafire.to" in manifest.permissions.network?.origins.orEmpty(),
                 allowedSecrets = manifest.permissions.secrets,
             ).let { policy ->
-                if (policy.mangaAllChapterSnapshotEnabled && manifest.version.code in 12L..20L) {
+                if (policy.mangaAllChapterSnapshotEnabled && manifest.version.code in 12L..19L) {
                     policy.copy(
                         mangaAllChapterSnapshotLanguages =
                         manifest.contentLanguages.intersect(setOf("en", "pt-br", "pt", "es")),
