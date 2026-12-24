@@ -94,7 +94,7 @@ class MangaAllInventoryContinuationCache(
         inputJson: String,
         packageBytes: ByteArray,
     ): Session? {
-        if (request.providerId != "app.tsuzuki.mangaall" || request.artifactVersionCode !in 17L..20L ||
+        if (request.providerId != "app.tsuzuki.mangaall" || request.artifactVersionCode !in 17L..19L ||
             request.capabilityId != "reading.chapters" || request.capabilityVersion != 1
         ) {
             return null

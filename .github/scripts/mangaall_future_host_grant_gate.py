@@ -108,22 +108,28 @@ def evaluate(
         return 1, "Signed package or unrelated privileged source changed"
 
     binder = [path for path in paths if is_binder_path(path)]
-    if not binder:
+    app_paths = {path for path in paths if path.startswith("app/")}
+    same_repo_pr = event_name == "pull_request" and bool(repository) and head_repo == repository
+    if not app_paths:
         return 0, "MANGAALL_FUTURE_GRANT|signed_code10=UNCHANGED|network=OFFLINE"
 
-    same_repo_pr = event_name == "pull_request" and head_repo == repository
     if same_repo_pr and head_ref == CODE11_CONSOLIDATION_BRANCH:
-        app_paths = {path for path in paths if path.startswith("app/")}
         extra = app_paths - CODE11_CONSOLIDATION_APP_ALLOWLIST
         if extra:
             return 1, "Unreviewed application paths: " + ", ".join(sorted(extra))
         return 0, "MANGAALL_FUTURE_GRANT|signed_code10=UNCHANGED|binder=UNCHANGED|HOST_API=2"
+
+    if not binder:
+        return 1, "Unreviewed application paths: " + ", ".join(sorted(app_paths))
 
     if not (
         same_repo_pr and head_ref == CODE11_BINDER_BRANCH
     ):
         return 1, "App Binder code is forbidden outside the reviewed code11 branch"
 
+    extra = app_paths - set(CODE11_BINDER_REQUIRED) - set(BINDER_PATHS[1:])
+    if extra:
+        return 1, "Unreviewed application paths: " + ", ".join(sorted(extra))
     missing = [path for path in CODE11_BINDER_REQUIRED if path not in paths]
     if missing:
         return 1, "Future Android Binder gate or negative test coverage missing"

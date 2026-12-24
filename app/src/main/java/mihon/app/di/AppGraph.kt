@@ -131,8 +131,6 @@ interface AppGraph : ViewModelGraph {
 
     val sourceManager: SourceManager
     val providerRepositoryManager: ProviderRepositoryManager
-    val providerRepositoryEnrollmentStore: tachiyomi.core.provider.supplychain.ProviderRepositoryEnrollmentStore
-    val providerArtifactStore: tachiyomi.core.provider.supplychain.ProviderArtifactStore
     val builtinIntegrationProviderRegistry: BuiltinIntegrationProviderRegistry
     val installedScriptProviderRegistry: InstalledScriptProviderRegistry
     val providerRegistry: ProviderRegistry

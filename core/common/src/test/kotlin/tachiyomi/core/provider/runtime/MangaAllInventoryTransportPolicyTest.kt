@@ -18,7 +18,7 @@ class MangaAllInventoryTransportPolicyTest {
             fileName = "main.js",
             limits = ProviderRuntimeLimitsDto(),
         )
-        for (version in 17L..20L) {
+        for (version in 17L..19L) {
             for (capability in listOf("reading.lookup", "reading.chapters", "reading.pages")) {
                 MangaAllInventoryTransportPolicy.applies(
                     request.copy(artifactVersionCode = version, capabilityId = capability),
@@ -27,7 +27,7 @@ class MangaAllInventoryTransportPolicyTest {
         }
         for (denied in listOf(
             request.copy(artifactVersionCode = 16),
-            request.copy(artifactVersionCode = 21),
+            request.copy(artifactVersionCode = 20),
             request.copy(providerId = "org.example.other"),
             request.copy(capabilityVersion = 2),
             request.copy(capabilityId = "catalog.search"),

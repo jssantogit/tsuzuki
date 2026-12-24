@@ -7101,7 +7101,7 @@ class CollectProviderReadingEvidenceTest {
         var lookups = 0
         val collector = CollectProviderReadingEvidence(
             canonicalTitleRepository = titleRepository(canonicalTitle),
-            providerRegistry = registry(provider = mangaAll, versionCode = 20L),
+            providerRegistry = registry(provider = mangaAll, versionCode = 19L),
             gateway = gateway(
                 lookupHandler = {
                     lookups += 1
@@ -7227,7 +7227,7 @@ class CollectProviderReadingEvidenceTest {
             },
             bindingRepository = bindings,
             workSourceAssociationRepository = associations,
-            providerRegistry = registry(provider = mangaAll, versionCode = 20L),
+            providerRegistry = registry(provider = mangaAll, versionCode = 19L),
             gateway = gateway(
                 lookupHandler = { error("reader selection must not search again") },
                 chaptersHandler = { error("reader selection must not reload chapters") },

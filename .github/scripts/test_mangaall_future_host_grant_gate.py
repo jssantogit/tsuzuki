@@ -21,7 +21,7 @@ class MangaAllFutureHostGrantGateTest(unittest.TestCase):
             "db0aceffddad7ca83bc7f0aca2106324524f0a57",
         )
 
-    def test_domain_and_host_wiring_are_not_binder_code(self):
+    def test_non_binder_app_changes_are_not_implicitly_reviewed(self):
         paths = [
             "domain/src/main/java/tachiyomi/domain/tsuzuki/provider/reading/MangaAllDeferredLookupFailure.kt",
             "app/src/main/java/mihon/app/di/AppBindings.kt",
@@ -29,9 +29,28 @@ class MangaAllFutureHostGrantGateTest(unittest.TestCase):
             "core/common/src/main/kotlin/tachiyomi/core/provider/runtime/ProviderHttpHostService.kt",
         ]
         code, message = MODULE.evaluate(paths, "pull_request", "cursor/example", "jssantogit/tsuzuki", "jssantogit/tsuzuki")
+        self.assertEqual(code, 1)
+        self.assertIn("Unreviewed application paths", message)
+        self.assertFalse(any(MODULE.is_binder_path(path) for path in paths))
+
+    def test_core_only_scope_is_allowed(self):
+        code, message = MODULE.evaluate(
+            ["core/common/src/main/kotlin/tachiyomi/core/provider/runtime/ProviderHostServices.kt"],
+            "pull_request",
+            "cursor/example",
+            "jssantogit/tsuzuki",
+            "jssantogit/tsuzuki",
+        )
         self.assertEqual(code, 0)
         self.assertIn("signed_code10=UNCHANGED", message)
-        self.assertFalse(any(MODULE.is_binder_path(path) for path in paths))
+
+    def test_non_binder_app_change_cannot_use_empty_repository_identity(self):
+        code, _ = MODULE.evaluate(
+            ["app/src/main/java/mihon/app/di/AppBindings.kt"],
+            "pull_request",
+            MODULE.CODE11_CONSOLIDATION_BRANCH,
+        )
+        self.assertEqual(code, 1)
 
     def test_aidl_change_outside_code11_branch_is_rejected(self):
         code, message = MODULE.evaluate(

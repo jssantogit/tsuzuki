@@ -308,7 +308,6 @@ data class ProviderReadingChaptersRequest(
 data class ProviderReadingPagesRequest(
     val binding: ProviderBindingRef,
     val providerChapterId: String,
-    val chapterNumber: Double? = null,
 ) {
     init {
         require(providerChapterId.isNotBlank()) { "Provider chapter ID must not be blank" }

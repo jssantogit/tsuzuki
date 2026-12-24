@@ -19,7 +19,6 @@ import eu.kanade.tachiyomi.provider.reading.ScriptProviderReadingGateway
 import eu.kanade.tachiyomi.provider.reading.StoredProviderScriptPackageSource
 import eu.kanade.tachiyomi.provider.repository.AndroidProviderRepositoryTransport
 import eu.kanade.tachiyomi.provider.repository.InstalledScriptProviderRegistry
-import eu.kanade.tachiyomi.provider.runtime.AndroidMangaFireV2MaterialSource
 import eu.kanade.tachiyomi.provider.runtime.HostVerifiedTorrentMetadataCache
 import eu.kanade.tachiyomi.provider.runtime.IsolatedProviderPackageContractValidator
 import eu.kanade.tachiyomi.provider.runtime.JlibtorrentNativeSupport
@@ -51,7 +50,6 @@ import tachiyomi.core.common.util.system.logcat
 import tachiyomi.core.provider.packageformat.ProviderPackageActivator
 import tachiyomi.core.provider.packageformat.ProviderPackageContractValidator
 import tachiyomi.core.provider.packageformat.ProviderPackageParser
-import tachiyomi.core.provider.runtime.MangaFireV2MaterialSource
 import tachiyomi.core.provider.supplychain.FileProviderLocalConfigurationStore
 import tachiyomi.core.provider.supplychain.FileProviderRepositoryEnrollmentStore
 import tachiyomi.core.provider.supplychain.FileProviderRepositoryTrustStore
@@ -290,43 +288,15 @@ object AppBindings {
 
     @Provides
     @SingleIn(AppScope::class)
-    fun providesMangaFireV2MaterialSource(
-        context: Context,
-        networkHelper: NetworkHelper,
-        diagnosticRecorder: StructuredDiagnosticRecorder,
-    ): MangaFireV2MaterialSource =
-        AndroidMangaFireV2MaterialSource(
-            context = context,
-            client = networkHelper.client,
-            userAgent = networkHelper::defaultUserAgentProvider,
-            cookieJar = networkHelper.cookieJar,
-            diagnosticSink = { detail ->
-                if (diagnosticRecorder.detailedCaptureActive) {
-                    runCatching {
-                        diagnosticRecorder.record(
-                            detail.toStructuredDiagnosticEvent(
-                                sessionId = diagnosticRecorder.sessionId,
-                                timestampMillis = System.currentTimeMillis(),
-                            ),
-                        )
-                    }
-                }
-            },
-        )
-
-    @Provides
-    @SingleIn(AppScope::class)
     fun providesProviderHostInvocationFactory(
         context: Context,
         managedFiles: ProviderManagedFileStore,
         p2pJobs: ProviderP2pJobManager,
         logSink: ProviderRuntimeLogSink,
         diagnosticRecorder: StructuredDiagnosticRecorder,
-        mangaFireV2MaterialSource: MangaFireV2MaterialSource,
     ): ProviderHostInvocationFactory =
         ProviderHostInvocationFactory(
             context = context,
-            mangaFireV2MaterialSource = mangaFireV2MaterialSource,
             p2pServiceFactory = p2pJobs::service,
             approvedP2pServiceFactory = p2pJobs::service,
             logSink = logSink::info,

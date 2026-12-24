@@ -5,7 +5,7 @@ object MangaAllInventoryTransportPolicy {
 
     fun applies(request: ProviderRuntimeInvocationRequest): Boolean =
         request.providerId == "app.tsuzuki.mangaall" &&
-            request.artifactVersionCode in 17L..20L &&
+            request.artifactVersionCode in 17L..19L &&
             request.capabilityVersion == 1 &&
             request.capabilityId in setOf("reading.lookup", "reading.chapters", "reading.pages")
 }

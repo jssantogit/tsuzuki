@@ -283,7 +283,7 @@ class ScriptProviderReadingGatewayTest {
                 request.capabilityId shouldBe "reading.pages"
                 request.capabilityVersion shouldBe 1
                 request.limits shouldBe if (code == 19L && supplied == defaultLimits) {
-                    defaultLimits.copy(wallClockTimeoutMs = 8_500L, jsExecutionTimeoutMs = 8_000L)
+                    defaultLimits.copy(wallClockTimeoutMs = 6_500L, jsExecutionTimeoutMs = 6_000L)
                 } else {
                     supplied
                 }
@@ -313,7 +313,7 @@ class ScriptProviderReadingGatewayTest {
         val blocked = ProviderCallResult.Failure(
             ProviderReadingSourceAccessBlockReason.ACCESS_PREREQUISITE_MISSING.toProviderError(),
         )
-        for (versionCode in 18L..20L) {
+        for (versionCode in 18L..19L) {
             for (configured in listOf(false, true)) {
                 val versionName = if (versionCode == 18L) "0.7.5" else "0.7.6"
                 val active = activePackage.copy(
@@ -362,7 +362,7 @@ class ScriptProviderReadingGatewayTest {
                         else -> ProviderRuntimeInvocationResponse.failure(ProviderRuntimeFailureCode.HOST_ERROR)
                     }
                 }
-                val shouldBlock = versionCode in 19L..20L && !configured
+                val shouldBlock = versionCode == 19L && !configured
                 reader.sourceAccessBlockReason(fire, versionCode) shouldBe if (shouldBlock) {
                     ProviderReadingSourceAccessBlockReason.ACCESS_PREREQUISITE_MISSING
                 } else {

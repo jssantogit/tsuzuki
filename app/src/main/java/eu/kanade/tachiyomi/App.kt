@@ -170,18 +170,8 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
 
         SupabaseSyncJob.setupTask(this)
 
-        // Smoke18 must load the signed MangaALL package that accepts live search
-        // pagination. A failed refresh leaves the previously installed package.
-        scope.launch(Dispatchers.IO) {
-            runCatching {
-                eu.kanade.tachiyomi.provider.repository.MangaAllSmokePackageUpdate(
-                    // Resolve optional startup services only after the legacy interop is ready.
-                    enrollmentStore = graph.providerRepositoryEnrollmentStore,
-                    repositoryManager = graph.providerRepositoryManager,
-                    artifactStore = graph.providerArtifactStore,
-                ).installIfNeeded()
-            }
-        }
+        // Provider enrollment and installation are explicit repository actions.
+        // Application startup must not redirect or mutate an existing repository.
 
         // Show notification to disable Incognito Mode when it's enabled
         basePreferences.incognitoMode.changes()
