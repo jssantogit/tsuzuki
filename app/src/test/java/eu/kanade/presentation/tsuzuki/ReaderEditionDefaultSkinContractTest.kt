@@ -137,8 +137,10 @@ class ReaderEditionDefaultSkinContractTest {
         sources shouldContain "first.contentSourceId"
         sources.replace(Regex("\\s+"), " ") shouldContain
             "itemsIndexed(releases, key = { _, option -> option.readerSourceKey })"
+        sources shouldContain "enabled = !selectionInProgress && first.accessBlockReason == null"
         sources shouldContain "onSelectProvider(first)"
         sources shouldContain "option.scanlationGroup?.trim()?.takeIf(String::isNotBlank)"
+        sources shouldContain "enabled = !selectionInProgress && option.accessBlockReason == null"
         sources shouldContain "onSelectProvider(option)"
         sources shouldNotContain "ProviderWorkCandidate"
 
@@ -151,8 +153,10 @@ class ReaderEditionDefaultSkinContractTest {
             .substringBefore("fun selectCanonicalContent(")
         selection shouldContain "resolveProviderChapterReading.preparedContent(option)"
         selection shouldContain "loadCanonicalTarget("
-        selection shouldContain
-            "mutableState.value.providerSourceOptions.none { it.readerSourceKey == option.readerSourceKey }"
+        selection shouldContain "option.accessBlockReason != null"
+        selection.replace(Regex("\\s+"), " ") shouldContain
+            "mutableState.value.providerSourceOptions.none { " +
+                "it.readerSourceKey == option.readerSourceKey && it.accessBlockReason == null }"
         selection shouldContain "option.canonicalChapterId != selector.canonicalChapterId"
         selection shouldNotContain "resolveChapterContent.execute("
     }
