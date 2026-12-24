@@ -1,0 +1,23 @@
+# MangaFire v2 session material
+
+The Host obtains MangaFire v2 access material at runtime. Prefix, HMAC signing key and AES-GCM response key are read from the live site, following Keiyoushi `extensions-source` `src/all/mangafire/VrfSigner.kt` after:
+
+- [PR 22118](https://github.com/keiyoushi/extensions-source/pull/22118) (v2 client, `8f3b1ea`)
+- [PR 22137](https://github.com/keiyoushi/extensions-source/pull/22137) (read the site's rotating keys, `d39460e4`)
+
+Older notes that forbade reading dynamic signing material are superseded by that owner decision. No signing or response key is hardcoded in Tsuzuki.
+
+## Runtime path
+
+1. `AndroidMangaFireV2MaterialSource` fetches `https://mangafire.to/`.
+2. The homepage polyfill script URL is parsed.
+3. A Host WebView imports that script, captures `HMAC` and `AES-GCM` keys from `SubtleCrypto.importKey`, and returns `{ prefix, sign, data }`.
+4. `CachedMangaFireV2MaterialSource` keeps the snapshot for a 10-minute validity window.
+5. A `403` body containing `"key_retired"` invalidates the cache, reloads material, and retries the signed request once.
+6. If material is genuinely unavailable, the existing `ACCESS_PREREQUISITE_MISSING` path still maps to `AUTH_REQUIRED` and is not retryable.
+
+The Provider script never receives the keys. AppBindings injects the source into `ProviderHostInvocationFactory`; the factory attaches it only when `mangaFireV2Enabled` is true.
+
+## Out of scope for this Host change
+
+The published MangaALL `code19` package is unchanged. Shape-selecting captcha solving from Keiyoushi `ChallengeSolverInterceptor` is not part of this session-material wiring. Physical-device smoke is still required for live SEARCH and READER_ACCESS.

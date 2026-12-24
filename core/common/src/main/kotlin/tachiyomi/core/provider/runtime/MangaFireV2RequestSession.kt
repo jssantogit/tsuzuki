@@ -8,8 +8,8 @@ import javax.crypto.spec.SecretKeySpec
 
 /**
  * One invocation's supplied request/response material for the v2 API.
- * The caller must provide material through a supported access path.
- * No discovery, webpage instrumentation, key retention or access-denial retries.
+ * The Host material source obtains prefix and keys at runtime; this session
+ * only signs and decodes with the snapshot it was given.
  */
 internal class MangaFireV2RequestSession(
     private val prefix: String,

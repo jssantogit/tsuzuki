@@ -226,7 +226,7 @@ class DefaultProviderHttpHostService(
         if (System.nanoTime() >= invocationDeadlineNanos) {
             fail(ProviderHttpFailureFamily.HOST_DEADLINE, "Provider HTTP invocation deadline exceeded")
         }
-        val session = completed.single() ?: fail(
+        var session = completed.single() ?: fail(
             ProviderHttpFailureFamily.ACCESS_PREREQUISITE_MISSING,
             "Provider access prerequisite is unavailable",
         )
@@ -236,29 +236,57 @@ class DefaultProviderHttpHostService(
         var binaryStarted = false
         var binaryCompletedNanos: Long? = null
         val preparationStartedNanos = System.nanoTime()
-        return try {
-            val response = MangaFireV2HostTransport(
-                owner = owner,
-                resources = resources,
-                decoder = ProviderAuthenticatedPayloadDecoder(owner, resources),
-                session = session,
-                requestBinary = {
-                    binaryStarted = true
-                    requestBinaryApi(it).also { binaryCompletedNanos = System.nanoTime() }
-                },
-            ).request(request)
-            ProviderHttpProtocol.encodeResponse(response)
-        } catch (error: Exception) {
-            if (!binaryStarted || binaryCompletedNanos != null) {
-                val family = when {
-                    error is CancellationException -> ProviderHttpFailureFamily.CANCELLED
-                    binaryCompletedNanos != null -> ProviderHttpFailureFamily.RESPONSE_PROCESSING_FAILED
-                    else -> ProviderHttpFailureFamily.REQUEST_PREPARATION_FAILED
+        var retired = false
+        suspend fun signedRequest(active: MangaFireV2RequestSession): ProviderHttpResponse {
+            retired = false
+            return try {
+                MangaFireV2HostTransport(
+                    owner = owner,
+                    resources = resources,
+                    decoder = ProviderAuthenticatedPayloadDecoder(owner, resources),
+                    session = active,
+                    requestBinary = {
+                        binaryStarted = true
+                        requestBinaryApi(it).also { binary ->
+                            binaryCompletedNanos = System.nanoTime()
+                            retired = binary.keyRetired
+                        }
+                    },
+                ).request(request)
+            } catch (error: Exception) {
+                if (!binaryStarted || binaryCompletedNanos != null) {
+                    val family = when {
+                        error is CancellationException -> ProviderHttpFailureFamily.CANCELLED
+                        binaryCompletedNanos != null -> ProviderHttpFailureFamily.RESPONSE_PROCESSING_FAILED
+                        else -> ProviderHttpFailureFamily.REQUEST_PREPARATION_FAILED
+                    }
+                    emitLocalFailure(request, binaryCompletedNanos ?: preparationStartedNanos, family)
                 }
-                emitLocalFailure(request, binaryCompletedNanos ?: preparationStartedNanos, family)
+                throw error
             }
-            throw error
         }
+
+        var response = signedRequest(session)
+        if (retired) {
+            val refreshed = try {
+                source.refreshAfterRetirement()
+            } catch (error: CancellationException) {
+                emitLocalFailure(request, startedNanos, ProviderHttpFailureFamily.CANCELLED)
+                throw error
+            } catch (_: Exception) {
+                fail(
+                    ProviderHttpFailureFamily.ACCESS_PREREQUISITE_FAILED,
+                    "Provider access prerequisite preparation failed",
+                )
+            } ?: fail(
+                ProviderHttpFailureFamily.ACCESS_PREREQUISITE_MISSING,
+                "Provider access prerequisite is unavailable",
+            )
+            session = refreshed.open()
+            mangaFireV2Lock.withLock { mangaFireV2Session = session }
+            response = signedRequest(session)
+        }
+        return ProviderHttpProtocol.encodeResponse(response)
     }
 
     override suspend fun getText(url: String): String = withContext(Dispatchers.IO) {
@@ -311,6 +339,7 @@ class DefaultProviderHttpHostService(
         withContext(Dispatchers.IO) {
             require(request.method == ProviderHttpMethod.GET)
             var encrypted = false
+            var keyRetired = false
             execute(
                 request = request,
                 requireSuccessful = false,
@@ -323,10 +352,15 @@ class DefaultProviderHttpHostService(
                         }
                         encrypted = markers.singleOrNull() == "1"
                     }
+                    if (response.code == 403) {
+                        keyRetired = MangaFireV2SiteMaterialParser.isRetiredKeyBody(
+                            response.peekBody(RETIRED_KEY_PEEK_BYTES).string(),
+                        )
+                    }
                 },
             ) { statusCode, body, _, _, _ ->
                 if (statusCode != 200) {
-                    ProviderBinaryApiResponse(statusCode)
+                    ProviderBinaryApiResponse(statusCode, keyRetired = keyRetired)
                 } else {
                     val bytes = body?.readBoundedBytes(maxResponseBytes)
                         ?: throw ProviderHostServiceException("Provider binary response body is missing")
@@ -749,6 +783,7 @@ class DefaultProviderHttpHostService(
 
     private companion object {
         const val MAX_CAUSE_DEPTH = 8
+        const val RETIRED_KEY_PEEK_BYTES = 1024L
         val REDIRECT_CODES = setOf(300, 301, 302, 303, 307, 308)
         val REDIRECT_TO_GET_CODES = setOf(301, 302, 303)
 
