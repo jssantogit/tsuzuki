@@ -152,6 +152,10 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
             WebView.setDataDirectorySuffix(process)
         }
 
+        // Legacy tracker dependencies can resolve Context during Metro member injection.
+        // Register process-local context before requesting any graph member.
+        Injekt.addSingleton<Application>(this)
+        Injekt.addSingleton<Context>(this)
         graph.inject(this)
         GlobalExceptionHandler.installDiagnosticContext {
             if (basePreferences.incognitoMode.get()) "" else diagnosticCrashContextStore.describe()
@@ -266,8 +270,6 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
     }
 
     private fun setupInjekt() {
-        Injekt.addSingleton<Application>(this)
-        Injekt.addSingleton<Context>(this)
         Injekt.importModule(injektMetroInteropModule)
     }
 
