@@ -7139,7 +7139,7 @@ class CollectProviderReadingEvidenceTest {
                         ProviderPage(
                             items = listOf(
                                 ProviderChapterObservation(
-                                    providerChapterId = "mangafire:fresh-work:chapter-one",
+                                    providerChapterId = "mangafire:chapter-one",
                                     rawLabel = "Chapter 1",
                                     rawNumber = 1.0,
                                     language = "en",
@@ -7162,11 +7162,15 @@ class CollectProviderReadingEvidenceTest {
         associations.getByTitle(canonicalTitle.id) shouldBe emptyList()
         val failed = collector.execute(canonicalTitle.id)
         failed.partialEvidence shouldBe emptyList()
+        failed.snapshots.flatMap { it.evidence } shouldBe emptyList()
         associations.getByTitle(canonicalTitle.id) shouldBe emptyList()
 
         lookupAvailable = true
         val collected = collector.execute(canonicalTitle.id)
-        collected.partialEvidence.map { it.externalChapterKey } shouldBe listOf("mangafire:fresh-work:chapter-one")
+        // Complete preferred snapshots and provisional sibling evidence are separate
+        // publication channels. A successful unique binding uses the former.
+        val recoveredEvidence = collected.snapshots.flatMap { it.evidence } + collected.partialEvidence
+        recoveredEvidence.map { it.externalChapterKey } shouldBe listOf("mangafire:chapter-one")
         associations.getByTitle(canonicalTitle.id).single().workVerification shouldBe
             ProviderWorkVerification.AUTHOR_CORROBORATED
 
@@ -7185,7 +7189,7 @@ class CollectProviderReadingEvidenceTest {
             updatedAt = 1,
             confirmation = CanonicalChapterConfirmation.PROVISIONAL,
         )
-        val persisted = collected.partialEvidence.map { PersistedChapterEvidence(it, chapter.id) }
+        val persisted = recoveredEvidence.map { PersistedChapterEvidence(it, chapter.id) }
         val resolver = ResolveProviderChapterReading(
             canonicalChapterRepository = object : CanonicalChapterRepository {
                 override suspend fun getByCanonicalTitleId(canonicalTitleId: String) =
@@ -7236,7 +7240,7 @@ class CollectProviderReadingEvidenceTest {
         )
         val options = resolver.options(chapter.id)
         options.map { it.externalWorkId } shouldBe listOf("mangafire:fresh-work")
-        options.single().providerChapterId shouldBe "mangafire:fresh-work:chapter-one"
+        options.single().providerChapterId shouldBe "mangafire:chapter-one"
     }
 
     private class CapturingProviderDiagnostics(
