@@ -344,6 +344,21 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+      - name: Report focused regression assertion failures
+        if: failure() && steps.unit_tests.outcome == 'failure' && matrix.key == 'domain'
+        run: |
+          python3 - <<'PY'
+          import glob
+          import xml.etree.ElementTree as ET
+          for file in glob.glob('domain/build/test-results/**/TEST-*.xml', recursive=True):
+              for case in ET.parse(file).getroot().findall('.//testcase'):
+                  if 'a title with no prior MangaFire evidence' not in case.get('name', ''):
+                      continue
+                  failure = case.find('failure')
+                  if failure is not None:
+                      print(case.get('classname'), case.get('name'), failure.get('message', '')[:500])
+          PY
+
       - name: Upload failed test report
         if: failure() && steps.unit_tests.outcome == 'failure'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1

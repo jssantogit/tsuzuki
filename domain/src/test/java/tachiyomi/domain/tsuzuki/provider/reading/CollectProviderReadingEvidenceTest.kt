@@ -7091,21 +7091,20 @@ class CollectProviderReadingEvidenceTest {
             canonicalTitleId = canonicalTitle.id,
             configurationFingerprint = "current",
             metadata = ResolvedMetadata(
-                authors = ProvenancedMetadata(listOf("Hiromu Arakawa"), metadataId, externalId = "verified"),
+                authors = ProvenancedMetadata(listOf("Yukinobu Tatsu"), metadataId, externalId = "verified"),
                 externalIds = mapOf(metadataId to "verified"),
             ),
             refreshedAt = 42L,
         )
         val associations = MemoryWorkSourceAssociationRepository()
         val bindings = MemoryBindingRepository()
-        var lookups = 0
+        var lookupAvailable = false
         val collector = CollectProviderReadingEvidence(
             canonicalTitleRepository = titleRepository(canonicalTitle),
             providerRegistry = registry(provider = mangaAll, versionCode = 19L),
             gateway = gateway(
                 lookupHandler = {
-                    lookups += 1
-                    if (lookups == 1) {
+                    if (!lookupAvailable) {
                         ProviderCallResult.Failure(
                             ProviderError(
                                 ProviderErrorCode.SOURCE_READ_ERROR,
@@ -7121,7 +7120,7 @@ class CollectProviderReadingEvidenceTest {
                                         externalWorkId = "mangafire:fresh-work",
                                         title = "Dandadan",
                                         language = "en",
-                                        authors = listOf("Arakawa Hiromu"),
+                                        authors = listOf("Yukinobu Tatsu"),
                                         detailOutcome = ProviderWorkDetailOutcome.VERIFIED_NO_ALIASES,
                                         coverageOutcome = ProviderCoverageOutcome.OBSERVED,
                                         coverageObservedCount = 1,
@@ -7165,6 +7164,7 @@ class CollectProviderReadingEvidenceTest {
         failed.partialEvidence shouldBe emptyList()
         associations.getByTitle(canonicalTitle.id) shouldBe emptyList()
 
+        lookupAvailable = true
         val collected = collector.execute(canonicalTitle.id)
         collected.partialEvidence.map { it.externalChapterKey } shouldBe listOf("mangafire:fresh-work:chapter-one")
         associations.getByTitle(canonicalTitle.id).single().workVerification shouldBe
