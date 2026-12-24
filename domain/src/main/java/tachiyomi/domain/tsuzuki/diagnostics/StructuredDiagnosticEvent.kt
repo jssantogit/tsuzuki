@@ -137,6 +137,7 @@ enum class DiagnosticEventName {
     MANGAALL_ROUTER_INVOCATION,
     PROVIDER_READING_SOURCE_ASSOCIATION,
     PROVIDER_HTTP_REQUEST,
+    MANGAFIRE_V2_MATERIAL,
     PROVIDER_RUNTIME_STAGE,
     PROVIDER_BROWSER_REQUEST,
 
@@ -345,6 +346,9 @@ enum class DiagnosticAttribute {
     PROVIDER_CANONICAL_CREDIT_BASIS,
     PROVIDER_EDITION_QUALIFICATION,
     PROVIDER_HTTP_FAILURE,
+    MANGAFIRE_MATERIAL_SOURCE,
+    MANGAFIRE_MATERIAL_STAGE,
+    MANGAFIRE_MATERIAL_FAILURE,
     PROVIDER_HTTP_OPERATION,
     PROVIDER_HTTP_REDIRECT_REASON,
     MANGAALL_NETWORK_SOURCE,
@@ -593,6 +597,30 @@ enum class DiagnosticProviderHttpRedirectReason : DiagnosticSafeCode {
     LOCAL_NETWORK,
     INVALID_URL,
     SCHEME,
+    UNKNOWN,
+}
+
+enum class DiagnosticMangaFireMaterialSource : DiagnosticSafeCode {
+    PREFETCH,
+    REQUEST,
+    RETIREMENT,
+}
+
+enum class DiagnosticMangaFireMaterialStage : DiagnosticSafeCode {
+    CACHE,
+    HOMEPAGE,
+    SCRIPT,
+    KEYS,
+}
+
+enum class DiagnosticMangaFireMaterialFailure : DiagnosticSafeCode {
+    HOMEPAGE_HTTP,
+    HOMEPAGE_CHALLENGE,
+    HOMEPAGE_FAILED,
+    SCRIPT_MISSING,
+    KEY_EXTRACT_TIMEOUT,
+    KEY_EXTRACT_FAILED,
+    KEY_PARSE_FAILED,
     UNKNOWN,
 }
 
@@ -1132,6 +1160,14 @@ object StructuredDiagnosticSanitizer {
             if (attribute == DiagnosticAttribute.PROVIDER_HTTP_OPERATION && !validHttpOperation) {
                 return@mapNotNull null
             }
+            if (attribute in setOf(
+                    DiagnosticAttribute.MANGAFIRE_MATERIAL_SOURCE,
+                    DiagnosticAttribute.MANGAFIRE_MATERIAL_STAGE,
+                    DiagnosticAttribute.MANGAFIRE_MATERIAL_FAILURE,
+                ) && event.name != DiagnosticEventName.MANGAFIRE_V2_MATERIAL
+            ) {
+                return@mapNotNull null
+            }
             if (event.name == DiagnosticEventName.CATALOG_CREATOR_ALIAS_RESULT &&
                 attribute in setOf(DiagnosticAttribute.PROVIDER_ID, DiagnosticAttribute.CATALOG_ITEM_REF) &&
                 !validCreatorAliasResult
@@ -1504,6 +1540,12 @@ object StructuredDiagnosticSanitizer {
             ?.takeIf { it.value is DiagnosticProviderReaderOptionRejectionReason }
         DiagnosticAttribute.PROVIDER_HTTP_FAILURE -> (value as? DiagnosticAttributeValue.Code)
             ?.takeIf { it.value is DiagnosticProviderHttpFailure }
+        DiagnosticAttribute.MANGAFIRE_MATERIAL_SOURCE -> (value as? DiagnosticAttributeValue.Code)
+            ?.takeIf { it.value is DiagnosticMangaFireMaterialSource }
+        DiagnosticAttribute.MANGAFIRE_MATERIAL_STAGE -> (value as? DiagnosticAttributeValue.Code)
+            ?.takeIf { it.value is DiagnosticMangaFireMaterialStage }
+        DiagnosticAttribute.MANGAFIRE_MATERIAL_FAILURE -> (value as? DiagnosticAttributeValue.Code)
+            ?.takeIf { it.value is DiagnosticMangaFireMaterialFailure }
         DiagnosticAttribute.PROVIDER_HTTP_OPERATION -> (value as? DiagnosticAttributeValue.Code)
             ?.takeIf {
                 it.value in setOf(

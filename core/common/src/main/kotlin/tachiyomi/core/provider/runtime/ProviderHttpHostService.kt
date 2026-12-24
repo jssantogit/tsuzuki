@@ -47,7 +47,7 @@ class DefaultProviderHttpHostService(
     private val owner: ProviderResourceOwner,
     private val resources: ProviderResourceStore,
     private val policy: ProviderNetworkPolicy,
-    cookieJar: CookieJar,
+    private val cookieJar: CookieJar,
     baseClient: OkHttpClient = OkHttpClient(),
     private val maxRedirects: Int = 5,
     private val maxTextChars: Int = ProviderHttpProtocol.MAX_RESPONSE_BODY_CHARS,
@@ -85,6 +85,9 @@ class DefaultProviderHttpHostService(
         }
         require(maxResponseBytes > 0) { "Provider HTTP byte limit must be positive" }
         require(invocationTimeoutMs > 0L) { "Provider HTTP invocation timeout must be positive" }
+        if (mangaFireV2Enabled) {
+            mangaFireV2MaterialSource?.prefetch()
+        }
     }
 
     override suspend fun request(request: ProviderHttpRequest): ProviderHttpResponse =
@@ -170,6 +173,26 @@ class DefaultProviderHttpHostService(
             }
         }
 
+    private fun withMangaFireAccessHeaders(request: ProviderHttpRequest): ProviderHttpRequest {
+        val extra = mangaFireV2MaterialSource?.accessHeaders().orEmpty()
+        if (extra.isEmpty()) return request
+        val url = request.url.toHttpUrlOrNull()
+        val cookieHeader = extra.entries.firstOrNull { it.key.equals("Cookie", ignoreCase = true) }?.value
+        if (url != null && !cookieHeader.isNullOrBlank()) {
+            val cookies = cookieHeader.split(';').mapNotNull { part ->
+                Cookie.parse(url, part.trim())
+            }
+            if (cookies.isNotEmpty()) cookieJar.saveFromResponse(url, cookies)
+        }
+        val headers = request.headers.toMutableMap()
+        extra.forEach { (name, value) ->
+            if (value.isNotBlank() && !name.equals("Cookie", ignoreCase = true)) {
+                headers[name] = value
+            }
+        }
+        return request.copy(headers = headers)
+    }
+
     private fun isMangaFireV2Request(request: ProviderHttpRequest): Boolean {
         val url = request.url.toHttpUrlOrNull() ?: return false
         return url.host == "mangafire.to" && url.encodedPath.startsWith("/api/v2/")
@@ -247,7 +270,7 @@ class DefaultProviderHttpHostService(
                     session = active,
                     requestBinary = {
                         binaryStarted = true
-                        requestBinaryApi(it).also { binary ->
+                        requestBinaryApi(withMangaFireAccessHeaders(it)).also { binary ->
                             binaryCompletedNanos = System.nanoTime()
                             retired = binary.keyRetired
                         }

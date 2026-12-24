@@ -293,11 +293,25 @@ object AppBindings {
     fun providesMangaFireV2MaterialSource(
         context: Context,
         networkHelper: NetworkHelper,
+        diagnosticRecorder: StructuredDiagnosticRecorder,
     ): MangaFireV2MaterialSource =
         AndroidMangaFireV2MaterialSource(
             context = context,
             client = networkHelper.client,
             userAgent = networkHelper::defaultUserAgentProvider,
+            cookieJar = networkHelper.cookieJar,
+            diagnosticSink = { detail ->
+                if (diagnosticRecorder.detailedCaptureActive) {
+                    runCatching {
+                        diagnosticRecorder.record(
+                            detail.toStructuredDiagnosticEvent(
+                                sessionId = diagnosticRecorder.sessionId,
+                                timestampMillis = System.currentTimeMillis(),
+                            ),
+                        )
+                    }
+                }
+            },
         )
 
     @Provides

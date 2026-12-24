@@ -31,4 +31,16 @@ fun interface MangaFireV2MaterialSource {
      * retired, then obtain a fresh snapshot. Default keeps a one-shot source.
      */
     suspend fun refreshAfterRetirement(): MangaFireV2SessionMaterial? = current()
+
+    /**
+     * Start material acquisition without waiting for a provider request.
+     * The load must outlive any single invocation deadline.
+     */
+    fun prefetch() {}
+
+    /**
+     * Browser-equivalent headers for the signed MangaFire hop, including any
+     * clearance cookie obtained while reading the site. Never log the values.
+     */
+    fun accessHeaders(): Map<String, String> = emptyMap()
 }

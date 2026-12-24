@@ -200,6 +200,27 @@ class MangaFireV2RuntimeRoutingTest {
     }
 
     @Test
+    fun `a timed out waiter does not discard material that finishes after the request deadline`(): Unit = runBlocking {
+        val release = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val cached = CachedMangaFireV2MaterialSource(
+            loader = {
+                release.await()
+                MangaFireV2SessionMaterial("fixture", key, key)
+            },
+        )
+        val diagnostics = mutableListOf<ProviderHttpDiagnostic>()
+        val broker = offlineBroker(diagnostics, cached, timeoutMs = 400L)
+        try {
+            runCatching { broker.requestEncoded(request) }.isFailure shouldBe true
+            assertLocalFailure(diagnostics, ProviderHttpFailureFamily.HOST_DEADLINE)
+            release.complete(Unit)
+            (cached.current() != null) shouldBe true
+        } finally {
+            broker.close()
+        }
+    }
+
+    @Test
     fun `material lookup exceeding invocation budget is a Host deadline not an HTTP failure`(): Unit = runBlocking {
         val diagnostics = mutableListOf<ProviderHttpDiagnostic>()
         val broker = offlineBroker(

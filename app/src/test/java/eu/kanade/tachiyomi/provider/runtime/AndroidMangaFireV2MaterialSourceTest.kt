@@ -40,6 +40,26 @@ class AndroidMangaFireV2MaterialSourceTest {
     }
 
     @Test
+    fun `failed homepage acquisition reports a closed failure code`(): Unit = runBlocking {
+        val events = mutableListOf<tachiyomi.core.provider.runtime.MangaFireV2MaterialDiagnostic>()
+        val source = AndroidMangaFireV2MaterialSource(
+            context = mockk(relaxed = true),
+            client = OkHttpClient(),
+            userAgent = { "fixture-agent" },
+            homepageLoader = { null },
+            diagnosticSink = { events += it },
+        )
+        source.current().shouldBeNull()
+        events.map { it.phase } shouldBe listOf(
+            tachiyomi.core.provider.runtime.MangaFireV2MaterialDiagnostic.Phase.STARTED,
+            tachiyomi.core.provider.runtime.MangaFireV2MaterialDiagnostic.Phase.FAILED,
+        )
+        events.last().failure shouldBe
+            tachiyomi.core.provider.runtime.MangaFireV2MaterialDiagnostic.Failure.HOMEPAGE_FAILED
+        events.none { it.toString().contains(signingHex) } shouldBe true
+    }
+
+    @Test
     fun `missing homepage script or invalid keys stay unavailable`(): Unit = runBlocking {
         source(homepageLoader = { "<html></html>" }).current().shouldBeNull()
         source(

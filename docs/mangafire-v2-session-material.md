@@ -9,15 +9,17 @@ Older notes that forbade reading dynamic signing material are superseded by that
 
 ## Runtime path
 
-1. `AndroidMangaFireV2MaterialSource` fetches `https://mangafire.to/`.
+1. `AndroidMangaFireV2MaterialSource` prefetches `https://mangafire.to/` when the Host source is created, and again when a MangaFire-enabled invocation starts. The fetch uses the app client, including Cloudflare clearance.
 2. The homepage polyfill script URL is parsed.
 3. A Host WebView imports that script, captures `HMAC` and `AES-GCM` keys from `SubtleCrypto.importKey`, and returns `{ prefix, sign, data }`.
-4. `CachedMangaFireV2MaterialSource` keeps the snapshot for a 10-minute validity window.
-5. A `403` body containing `"key_retired"` invalidates the cache, reloads material, and retries the signed request once.
-6. If material is genuinely unavailable, the existing `ACCESS_PREREQUISITE_MISSING` path still maps to `AUTH_REQUIRED` and is not retryable.
+4. `CachedMangaFireV2MaterialSource` keeps the snapshot for a 10-minute validity window. A provider request may wait only for its own deadline; cancelling that wait does not cancel the shared load.
+5. The signed API hop reuses the app User-Agent and MangaFire clearance cookies.
+6. A `403` body containing `"key_retired"` invalidates the cache, reloads material, and retries the signed request once.
+7. If material is genuinely unavailable, the existing `ACCESS_PREREQUISITE_MISSING` path still maps to `AUTH_REQUIRED` and is not retryable.
+8. Detailed capture records `mangafire_v2_material` started, succeeded, or failed events with stage, source, duration, and a closed failure code. Keys and cookies are never recorded.
 
 The Provider script never receives the keys. AppBindings injects the source into `ProviderHostInvocationFactory`; the factory attaches it only when `mangaFireV2Enabled` is true.
 
 ## Out of scope for this Host change
 
-The published MangaALL `code19` package is unchanged. Shape-selecting captcha solving from Keiyoushi `ChallengeSolverInterceptor` is not part of this session-material wiring. Physical-device smoke is still required for live SEARCH and READER_ACCESS.
+The published MangaALL `code19` package is unchanged. Keiyoushi `ChallengeSolverInterceptor` handles only a `captcha_required` JSON response, and only when the extension setting to solve that captcha is on; it is not the Cloudflare challenge path. Physical-device smoke is still required for live SEARCH and READER_ACCESS.

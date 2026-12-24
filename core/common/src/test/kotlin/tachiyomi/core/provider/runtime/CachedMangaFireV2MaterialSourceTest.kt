@@ -54,7 +54,7 @@ class CachedMangaFireV2MaterialSourceTest {
     }
 
     @Test
-    fun `unavailable material is not cached and cancellation does not store a snapshot`(): Unit = runBlocking {
+    fun `unavailable material is not cached and a cancelled waiter does not abort the shared load`(): Unit = runBlocking {
         var loads = 0
         val missing = CachedMangaFireV2MaterialSource(
             loader = {
@@ -66,23 +66,23 @@ class CachedMangaFireV2MaterialSourceTest {
         missing.current().shouldBeNull()
         loads shouldBe 2
 
-        var cancelledLoads = 0
+        var sharedLoads = 0
         val started = CompletableDeferred<Unit>()
-        val cancelled = CachedMangaFireV2MaterialSource(
+        val release = CompletableDeferred<Unit>()
+        val shared = CachedMangaFireV2MaterialSource(
             loader = {
-                cancelledLoads++
-                if (cancelledLoads == 1) {
-                    started.complete(Unit)
-                    delay(30_000)
-                }
+                sharedLoads++
+                started.complete(Unit)
+                release.await()
                 first
             },
         )
-        val inFlight = async { cancelled.current() }
+        val inFlight = async { shared.current() }
         started.await()
         inFlight.cancelAndJoin()
-        cancelled.current().shouldNotBeNull()
-        cancelledLoads shouldBe 2
+        release.complete(Unit)
+        shared.current().shouldNotBeNull()
+        sharedLoads shouldBe 1
     }
 
     @Test
