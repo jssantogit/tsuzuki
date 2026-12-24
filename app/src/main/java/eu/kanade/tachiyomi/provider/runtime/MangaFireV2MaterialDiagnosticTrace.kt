@@ -52,6 +52,7 @@ internal fun MangaFireV2MaterialDiagnostic.toStructuredDiagnosticEvent(
             put("mangafire_material_import_key_calls", DiagnosticAttributeValue.Number(it.toLong()))
         }
         bridgeReceived?.let { put("mangafire_material_bridge_received", DiagnosticAttributeValue.Flag(it)) }
+        bridgeFn?.let { put("mangafire_material_bridge_fn", DiagnosticAttributeValue.Flag(it)) }
         jsError?.let {
             put(
                 "mangafire_material_js_error",

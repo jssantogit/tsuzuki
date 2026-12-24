@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 const hook = readFileSync(process.argv[2], 'utf8');
 const triggerSource = readFileSync(process.argv[3], 'utf8');
 const publish = readFileSync(process.argv[4], 'utf8');
+const statusSource = readFileSync(process.argv[5], 'utf8');
 
 function installBrowser() {
   delete globalThis.__tsuzukiMf;
@@ -74,11 +75,31 @@ if (ok !== 'OK') fail('trigger did not return OK: ' + ok);
 if (window.__tsuzukiMf.prefix !== 'abc') fail('trigger did not read vrf from the signer');
 if (window.__tsuzukiMf.scriptFrom !== 'PASSED') fail('trigger did not use the passed script URL');
 
+const ready = JSON.parse(eval(statusSource));
+if (ready.bridge !== true || ready.bridgeFn !== true) fail('status did not report a callable bridge');
 const published = eval(publish);
 if (published !== 'PUBLISHED') fail('publish did not send the captured material');
 if (bridge.messages.length !== 1) fail('bridge did not receive the payload');
 const payload = JSON.parse(bridge.messages[0]);
 if (payload.prefix !== 'abc' || !payload.sign || !payload.data) fail('published payload is incomplete');
+
+installBrowser();
+eval(hook);
+await importKeys();
+window.__tsuzukiMf.prefix = 'abc';
+delete bridge.postMessage;
+const missingFn = JSON.parse(eval(statusSource));
+if (missingFn.bridge !== true || missingFn.bridgeFn !== false) {
+  fail('status did not report a missing postMessage');
+}
+if (eval(publish) !== 'BRIDGE_MISSING') fail('publish did not fail fast without postMessage');
+
+installBrowser();
+eval(hook);
+await importKeys();
+window.__tsuzukiMf.prefix = 'abc';
+bridge.postMessage = function () { throw new Error('bridge.postMessage is not a function'); };
+if (eval(publish) !== 'BRIDGE_CALL_FAILED') fail('publish did not catch a bridge call failure');
 
 installBrowser();
 eval(hook);

@@ -159,6 +159,7 @@ class AppVersionPolicyTest(unittest.TestCase):
         self.assertIn('dump badging "$apk"', workflow)
         self.assertIn("assert actual.groups() == expected", workflow)
         self.assertIn('assert abis == ["arm64-v8a"]', workflow)
+        self.assertIn("verify_javascript_interface_keep.py", workflow)
 
     def test_about_does_not_declare_stability_from_the_release_variant(self):
         about = (

@@ -4,6 +4,14 @@
 -keep,allowoptimization class tachiyomi.**
 -keep,allowoptimization class mihon.**
 
+# WebView calls @JavascriptInterface methods from JavaScript. R8 cannot see those
+# calls, and allowoptimization above would otherwise delete the unused members.
+-keepclassmembers class * {
+    @android.webkit.JavascriptInterface <methods>;
+}
+-keep class eu.kanade.tachiyomi.provider.runtime.MangaFireV2KeyBridge { *; }
+-keep class eu.kanade.tachiyomi.network.interceptor.CloudflareChallengeBridge { *; }
+
 # Keep common dependencies used in extensions
 -keep,allowoptimization class androidx.preference.** { public protected *; }
 -keep,allowoptimization class kotlin.** { public protected *; }
@@ -78,6 +86,15 @@
     *** Companion;
 }
 -keepclasseswithmembers class eu.kanade.** {
+    kotlinx.serialization.KSerializer serializer(...);
+}
+
+# MangaFire key payloads and Provider HTTP envelopes live under tachiyomi.**.
+-keep,includedescriptorclasses class tachiyomi.**$$serializer { *; }
+-keepclassmembers class tachiyomi.** {
+    *** Companion;
+}
+-keepclasseswithmembers class tachiyomi.** {
     kotlinx.serialization.KSerializer serializer(...);
 }
 

@@ -19,11 +19,13 @@ class MangaFireV2KeyHookTest {
         val hookFile = Files.createTempFile("mangafire-hook", ".js")
         val triggerFile = Files.createTempFile("mangafire-trigger", ".js")
         val publishFile = Files.createTempFile("mangafire-publish", ".js")
+        val statusFile = Files.createTempFile("mangafire-status", ".js")
         hookFile.writeText(MangaFireV2KeyHook.DOCUMENT_START)
         triggerFile.writeText(
             MangaFireV2KeyHook.trigger("https://mangafire.to/assets/polyfill-fixture.js"),
         )
         publishFile.writeText(MangaFireV2KeyHook.PUBLISH)
+        statusFile.writeText(MangaFireV2KeyHook.STATUS)
         try {
             val process = ProcessBuilder(
                 node,
@@ -31,6 +33,7 @@ class MangaFireV2KeyHookTest {
                 hookFile.toString(),
                 triggerFile.toString(),
                 publishFile.toString(),
+                statusFile.toString(),
             )
                 .redirectErrorStream(true)
                 .start()
@@ -45,6 +48,7 @@ class MangaFireV2KeyHookTest {
             Files.deleteIfExists(hookFile)
             Files.deleteIfExists(triggerFile)
             Files.deleteIfExists(publishFile)
+            Files.deleteIfExists(statusFile)
         }
     }
 

@@ -81,6 +81,7 @@ object MangaFireV2KeyHook {
             aes: !!keys['AES-GCM'],
             prefix: !!state.prefix,
             bridge: typeof bridge !== 'undefined',
+            bridgeFn: typeof bridge !== 'undefined' && typeof bridge.postMessage === 'function',
             trigger: state.trigger || null,
             scriptFrom: state.scriptFrom || null
           });
@@ -99,12 +100,19 @@ object MangaFireV2KeyHook {
           if (!state.prefix || !keys.HMAC || !keys['AES-GCM'] || typeof bridge === 'undefined') {
             return 'NOT_READY';
           }
-          bridge.postMessage(JSON.stringify({
-            prefix: state.prefix,
-            sign: keys.HMAC,
-            data: keys['AES-GCM']
-          }));
-          return 'PUBLISHED';
+          if (typeof bridge.postMessage !== 'function') {
+            return 'BRIDGE_MISSING';
+          }
+          try {
+            bridge.postMessage(JSON.stringify({
+              prefix: state.prefix,
+              sign: keys.HMAC,
+              data: keys['AES-GCM']
+            }));
+            return 'PUBLISHED';
+          } catch (e) {
+            return 'BRIDGE_CALL_FAILED';
+          }
         })();
     """
 

@@ -179,17 +179,23 @@ class DefaultProviderHttpHostService(
         if (extra.isEmpty()) return request
         val url = request.url.toHttpUrlOrNull()
         val cookieHeader = extra.entries.firstOrNull { it.key.equals("Cookie", ignoreCase = true) }?.value
-        if (url != null && !cookieHeader.isNullOrBlank()) {
-            val cookies = cookieHeader.split(';').mapNotNull { part ->
-                Cookie.parse(url, part.trim())
-            }
-            if (cookies.isNotEmpty()) cookieJar.saveFromResponse(url, cookies)
+        val parsedCookies = if (url != null && !cookieHeader.isNullOrBlank()) {
+            cookieHeader.split(';').mapNotNull { part -> Cookie.parse(url, part.trim()) }
+        } else {
+            emptyList()
+        }
+        if (url != null && parsedCookies.isNotEmpty()) {
+            cookieJar.saveFromResponse(url, parsedCookies)
         }
         val headers = request.headers.toMutableMap()
         extra.forEach { (name, value) ->
             if (value.isNotBlank() && !name.equals("Cookie", ignoreCase = true)) {
                 headers[name] = value
             }
+        }
+        // Cookie.parse can drop a clearance cookie that CookieManager already accepted.
+        if (!cookieHeader.isNullOrBlank() && parsedCookies.isEmpty()) {
+            headers["Cookie"] = cookieHeader
         }
         return request.copy(headers = headers)
     }

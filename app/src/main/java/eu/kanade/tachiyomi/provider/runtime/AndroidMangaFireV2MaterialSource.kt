@@ -8,6 +8,7 @@ import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.annotation.Keep
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import kotlinx.coroutines.CancellationException
@@ -203,6 +204,7 @@ class AndroidMangaFireV2MaterialSource(
                 pageFinished = snapshot?.pageFinished,
                 importKeyCalls = snapshot?.calls,
                 bridgeReceived = snapshot?.bridgeReceived,
+                bridgeFn = snapshot?.bridgeFn,
                 jsError = snapshot?.jsError,
                 strategy = snapshot?.strategy,
                 subtle = snapshot?.subtle,
@@ -235,6 +237,7 @@ class AndroidMangaFireV2MaterialSource(
             pageFinished = lastExtractSnapshot.get()?.pageFinished,
             importKeyCalls = lastExtractSnapshot.get()?.calls,
             bridgeReceived = true,
+            bridgeFn = lastExtractSnapshot.get()?.bridgeFn,
             jsError = lastExtractSnapshot.get()?.jsError,
             strategy = lastExtractSnapshot.get()?.strategy,
             subtle = lastExtractSnapshot.get()?.subtle,
@@ -258,6 +261,7 @@ class AndroidMangaFireV2MaterialSource(
         val pageFinished: Boolean,
         val calls: Int,
         val bridgeReceived: Boolean,
+        val bridgeFn: Boolean,
         val jsError: MangaFireV2MaterialDiagnostic.JsError,
         val strategy: MangaFireV2MaterialDiagnostic.Strategy,
         val subtle: Boolean,
@@ -336,6 +340,7 @@ class AndroidMangaFireV2MaterialSource(
                     pageFinished = pageFinished.get(),
                     calls = status?.calls ?: 0,
                     bridgeReceived = bridgeReceived.get(),
+                    bridgeFn = status?.bridgeFn ?: false,
                     jsError = jsError.get(),
                     strategy = strategy.get(),
                     subtle = status?.subtle ?: false,
@@ -366,7 +371,30 @@ class AndroidMangaFireV2MaterialSource(
                         val status = parseKeyStatus(raw)
                         lastExtractSnapshot.set(snapshot(status))
                         if (status != null && status.hmac && status.aes && status.prefix && status.bridge) {
-                            view.evaluateJavascript(MangaFireV2KeyHook.PUBLISH, null)
+                            if (!status.bridgeFn) {
+                                lastExtractFailure.set(
+                                    MangaFireV2MaterialDiagnostic.Failure.BRIDGE_MISSING,
+                                )
+                                complete(null)
+                                return@evaluateJavascript
+                            }
+                            view.evaluateJavascript(MangaFireV2KeyHook.PUBLISH) { published ->
+                                if (finished.get()) return@evaluateJavascript
+                                when (unquoteStatus(published)) {
+                                    "BRIDGE_MISSING" -> {
+                                        lastExtractFailure.set(
+                                            MangaFireV2MaterialDiagnostic.Failure.BRIDGE_MISSING,
+                                        )
+                                        complete(null)
+                                    }
+                                    "BRIDGE_CALL_FAILED" -> {
+                                        lastExtractFailure.set(
+                                            MangaFireV2MaterialDiagnostic.Failure.BRIDGE_CALL_FAILED,
+                                        )
+                                        complete(null)
+                                    }
+                                }
+                            }
                         } else if (pageFinished.get() && triggered.compareAndSet(false, true)) {
                             strategy.set(MangaFireV2MaterialDiagnostic.Strategy.MODULE_TRIGGER)
                             // evaluateJavascript does not await the async trigger. The poll reads
@@ -416,12 +444,9 @@ class AndroidMangaFireV2MaterialSource(
                             )
                         }
                         view.addJavascriptInterface(
-                            object {
-                                @JavascriptInterface
-                                fun postMessage(payload: String?) {
-                                    bridgeReceived.set(true)
-                                    complete(payload?.takeIf { it.length <= MAX_PAYLOAD_CHARS })
-                                }
+                            MangaFireV2KeyBridge { payload ->
+                                bridgeReceived.set(true)
+                                complete(payload?.takeIf { it.length <= MAX_PAYLOAD_CHARS })
                             },
                             "bridge",
                         )
@@ -447,6 +472,7 @@ class AndroidMangaFireV2MaterialSource(
 
                             override fun onPageFinished(view: WebView?, url: String?) {
                                 pageFinished.set(true)
+                                runCatching { android.webkit.CookieManager.getInstance().flush() }
                                 if (view != null) poll(view)
                             }
 
@@ -477,22 +503,30 @@ class AndroidMangaFireV2MaterialSource(
         }
         if (payload == null) {
             val snapshot = lastExtractSnapshot.get()
-            lastExtractFailure.set(
-                when {
-                    snapshot == null || !snapshot.pageFinished ->
-                        MangaFireV2MaterialDiagnostic.Failure.WEBVIEW_FAILED
-                    !snapshot.subtle -> MangaFireV2MaterialDiagnostic.Failure.SUBTLE_UNAVAILABLE
-                    snapshot.calls <= 0 -> MangaFireV2MaterialDiagnostic.Failure.IMPORT_KEY_NOT_CALLED
-                    snapshot.trigger == MangaFireV2MaterialDiagnostic.Trigger.NO_SCRIPT ->
-                        MangaFireV2MaterialDiagnostic.Failure.TRIGGER_NO_SCRIPT
-                    snapshot.trigger == MangaFireV2MaterialDiagnostic.Trigger.NO_SIGN_EXPORT ->
-                        MangaFireV2MaterialDiagnostic.Failure.TRIGGER_NO_SIGN_EXPORT
-                    snapshot.trigger == MangaFireV2MaterialDiagnostic.Trigger.SIGN_FAILED ->
-                        MangaFireV2MaterialDiagnostic.Failure.TRIGGER_SIGN_FAILED
-                    !snapshot.bridgeReceived -> MangaFireV2MaterialDiagnostic.Failure.KEY_EXTRACT_TIMEOUT
-                    else -> MangaFireV2MaterialDiagnostic.Failure.KEY_EXTRACT_TIMEOUT
-                },
-            )
+            if (lastExtractFailure.get() == null) {
+                lastExtractFailure.set(
+                    when {
+                        snapshot == null || !snapshot.pageFinished ->
+                            MangaFireV2MaterialDiagnostic.Failure.WEBVIEW_FAILED
+                        !snapshot.subtle -> MangaFireV2MaterialDiagnostic.Failure.SUBTLE_UNAVAILABLE
+                        snapshot.calls <= 0 -> MangaFireV2MaterialDiagnostic.Failure.IMPORT_KEY_NOT_CALLED
+                        snapshot.trigger == MangaFireV2MaterialDiagnostic.Trigger.NO_SCRIPT ->
+                            MangaFireV2MaterialDiagnostic.Failure.TRIGGER_NO_SCRIPT
+                        snapshot.trigger == MangaFireV2MaterialDiagnostic.Trigger.NO_SIGN_EXPORT ->
+                            MangaFireV2MaterialDiagnostic.Failure.TRIGGER_NO_SIGN_EXPORT
+                        snapshot.trigger == MangaFireV2MaterialDiagnostic.Trigger.SIGN_FAILED ->
+                            MangaFireV2MaterialDiagnostic.Failure.TRIGGER_SIGN_FAILED
+                        snapshot.jsError == MangaFireV2MaterialDiagnostic.JsError.BRIDGE_MISSING ||
+                            (
+                                snapshot.bridgeReceived.not() && snapshot.bridgeFn.not() &&
+                                    snapshot.hmac && snapshot.aes && snapshot.prefix
+                                ) ->
+                            MangaFireV2MaterialDiagnostic.Failure.BRIDGE_MISSING
+                        !snapshot.bridgeReceived -> MangaFireV2MaterialDiagnostic.Failure.KEY_EXTRACT_TIMEOUT
+                        else -> MangaFireV2MaterialDiagnostic.Failure.KEY_EXTRACT_TIMEOUT
+                    },
+                )
+            }
         }
         return payload
     }
@@ -504,6 +538,7 @@ class AndroidMangaFireV2MaterialSource(
         val aes: Boolean,
         val prefix: Boolean,
         val bridge: Boolean,
+        val bridgeFn: Boolean,
         val trigger: MangaFireV2MaterialDiagnostic.Trigger?,
         val scriptFrom: MangaFireV2MaterialDiagnostic.ScriptFrom?,
     )
@@ -520,6 +555,7 @@ class AndroidMangaFireV2MaterialSource(
             flag("aes"),
             flag("prefix"),
             flag("bridge"),
+            flag("bridgeFn"),
             parseTrigger(jsonField(json, "trigger")),
             parseScriptFrom(jsonField(json, "scriptFrom")),
         )
@@ -566,6 +602,7 @@ class AndroidMangaFireV2MaterialSource(
         pageFinished: Boolean? = null,
         importKeyCalls: Int? = null,
         bridgeReceived: Boolean? = null,
+        bridgeFn: Boolean? = null,
         jsError: MangaFireV2MaterialDiagnostic.JsError? = null,
         strategy: MangaFireV2MaterialDiagnostic.Strategy? = null,
         subtle: Boolean? = null,
@@ -587,6 +624,7 @@ class AndroidMangaFireV2MaterialSource(
             pageFinished,
             importKeyCalls,
             bridgeReceived,
+            bridgeFn,
             jsError,
             strategy,
             subtle,
@@ -610,6 +648,7 @@ class AndroidMangaFireV2MaterialSource(
         pageFinished: Boolean? = null,
         importKeyCalls: Int? = null,
         bridgeReceived: Boolean? = null,
+        bridgeFn: Boolean? = null,
         jsError: MangaFireV2MaterialDiagnostic.JsError? = null,
         strategy: MangaFireV2MaterialDiagnostic.Strategy? = null,
         subtle: Boolean? = null,
@@ -633,6 +672,7 @@ class AndroidMangaFireV2MaterialSource(
                     pageFinished = pageFinished,
                     importKeyCalls = importKeyCalls,
                     bridgeReceived = bridgeReceived,
+                    bridgeFn = bridgeFn,
                     jsError = jsError,
                     strategy = strategy,
                     subtle = subtle,
@@ -658,5 +698,16 @@ class AndroidMangaFireV2MaterialSource(
         const val HOME_ORIGIN = "https://mangafire.to"
         const val EXTRACT_TIMEOUT_MS = 45_000L
         const val POLL_MS = 500L
+    }
+}
+
+@Keep
+internal class MangaFireV2KeyBridge(
+    private val onPayload: (String?) -> Unit,
+) {
+    @Keep
+    @JavascriptInterface
+    fun postMessage(payload: String?) {
+        onPayload(payload)
     }
 }

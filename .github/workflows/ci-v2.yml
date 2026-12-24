@@ -109,6 +109,7 @@ jobs:
           python3 .github/scripts/test_native_package_gate.py
           python3 .github/scripts/test_mangaall_future_host_grant_gate.py
           python3 .github/scripts/test_apk_lane.py
+          python3 .github/scripts/test_verify_javascript_interface_keep.py
           python3 .github/scripts/test_extension_fixture.py
           python3 .github/scripts/test_identity_contract.py
           python3 .github/scripts/test_inherited_application_updater_removal.py
@@ -548,6 +549,10 @@ jobs:
           python3 .github/scripts/native_package_gate.py \
             --apk-root app/build/outputs/apk/release \
             --zipalign "$zipalign"
+          python3 .github/scripts/verify_javascript_interface_keep.py \
+            --usage app/build/outputs/mapping/release/usage.txt \
+            --mapping app/build/outputs/mapping/release/mapping.txt \
+            --apk app/build/outputs/apk/release/app-arm64-v8a-release.apk
 
   release:
     name: Release Compile
@@ -579,6 +584,10 @@ jobs:
           delays=(60 120)
           for attempt in 0 1 2; do
             if ./gradlew assembleRelease -Penable-updater 2>&1 | tee "$build_log"; then
+              python3 .github/scripts/verify_javascript_interface_keep.py \
+                --usage app/build/outputs/mapping/release/usage.txt \
+                --mapping app/build/outputs/mapping/release/mapping.txt \
+                --apk app/build/outputs/apk/release/app-arm64-v8a-release.apk
               exit 0
             else
               status=$?
