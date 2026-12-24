@@ -6,6 +6,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import tachiyomi.core.common.preference.PreferenceStore
@@ -24,5 +25,6 @@ class AppStartupInstrumentedTest {
         assertNotNull(Injekt.get<PreferenceStore>())
         val manager = app.graph.providerRepositoryManager
         assertSame(manager, app.graph.providerRepositoryManager)
+        assertTrue(manager.repositories().none { it.enrollment.indexUrl.contains("/fix/smoke18-") })
     }
 }
