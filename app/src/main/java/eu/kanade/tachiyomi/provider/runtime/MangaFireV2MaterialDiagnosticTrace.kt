@@ -5,9 +5,9 @@ import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttributeValue
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticEventName
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticMangaFireMaterialFailure
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticMangaFireMaterialJsError
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticMangaFireMaterialScriptFrom
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticMangaFireMaterialSource
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticMangaFireMaterialStage
-import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticMangaFireMaterialScriptFrom
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticMangaFireMaterialStrategy
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticMangaFireMaterialTrigger
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticOutcome
