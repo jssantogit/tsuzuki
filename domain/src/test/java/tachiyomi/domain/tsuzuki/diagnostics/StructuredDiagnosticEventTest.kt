@@ -1096,6 +1096,7 @@ class StructuredDiagnosticEventTest {
             subsystem = DiagnosticSubsystem.NETWORK,
             name = DiagnosticEventName.MANGAFIRE_V2_MATERIAL,
             sessionId = "d2719c3b-4518-4d6b-9b09-2834381a322c",
+            operationId = null,
             stage = DiagnosticStage.READ,
             outcome = DiagnosticOutcome.FAILED,
             durationMillis = 1_200L,

@@ -47,6 +47,7 @@ internal fun MangaFireV2MaterialDiagnostic.toStructuredDiagnosticEvent(
         subsystem = DiagnosticSubsystem.NETWORK,
         name = DiagnosticEventName.MANGAFIRE_V2_MATERIAL,
         sessionId = sessionId,
+        operationId = null,
         stage = DiagnosticStage.READ,
         outcome = when (phase) {
             MangaFireV2MaterialDiagnostic.Phase.STARTED -> DiagnosticOutcome.STARTED
