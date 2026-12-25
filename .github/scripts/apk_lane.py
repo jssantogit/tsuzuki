@@ -46,6 +46,7 @@ RULES = (
     (
         (
             "main",
+            "fix/smoke18-startup-only-20261224",
             "design/default-skin-consolidation",
             "tsuzuki/bootstrap",
             "feat/issue-155-independent-chapter-inventory",
