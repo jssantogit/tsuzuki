@@ -215,6 +215,7 @@ class CanonicalTitleScreenModel(
         }
         this.canonicalTitleId = canonicalTitleId
         reconciledReloadOperation?.cancel()
+        if (previousTitleId == canonicalTitleId) operation?.takeIf { it.isActive }?.let { return it }
         operation?.cancel()
         operation = viewModelScope.launch {
             val alreadyLoaded = (_state.value as? CanonicalTitleScreenState.Loaded)
@@ -642,15 +643,11 @@ class CanonicalTitleScreenModel(
         try {
             val refreshResults = coroutineScope {
                 val chapterRefresh = async(computationDispatcher) {
-                    refreshChapterEvidence.executeProgressively(
-                        canonicalTitleId = canonicalTitleId,
-                        forceRefresh = forceChapterRefresh,
-                        onStageReconciled = {
-                            withContext(Dispatchers.Main.immediate) {
-                                publishChapterRefreshStage(canonicalTitleId, trace)
-                            }
-                        },
-                    ).exceptionOrNull()
+                    TitleRefreshes.start(refreshChapterEvidence, canonicalTitleId, forceChapterRefresh).observe {
+                        withContext(Dispatchers.Main.immediate) {
+                            publishChapterRefreshStage(canonicalTitleId, trace)
+                        }
+                    }.exceptionOrNull()
                 }
                 val metadataRefresh = async(computationDispatcher) {
                     // A provider can take much longer than the chapter budget to answer.

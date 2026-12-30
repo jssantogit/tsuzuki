@@ -54,6 +54,7 @@ import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
 import eu.kanade.tachiyomi.ui.reader.viewer.Viewer
 import eu.kanade.tachiyomi.ui.tsuzuki.content.SelectionResult
+import eu.kanade.tachiyomi.ui.tsuzuki.detail.TitleRefreshes
 import eu.kanade.tachiyomi.util.chapter.filterDownloaded
 import eu.kanade.tachiyomi.util.chapter.removeDuplicates
 import eu.kanade.tachiyomi.util.editCover
@@ -104,6 +105,7 @@ import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.source.model.StubSource
 import tachiyomi.domain.source.service.SourceManager
+import tachiyomi.domain.tsuzuki.chapter.evidence.RefreshChapterEvidence
 import tachiyomi.domain.tsuzuki.chapter.interactor.RefreshCanonicalChapters
 import tachiyomi.domain.tsuzuki.chapter.interactor.RepairZeroPlaceholderChapterSemantics
 import tachiyomi.domain.tsuzuki.chapter.model.CanonicalChapter
@@ -113,8 +115,10 @@ import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttribute
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticAttributeValue
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticEventName
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticOutcome
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticProviderPageFailureStage
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticProviderReaderIdentityRejectionReason
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticProviderReaderOptionRejectionReason
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticReaderAuthorizationReason
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticSeverity
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticStage
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticSubsystem
@@ -174,6 +178,7 @@ class ReaderViewModel(
     private val canonicalTitleRepository: CanonicalTitleRepository,
     private val sourceTitleMappingRepository: SourceTitleMappingRepository,
     private val refreshCanonicalChapters: RefreshCanonicalChapters,
+    private val refreshChapterEvidence: RefreshChapterEvidence,
     private val repairZeroPlaceholderChapterSemantics: RepairZeroPlaceholderChapterSemantics,
     private val prepareCanonicalChapterForReader: PrepareCanonicalChapterForReader,
     private val resolveProviderChapterReading: ResolveProviderChapterReading,
@@ -1244,6 +1249,14 @@ class ReaderViewModel(
                                         DiagnosticProviderReaderOptionRejectionReason.valueOf(rejection.reason.name),
                                     ),
                                 )
+                                rejection.authorizationReason?.let {
+                                    put(
+                                        DiagnosticAttribute.READER_AUTHORIZATION_REASON,
+                                        DiagnosticAttributeValue.Code(
+                                            DiagnosticReaderAuthorizationReason.valueOf(it.name),
+                                        ),
+                                    )
+                                }
                                 rejection.identityReason?.let {
                                     put(
                                         DiagnosticAttribute.PROVIDER_READER_IDENTITY_REJECTION_REASON,
@@ -1367,6 +1380,20 @@ class ReaderViewModel(
                                 }
                             },
                         )
+                        if (result.error.pageFailureStage ==
+                            DiagnosticProviderPageFailureStage.READER_404_ID_NOT_LISTED &&
+                            option.contentSourceId == "mangafire"
+                        ) {
+                            mutableState.update { current ->
+                                current.copy(
+                                    providerSourceOptions = current.providerSourceOptions.filterNot {
+                                        it.readerSourceKey == option.readerSourceKey
+                                    },
+                                )
+                            }
+                            TitleRefreshes.start(refreshChapterEvidence, selector.canonicalTitleId, force = true)
+                            refreshProviderSourceOptions(option.canonicalChapterId)
+                        }
                         error("Selected MangaAll chapter source is unavailable")
                     }
                 }

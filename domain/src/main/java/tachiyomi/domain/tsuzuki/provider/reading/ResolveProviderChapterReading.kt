@@ -23,6 +23,7 @@ import tachiyomi.domain.tsuzuki.chapter.model.CanonicalChapter
 import tachiyomi.domain.tsuzuki.chapter.model.CanonicalChapterIdentity
 import tachiyomi.domain.tsuzuki.chapter.model.CanonicalChapterType
 import tachiyomi.domain.tsuzuki.chapter.repository.CanonicalChapterRepository
+import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticProviderPageFailureStage
 import tachiyomi.domain.tsuzuki.provider.ProviderCapabilities
 import tachiyomi.domain.tsuzuki.provider.ProviderId
 import tachiyomi.domain.tsuzuki.provider.ProviderLifecycleStatus
@@ -156,6 +157,7 @@ enum class ProviderReadingIdentityRejectionReason {
 
 /** Closed causes for individual mapped rows, even if another source is readable. */
 enum class ProviderReadingOptionRejectionReason {
+    STALE_CHAPTER_MAPPING,
     CHAPTER_IDENTITY_REJECTED,
     MISSING_CHAPTER_KEY,
     SOURCE_NOT_AUTHORIZED,
@@ -231,6 +233,8 @@ class ResolveProviderChapterReading(
     private val chapterLabelParser: ParseCanonicalChapterLabel = ParseCanonicalChapterLabel(),
     private val volumeParser: ParseCanonicalChapterVolume = ParseCanonicalChapterVolume(),
 ) {
+
+    private val missingChapters = MissingChapterObservations.shared
 
     suspend fun options(canonicalChapterId: String): List<ProviderChapterReadingOption> =
         evaluateOptions(canonicalChapterId)
@@ -567,6 +571,9 @@ class ResolveProviderChapterReading(
                         else -> ProviderReadingOptionRejectionReason.SOURCE_KEY_OR_FACET_REJECTED
                     }
                     return@mapNotNull reject(persisted, reason)
+                }
+                if (missingChapters.contains(persisted.evidence.id, persisted.evidence.observedAt)) {
+                    return@mapNotNull reject(persisted, ProviderReadingOptionRejectionReason.STALE_CHAPTER_MAPPING)
                 }
                 val accessBlock = sourceAccessBlock(ref, registrations)
                 if (accessBlock != null) {
@@ -980,6 +987,15 @@ class ResolveProviderChapterReading(
             return ProviderCallResult.Failure(reason.toProviderError())
         }
 
+        val before = if (current.contentSourceId == "mangafire") {
+            evidenceRepository.getByProducerExternalKey(
+                ProducerKind.PROVIDER,
+                current.bindingRef().evidenceProducerId(),
+                current.providerChapterId,
+            )?.takeIf { it.mappedCanonicalChapterId == current.canonicalChapterId }?.evidence
+        } else {
+            null
+        }
         val result = gateway.pages(
             providerId = current.providerId,
             request = ProviderReadingPagesRequest(
@@ -987,6 +1003,11 @@ class ResolveProviderChapterReading(
                 providerChapterId = current.providerChapterId,
             ),
         )
+        if (before != null && result is ProviderCallResult.Failure &&
+            result.error.pageFailureStage == DiagnosticProviderPageFailureStage.READER_404_ID_NOT_LISTED
+        ) {
+            missingChapters.record(before.id, before.observedAt)
+        }
         if (result is ProviderCallResult.Success &&
             options(current.canonicalChapterId).none {
                 it.copy(scanlationGroup = null) == current.copy(scanlationGroup = null)
@@ -1217,4 +1238,28 @@ class ResolveProviderChapterReading(
                 retryable = false,
             ),
         )
+}
+
+/** A filtered inventory cannot justify destroying history. Only suppress the failed observation. */
+internal class MissingChapterObservations(private val now: () -> Long = System::nanoTime) {
+    private val entries = linkedMapOf<Pair<String, Long>, Long>()
+
+    fun record(id: String, observedAt: Long) {
+        synchronized(entries) {
+            entries[id to observedAt] = now()
+            if (entries.size > 256) entries.remove(entries.keys.first())
+        }
+    }
+
+    fun contains(id: String, observedAt: Long): Boolean = synchronized(entries) {
+        val key = id to observedAt
+        val started = entries[key] ?: return@synchronized false
+        if (now() - started < 15L * 60 * 1_000_000_000) return@synchronized true
+        entries.remove(key)
+        false
+    }
+
+    companion object {
+        val shared = MissingChapterObservations()
+    }
 }

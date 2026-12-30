@@ -264,6 +264,7 @@ enum class DiagnosticAttribute {
     PROVIDER_READER_MAPPED_SOURCE_INELIGIBILITY_REASON,
     PROVIDER_READER_MAPPED_MISSING_PROVIDER_FAMILY,
     PROVIDER_READER_NO_MATCH_REASON,
+    READER_AUTHORIZATION_REASON,
     PROVIDER_READER_IDENTITY_REJECTION_REASON,
     PROVIDER_READER_OPTION_REJECTION_REASON,
     READER_KNOWN_WORK_COUNT,
@@ -708,6 +709,7 @@ enum class DiagnosticProviderHttpFailure : DiagnosticSafeCode {
 // An allowlisted, content-free source family only for the single MangaAll
 // provider. Never store raw request hosts, paths, tokens, query or response.
 enum class DiagnosticProviderReaderOptionRejectionReason : DiagnosticSafeCode {
+    STALE_CHAPTER_MAPPING,
     CHAPTER_IDENTITY_REJECTED,
     MISSING_CHAPTER_KEY,
     SOURCE_NOT_AUTHORIZED,
@@ -1000,6 +1002,21 @@ enum class DiagnosticProviderReaderNoMatchReason : DiagnosticSafeCode {
     NO_ELIGIBLE_MAPPED_SOURCE,
     UNVERIFIED_EARLY_TITLE,
     IDENTITY_REJECTED,
+}
+
+enum class DiagnosticReaderAuthorizationReason : DiagnosticSafeCode {
+    BINDING_UNAVAILABLE,
+    BIBLIOGRAPHIC_REVALIDATION_REQUIRED,
+    FOREIGN_CANONICAL_OWNERSHIP,
+    WORK_IDENTITY_NOT_CORROBORATED,
+    EDITION_NOT_ELIGIBLE,
+    PROVIDER_NOT_REGISTERED,
+    PROVIDER_NOT_ENABLED,
+    PROVIDER_RUNTIME_UNSUPPORTED,
+    READING_CAPABILITY_MISSING,
+    FACET_UNAVAILABLE,
+    LANGUAGE_UNSUPPORTED,
+    SOURCE_REFERENCE_NOT_CURRENT,
 }
 
 /** First failing Reader identity invariant for a mapped source (no source-authored text). */
@@ -1623,6 +1640,8 @@ object StructuredDiagnosticSanitizer {
                 ?.takeIf { it.value is DiagnosticProviderReaderMappedMissingProviderFamily }
         DiagnosticAttribute.PROVIDER_READER_NO_MATCH_REASON -> (value as? DiagnosticAttributeValue.Code)
             ?.takeIf { it.value is DiagnosticProviderReaderNoMatchReason }
+        DiagnosticAttribute.READER_AUTHORIZATION_REASON -> (value as? DiagnosticAttributeValue.Code)
+            ?.takeIf { it.value is DiagnosticReaderAuthorizationReason }
         DiagnosticAttribute.PROVIDER_READER_IDENTITY_REJECTION_REASON -> (value as? DiagnosticAttributeValue.Code)
             ?.takeIf { it.value is DiagnosticProviderReaderIdentityRejectionReason }
         DiagnosticAttribute.PROVIDER_READER_OPTION_REJECTION_REASON -> (value as? DiagnosticAttributeValue.Code)
