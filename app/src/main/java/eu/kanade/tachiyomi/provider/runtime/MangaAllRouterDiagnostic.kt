@@ -197,7 +197,10 @@ internal fun decodeMangaAllRouterDiagnostic(
             else -> null
         }
         val pageFailure = text("pageFailureStage")?.let {
-            require(source == "mangadex" && stage == DiagnosticStage.READER && outcome == DiagnosticOutcome.FAILED)
+            require(stage == DiagnosticStage.READER && outcome == DiagnosticOutcome.FAILED)
+            val staleFire = source == "mangafire" && it == "STALE_CHAPTER_MAPPING" &&
+                status == 404L && code == "HTTP_ERROR"
+            require(source == "mangadex" || staleFire)
             DiagnosticProviderPageFailureStage.valueOf(it)
         }
         StructuredDiagnosticEvent(

@@ -85,7 +85,7 @@ class MangaAllInventoryContinuationCacheTest {
             .cachedEnvelope(http) shouldBe null
         requireNotNull(cache.open(request.copy(artifactVersionCode = 20), input(cursor), nextBytes))
             .cachedEnvelope(http) shouldBe null
-        cache.open(request.copy(artifactVersionCode = 21), input(cursor), nextBytes) shouldBe null
+        cache.open(request.copy(artifactVersionCode = 22), input(cursor), nextBytes) shouldBe null
     }
 
     @Test

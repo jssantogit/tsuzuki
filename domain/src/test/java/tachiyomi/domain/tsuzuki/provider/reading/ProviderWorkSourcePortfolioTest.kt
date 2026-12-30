@@ -822,9 +822,11 @@ class ProviderWorkSourcePortfolioTest {
             reasons(candidate, 19L) shouldBe emptySet()
             // Candidate evidence alone cannot grant reader access or promote a chapter.
             trusted(candidate, 20L) shouldBe listOf(candidate)
+            trusted(candidate, 21L) shouldBe listOf(candidate)
             reasons(candidate, 20L) shouldBe emptySet()
-            trusted(candidate, 21L) shouldBe emptyList()
-            reasons(candidate, 21L) shouldBe setOf(ProviderWorkSourceTrustRejectionReason.UNSUPPORTED_SOURCE)
+            reasons(candidate, 21L) shouldBe emptySet()
+            trusted(candidate, 22L) shouldBe emptyList()
+            reasons(candidate, 22L) shouldBe setOf(ProviderWorkSourceTrustRejectionReason.UNSUPPORTED_SOURCE)
 
             val incomplete = candidate.copy(
                 detailOutcome = ProviderWorkDetailOutcome.DETAIL_FAILED,
@@ -837,12 +839,14 @@ class ProviderWorkSourcePortfolioTest {
             )
             trusted(incomplete) shouldBe emptyList()
             trusted(incomplete, 20L) shouldBe emptyList()
+            trusted(incomplete, 21L) shouldBe emptyList()
             reasons(incomplete) shouldBe setOf(
                 ProviderWorkSourceTrustRejectionReason.DETAIL_FAILED,
                 ProviderWorkSourceTrustRejectionReason.AUTHOR_MISSING,
                 ProviderWorkSourceTrustRejectionReason.COVERAGE_UNKNOWN,
             )
             reasons(incomplete, 20L) shouldBe reasons(incomplete)
+            reasons(incomplete, 21L) shouldBe reasons(incomplete)
             val verified = ProviderWorkSourcePortfolio.assess(
                 provider,
                 facet,

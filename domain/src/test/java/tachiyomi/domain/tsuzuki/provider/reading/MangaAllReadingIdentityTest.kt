@@ -327,7 +327,8 @@ class MangaAllReadingIdentityTest {
                 MangaAllReadingIdentity.supportsSourceLanguage(source, language, 19L) shouldBe (language in allowed)
                 // Format compatibility is not authority to activate a provider package.
                 MangaAllReadingIdentity.supportsSourceLanguage(source, language, 20L) shouldBe (language in allowed)
-                MangaAllReadingIdentity.supportsSourceLanguage(source, language, 21L) shouldBe false
+                MangaAllReadingIdentity.supportsSourceLanguage(source, language, 21L) shouldBe (language in allowed)
+                MangaAllReadingIdentity.supportsSourceLanguage(source, language, 22L) shouldBe false
             }
         }
 
@@ -352,12 +353,17 @@ class MangaAllReadingIdentityTest {
             MangaAllReadingIdentity.accepts(ref, chapter, "en", 19L) shouldBe true
             MangaAllReadingIdentity.accepts(ref, chapter, "es", 19L) shouldBe false
             MangaAllReadingIdentity.supportsRequestedLanguage(ref, 20L) shouldBe true
+            MangaAllReadingIdentity.supportsRequestedLanguage(ref, 21L) shouldBe true
             MangaAllReadingIdentity.accepts(ref, chapter, "en", 20L) shouldBe true
+            MangaAllReadingIdentity.accepts(ref, chapter, "en", 21L) shouldBe true
             MangaAllReadingIdentity.accepts(ref, chapter, "es", 20L) shouldBe false
+            MangaAllReadingIdentity.accepts(ref, chapter, "es", 21L) shouldBe false
             MangaAllReadingIdentity.accepts(ref, chapter, null, 20L) shouldBe false
+            MangaAllReadingIdentity.accepts(ref, chapter, null, 21L) shouldBe false
             MangaAllReadingIdentity.accepts(ref, "unknown:chapter", "en", 20L) shouldBe false
-            MangaAllReadingIdentity.supportsRequestedLanguage(ref, 21L) shouldBe false
-            MangaAllReadingIdentity.accepts(ref, chapter, "en", 21L) shouldBe false
+            MangaAllReadingIdentity.accepts(ref, "unknown:chapter", "en", 21L) shouldBe false
+            MangaAllReadingIdentity.supportsRequestedLanguage(ref, 22L) shouldBe false
+            MangaAllReadingIdentity.accepts(ref, chapter, "en", 22L) shouldBe false
         }
     }
 

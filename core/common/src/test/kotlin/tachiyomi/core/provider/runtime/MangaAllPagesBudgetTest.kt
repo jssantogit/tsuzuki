@@ -18,7 +18,7 @@ class MangaAllPagesBudgetTest {
 
     @Test
     fun `reviewed page capability reserves Host and script completion inside smoke deadline`() {
-        for (version in listOf(19L, 20L)) {
+        for (version in listOf(19L, 20L, 21L)) {
             val reviewed = request.copy(artifactVersionCode = version)
             val limits = configure(reviewed)
             limits.wallClockTimeoutMs shouldBe 8_500L
@@ -38,7 +38,7 @@ class MangaAllPagesBudgetTest {
         for (other in listOf(
             request.copy(providerId = "org.example.reader"),
             request.copy(artifactVersionCode = 18),
-            request.copy(artifactVersionCode = 21),
+            request.copy(artifactVersionCode = 22),
             request.copy(capabilityId = "reading.lookup"),
             request.copy(capabilityId = "reading.chapters"),
             request.copy(capabilityVersion = 2),

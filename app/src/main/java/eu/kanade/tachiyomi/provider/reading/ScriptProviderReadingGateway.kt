@@ -169,7 +169,7 @@ class ScriptProviderReadingGateway internal constructor(
         artifactVersionCode: Long,
     ): ProviderReadingSourceAccessBlockReason? =
         if (!hasMangaFireV2MaterialSource &&
-            artifactVersionCode in 19L..20L &&
+            artifactVersionCode in 19L..21L &&
             MangaAllReadingIdentity.sourceId(binding) == "mangafire" &&
             MangaAllReadingIdentity.supportsRequestedLanguage(binding, artifactVersionCode)
         ) {
@@ -219,7 +219,7 @@ class ScriptProviderReadingGateway internal constructor(
             val policy = ProviderHostInvocationPolicy.fromManifest(
                 manifest = active.parsed.manifest,
                 invocationId = invocationIdFactory(),
-            ).enableMangaAllCode20(active.parsed.manifest).forCapability(capability.id)
+            ).enableMangaAllCode20And21(active.parsed.manifest).forCapability(capability.id)
             ProviderHostModule.MANGAALL_CHAPTER_SNAPSHOT in policy.allowedHostModules() &&
                 facetId in policy.mangaAllChapterSnapshotLanguages &&
                 registry.registration(providerId) == registration
@@ -602,7 +602,7 @@ class ScriptProviderReadingGateway internal constructor(
             ProviderHostInvocationPolicy.fromManifest(
                 manifest = active.parsed.manifest,
                 invocationId = invocationId,
-            ).enableMangaAllCode20(active.parsed.manifest).forCapability(capability.id)
+            ).enableMangaAllCode20And21(active.parsed.manifest).forCapability(capability.id)
         } catch (_: Throwable) {
             return malformed()
         }
@@ -614,7 +614,7 @@ class ScriptProviderReadingGateway internal constructor(
         val invocationLimits = if (
             nativeChapterStart &&
             providerId.value == "app.tsuzuki.mangaall" &&
-            active.versionCode in 11L..20L &&
+            active.versionCode in 11L..21L &&
             ProviderHostModule.MANGAALL_CHAPTER_SNAPSHOT in hostPolicy.allowedHostModules() &&
             limits == ProviderRuntimeLimitsDto()
         ) {
@@ -814,10 +814,10 @@ class ScriptProviderReadingGateway internal constructor(
         }
     }
 
-    private fun ProviderHostInvocationPolicy.enableMangaAllCode20(
+    private fun ProviderHostInvocationPolicy.enableMangaAllCode20And21(
         manifest: tachiyomi.core.provider.packageformat.ProviderScriptManifest,
     ): ProviderHostInvocationPolicy {
-        if (manifest.id != "app.tsuzuki.mangaall" || manifest.version.code != 20L || manifest.minHostApi < 2) {
+        if (manifest.id != "app.tsuzuki.mangaall" || manifest.version.code !in 20L..21L || manifest.minHostApi < 2) {
             return this
         }
         val network = manifest.permissions.network

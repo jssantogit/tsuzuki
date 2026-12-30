@@ -47,6 +47,7 @@ RULES = (
         (
             "main",
             "fix/smoke18-startup-only-20261224",
+            "fix/mangaall-code21-reader-20261230",
             "design/default-skin-consolidation",
             "tsuzuki/bootstrap",
             "feat/issue-155-independent-chapter-inventory",

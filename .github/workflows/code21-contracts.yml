@@ -12,4 +12,7 @@ jobs:
         with:
           persist-credentials: false
       - run: |
-          git grep -nE '(\b20L?\b|\b21L?\b|code20|CODE20)' -- '*.kt' '*.py' | grep -Ei 'mangaall|mangafire|providerworksource|providerpackage|scriptprovider|artifactversion|manifest.version|versioncode|chapterSnapshot|version.code' | grep -vE '20[0-9]{2}-|sampleRank|candidate_index' | cut -c1-250 | head -220
+          set -euo pipefail
+          git grep -nE '19L|20L|21L|19\)|20\)' -- '*HostBinder*.kt' '*ProviderHost*.kt' '*MangaAll*Gate*.kt' '*MangaAll*Policy*.kt' '*MangaAll*Permission*.kt' | head -100
+          git grep -l 'pageFailureStage' -- '*Test.kt'
+          python3 .github/scripts/apk_lane.py "$GITHUB_REF_NAME"
