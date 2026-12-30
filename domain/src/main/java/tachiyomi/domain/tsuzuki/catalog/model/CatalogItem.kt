@@ -739,3 +739,19 @@ private fun CatalogItem.evidenceIdentityKeys(): Set<Pair<String, String>> = buil
 // Identity, edition and Reader authority are validated by their own independent contracts.
 fun CatalogItem.allowsPersistentCatalogContent(): Boolean =
     provider.isNotBlank() && providerId.isNotBlank() && title.isNotBlank()
+
+/** Rotate native catalogs within one relevance tier, preserving each provider's ranking. */
+fun List<CatalogItem>.interleaveCatalogProviders(): List<CatalogItem> {
+    if (size < 2 || all { it.provider == first().provider }) return this
+    val queues = groupBy { it.provider }.values.map { it.iterator() }.toMutableList()
+    return buildList(this.size) {
+        while (queues.isNotEmpty()) {
+            val remaining = queues.iterator()
+            while (remaining.hasNext()) {
+                val queue = remaining.next()
+                add(queue.next())
+                if (!queue.hasNext()) remaining.remove()
+            }
+        }
+    }
+}

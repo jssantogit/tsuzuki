@@ -88,8 +88,11 @@ fun secondaryUnrelatedSearchResults(query: String, items: List<CatalogItem>): Li
 /** Stable relevance order. Normalize each row once, not once per sort comparison. */
 fun prioritizeCatalogSearchResults(query: String?, items: List<CatalogItem>): List<CatalogItem> {
     val key = searchTitleKey(query.orEmpty())
-    if (key.isEmpty()) return items
-    return items.map { searchRelevance(key, it) to it }.sortedBy { it.first }.map { it.second }
+    if (key.isEmpty()) return items.interleaveCatalogProviders()
+    return items.groupBy { searchRelevance(key, it) }
+        .toSortedMap()
+        .values
+        .flatMap { it.interleaveCatalogProviders() }
 }
 
 private val NUMBERED_SUFFIX = Regex("\\s*\\(\\s*([0-9]{1,3})\\s*\\)\\s*$")

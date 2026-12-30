@@ -347,6 +347,17 @@ class SearchCatalogTest {
             Result.success(listOfNotNull(ratingsByExternalId[externalId]))
     }
 
+    @Test
+    fun `one provider failure does not hide results from the other integrations`() = runTest {
+        val broken = FakeSearchProvider(Result.failure(IllegalStateException("offline")))
+        val page = CatalogPage(listOf(CatalogItem("mal", "42", "Monster")), false)
+        val other = object : SearchProvider by FakeSearchProvider(Result.success(page)) {
+            override val integrationId = IntegrationId("mal")
+        }
+        val catalog = SearchCatalog(registry(searchProviders = listOf(broken, other)))
+        catalog.awaitBase("Monster").getOrThrow().items.single().provider shouldBe "mal"
+    }
+
     private class FakeSearchProvider(
         var searchResult: Result<CatalogPage> = Result.success(CatalogPage(emptyList(), false)),
     ) : SearchProvider {

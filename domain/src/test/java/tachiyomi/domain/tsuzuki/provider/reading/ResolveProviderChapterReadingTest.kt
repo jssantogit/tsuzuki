@@ -1907,6 +1907,43 @@ class ResolveProviderChapterReadingTest {
         managedResources = managedResources,
     )
 
+    @Test
+    fun `MangaFire revalidates release identity across pages and never substitutes on number alone`() = runBlocking {
+        val ref = ProviderBindingRef(ProviderId("app.tsuzuki.mangaall"), "en", "mangafire:fixture")
+        val saved = providerEvidence(ref.evidenceProducerId(), "mangafire:100").copy(
+            providerMetadata = ProviderEvidenceMetadata(
+                language = "en",
+                scanlationGroup = "official",
+                releaseDateMillis = 91L,
+            ),
+        )
+        val row = ProviderChapterObservation(
+            "mangafire:101",
+            "Chapter 1",
+            rawNumber = 1.0,
+            language = "en",
+            scanlationGroup = "official",
+            releaseDateMillis = 91L,
+        )
+        suspend fun resolve(vararg rows: ProviderChapterObservation) = resolveFireChapter(saved, ref) {
+            ProviderCallResult.Success(ProviderPage(rows.toList(), null))
+        }
+        resolve(row) shouldBe "mangafire:101"
+        resolve(row, row.copy(providerChapterId = "mangafire:100")) shouldBe "mangafire:100"
+        resolve(row, row.copy(providerChapterId = "mangafire:102")) shouldBe null
+        resolve(row.copy(releaseDateMillis = null)) shouldBe null
+        resolve(row.copy(language = "es")) shouldBe null
+        resolve(row.copy(volume = 2)) shouldBe null
+        resolve(row.copy(scanlationGroup = "fan")) shouldBe null
+        resolveFireChapter(saved, ref) {
+            if (it.cursor == null) {
+                ProviderCallResult.Success(ProviderPage(listOf(row), ProviderCursor("next")))
+            } else {
+                ProviderCallResult.Success(ProviderPage(listOf(row.copy(providerChapterId = "mangafire:100")), null))
+            }
+        } shouldBe "mangafire:100"
+    }
+
     private fun evidence(
         binding: ProviderReadingBinding,
         providerChapterId: String,

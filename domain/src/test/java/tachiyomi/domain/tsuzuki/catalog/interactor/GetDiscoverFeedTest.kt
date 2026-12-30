@@ -210,6 +210,22 @@ class GetDiscoverFeedTest {
             Result.success(listOfNotNull(ratingsByExternalId[externalId]))
     }
 
+    @Test
+    fun `discovery rotates providers and keeps independent native IDs even when numbers coincide`() = runTest {
+        fun source(id: String): DiscoveryProvider {
+            val page = Result.success(CatalogPage((1..3).map { CatalogItem(id, "$it", "$id $it") }, false))
+            return object : DiscoveryProvider by FakeDiscoveryProvider(page, page) {
+                override val integrationId = IntegrationId(id)
+            }
+        }
+        val providers = listOf(source("anilist"), source("kitsu"), source("mal"))
+        val feed = GetDiscoverFeed(registry(providers)).awaitBase(4, 4)
+        for (section in listOf(feed.trending, feed.popular)) {
+            section.getOrThrow().items.map { it.provider } shouldBe listOf("anilist", "kitsu", "mal", "anilist")
+            section.getOrThrow().hasNextPage shouldBe true
+        }
+    }
+
     private class FakeDiscoveryProvider(
         private val trendingResult: Result<CatalogPage>,
         private val popularResult: Result<CatalogPage>,

@@ -200,7 +200,7 @@ class CatalogScreenModel(
         trace.recordCatalogProviderSet(
             providerIds = discoveryProviderIds,
             stage = DiagnosticStage.SEARCH,
-            selectedProviderIds = discoveryProviderIds.firstOrNull()?.let { setOf(it) }.orEmpty(),
+            selectedProviderIds = discoveryProviderIds.toSet(),
         )
         var completionOutcome = DiagnosticOutcome.SUCCEEDED
         try {
@@ -211,7 +211,7 @@ class CatalogScreenModel(
             val trendingItems = baseFeed.trending.getOrNull()?.items.orEmpty()
             val popularItems = baseFeed.popular.getOrNull()?.items.orEmpty()
             val baseCount = trendingItems.size + popularItems.size
-            discoveryProviderIds.firstOrNull()?.let { providerId ->
+            discoveryProviderIds.singleOrNull()?.let { providerId ->
                 val durationMillis = (System.nanoTime() - startedAtNanos).div(1_000_000L).coerceAtLeast(0L)
                 trace.recordCatalogProviderResult(
                     providerId = providerId,
@@ -329,7 +329,7 @@ class CatalogScreenModel(
             subsystem = DiagnosticSubsystem.CATALOG,
         )
         val searchProviderIds = integrationRegistry.searchProviders().map { it.integrationId.value }
-        val selectedSearchProviderIds = searchProviderIds.firstOrNull()?.let { setOf(it) }.orEmpty()
+        val selectedSearchProviderIds = searchProviderIds.toSet()
         trace.recordCatalogProviderSet(
             providerIds = searchProviderIds,
             stage = DiagnosticStage.SEARCH,
@@ -346,7 +346,7 @@ class CatalogScreenModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
-                searchProviderIds.firstOrNull()?.let { providerId ->
+                searchProviderIds.singleOrNull()?.let { providerId ->
                     trace.recordCatalogProviderResult(
                         providerId = providerId,
                         stage = DiagnosticStage.SEARCH,
@@ -359,7 +359,7 @@ class CatalogScreenModel(
             }
             val baseError = result.exceptionOrNull()
             val basePage = result.getOrNull()
-            searchProviderIds.firstOrNull()?.let { providerId ->
+            searchProviderIds.singleOrNull()?.let { providerId ->
                 trace.recordCatalogProviderResult(
                     providerId = providerId,
                     stage = DiagnosticStage.SEARCH,

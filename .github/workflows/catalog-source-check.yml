@@ -5,12 +5,14 @@ on:
 permissions:
   contents: read
 jobs:
-  inventory:
+  contracts:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - run: |
-          git ls-files '*.kt' | grep -Ei '(catalog|discover|search|MangaAll.*Reader|ProviderChapterReading|MangaFire|ChapterObservation)' | grep -Ei 'tsuzuki|provider' | sed 's/^/FILE /'
-          git grep -nEi 'anilist' -- '*Catalog*.kt' '*Discover*.kt' '*Search*.kt' | grep 'src/main' | cut -c1-230 | sed 's/^/SRC /'
+          set -euo pipefail
+          git grep -q 'resolveFireChapter(before' -- '*ResolveProviderChapterReading.kt'
+          git grep -q 'interleaveCatalogProviders' -- '*TsuzukiSearchScreenModel.kt'
+          python3 .github/scripts/apk_lane.py "$GITHUB_REF_NAME"

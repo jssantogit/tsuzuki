@@ -2,11 +2,16 @@ package tachiyomi.domain.tsuzuki.catalog.interactor
 
 import dev.zacsweers.metro.Inject
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogError
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogItem
 import tachiyomi.domain.tsuzuki.catalog.model.CatalogPage
 import tachiyomi.domain.tsuzuki.catalog.model.DiscoverFeed
+import tachiyomi.domain.tsuzuki.catalog.model.interleaveCatalogProviders
+import tachiyomi.domain.tsuzuki.catalog.model.mergeCatalogItemsByVerifiedIdentity
+import tachiyomi.domain.tsuzuki.catalog.model.mergeSearchCatalogItemsByVerifiedIdentity
+import tachiyomi.domain.tsuzuki.catalog.model.prioritizeCatalogSearchResults
 import tachiyomi.domain.tsuzuki.integration.IntegrationRegistry
 import kotlin.coroutines.cancellation.CancellationException
 
@@ -30,8 +35,8 @@ class GetDiscoverFeed(
         trendingLimit: Int = 10,
         popularLimit: Int = 20,
     ): DiscoverFeed = coroutineScope {
-        val provider = integrationRegistry.discoveryProviders().firstOrNull()
-        if (provider == null) {
+        val providers = integrationRegistry.discoveryProviders()
+        if (providers.isEmpty()) {
             val error = CatalogError.ProviderUnavailable("No discovery Integration is enabled")
             return@coroutineScope DiscoverFeed(
                 trending = Result.failure(error),
@@ -40,22 +45,10 @@ class GetDiscoverFeed(
         }
 
         val trendingDeferred = async {
-            try {
-                provider.trending(offset = 0, limit = trendingLimit)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Throwable) {
-                Result.failure(e)
-            }
+            combinedCatalogPage(providers, trendingLimit) { it.trending(offset = 0, limit = trendingLimit) }
         }
         val popularDeferred = async {
-            try {
-                provider.popular(offset = 0, limit = popularLimit)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Throwable) {
-                Result.failure(e)
-            }
+            combinedCatalogPage(providers, popularLimit) { it.popular(offset = 0, limit = popularLimit) }
         }
 
         DiscoverFeed(
@@ -96,4 +89,41 @@ class GetDiscoverFeed(
     ): DiscoverFeed = await(trendingLimit, popularLimit)
 
     suspend fun execute(limit: Int = 20): DiscoverFeed = await(trendingLimit = limit, popularLimit = limit)
+}
+
+internal suspend fun <T> combinedCatalogPage(
+    providers: List<T>,
+    limit: Int,
+    offset: Int = 0,
+    query: String? = null,
+    request: suspend (T) -> Result<CatalogPage>,
+): Result<CatalogPage> = coroutineScope {
+    val results = providers.map { provider ->
+        async {
+            try {
+                request(provider).also { result ->
+                    val error = result.exceptionOrNull()
+                    if (error is CancellationException) throw error
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Throwable) {
+                Result.failure<CatalogPage>(error)
+            }
+        }
+    }.awaitAll()
+    val pages = results.mapNotNull { it.getOrNull() }
+    if (pages.isEmpty() || providers.size == 1) return@coroutineScope results.first()
+    val native = pages.flatMap { it.items }.interleaveCatalogProviders()
+    val merged = if (query.isNullOrBlank()) {
+        mergeCatalogItemsByVerifiedIdentity(native).interleaveCatalogProviders()
+    } else {
+        prioritizeCatalogSearchResults(query, mergeSearchCatalogItemsByVerifiedIdentity(native))
+    }
+    Result.success(
+        CatalogPage(
+            items = merged.drop(offset).take(limit),
+            hasNextPage = merged.size > offset + limit || pages.any { it.hasNextPage },
+        ),
+    )
 }

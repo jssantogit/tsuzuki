@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.withTimeoutOrNull
 import tachiyomi.domain.tsuzuki.chapter.evidence.ChapterEvidence
 import tachiyomi.domain.tsuzuki.chapter.evidence.ChapterEvidenceAuthority
 import tachiyomi.domain.tsuzuki.chapter.evidence.ChapterEvidenceRepository
@@ -996,11 +997,28 @@ class ResolveProviderChapterReading(
         } else {
             null
         }
+        val selectedId = if (before != null) {
+            val fresh = withTimeoutOrNull(5_000L) {
+                resolveFireChapter(before, current.bindingRef()) { gateway.chapters(current.providerId, it) }
+            }
+            if (fresh != null && fresh != current.providerChapterId) {
+                val canonical = canonicalChapterRepository.getById(current.canonicalChapterId) ?: return unavailable()
+                if (canonical.canonicalTitleId != before.canonicalTitleId ||
+                    identityRejectionReason(canonical, before) != null ||
+                    options(current.canonicalChapterId).none { it.readerSourceKey == current.readerSourceKey }
+                ) {
+                    return unavailable()
+                }
+            }
+            fresh ?: current.providerChapterId
+        } else {
+            current.providerChapterId
+        }
         val result = gateway.pages(
             providerId = current.providerId,
             request = ProviderReadingPagesRequest(
                 binding = current.bindingRef(),
-                providerChapterId = current.providerChapterId,
+                providerChapterId = selectedId,
             ),
         )
         if (before != null && result is ProviderCallResult.Failure &&

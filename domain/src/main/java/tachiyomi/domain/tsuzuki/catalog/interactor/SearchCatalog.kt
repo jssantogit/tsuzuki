@@ -61,25 +61,22 @@ class SearchCatalog(
         genres: List<String> = emptyList(),
         status: CatalogItemStatus? = null,
     ): Result<CatalogPage> = try {
-        val provider = integrationRegistry.searchProviders().firstOrNull()
-        if (provider == null) {
+        val providers = integrationRegistry.searchProviders()
+        if (providers.isEmpty()) {
             Result.failure(CatalogError.ProviderUnavailable("No search Integration is enabled"))
         } else {
-            val providerResult = provider.search(
-                CatalogQuery(
-                    query = query,
-                    sort = sort,
-                    genres = genres,
-                    status = status,
-                    offset = offset,
-                    limit = limit,
-                ),
+            val combined = providers.size > 1
+            val request = CatalogQuery(
+                query = query,
+                sort = sort,
+                genres = genres,
+                status = status,
+                offset = if (combined) 0 else offset,
+                limit = if (combined) offset + limit else limit,
             )
-            val error = providerResult.exceptionOrNull()
-            if (error is CancellationException) throw error
-            if (error != null) return Result.failure(error)
-
-            Result.success(providerResult.getOrThrow().filterByTitleRelevance(query))
+            combinedCatalogPage(providers, limit, offset, query) { provider ->
+                provider.search(request).map { it.filterByTitleRelevance(query) }
+            }
         }
     } catch (e: CancellationException) {
         throw e

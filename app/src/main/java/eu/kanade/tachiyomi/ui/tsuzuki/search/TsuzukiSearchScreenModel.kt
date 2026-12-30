@@ -46,6 +46,7 @@ import tachiyomi.domain.tsuzuki.catalog.model.CatalogSort
 import tachiyomi.domain.tsuzuki.catalog.model.collapseFastCatalogPresentationWithGroups
 import tachiyomi.domain.tsuzuki.catalog.model.deduplicateCatalogItemsAcrossSectionsWithGroups
 import tachiyomi.domain.tsuzuki.catalog.model.harmonizeCatalogTitlesAcrossSections
+import tachiyomi.domain.tsuzuki.catalog.model.interleaveCatalogProviders
 import tachiyomi.domain.tsuzuki.catalog.model.mergeCatalogItemsByVerifiedIdentity
 import tachiyomi.domain.tsuzuki.catalog.model.prioritizeCatalogSearchResults
 import tachiyomi.domain.tsuzuki.catalog.model.retainCorroboratedPresentationScores
@@ -454,7 +455,8 @@ class TsuzukiSearchScreenModel(
                         recentSearches = recentSearches,
                         blocks = ordered.mapIndexedNotNull { index, block ->
                             deduplicated[index].takeIf { it.isNotEmpty() }?.let { items ->
-                                block.copy(items = searchIntegrations.refreshProjectedRatings(items))
+                                val balanced = items.interleaveCatalogProviders()
+                                block.copy(items = searchIntegrations.refreshProjectedRatings(balanced))
                             }
                         },
                     )
@@ -659,7 +661,9 @@ class TsuzukiSearchScreenModel(
                 items = providerItems
                     .filterNotNull()
                     .flatten()
-                    .let(::mergeCatalogItemsByVerifiedIdentity),
+                    .interleaveCatalogProviders()
+                    .let(::mergeCatalogItemsByVerifiedIdentity)
+                    .interleaveCatalogProviders(),
             )
             onPartial(block)
         }
