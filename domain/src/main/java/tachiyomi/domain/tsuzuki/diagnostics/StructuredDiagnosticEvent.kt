@@ -963,6 +963,9 @@ enum class DiagnosticProviderPageFailureStage : DiagnosticSafeCode {
     UNTRUSTED_IMAGE_ORIGIN,
     INVALID_PAGE_METADATA,
     STALE_CHAPTER_MAPPING,
+    READER_404_ID_LISTED,
+    READER_404_ID_NOT_LISTED,
+    READER_404_INVENTORY_INCOMPLETE,
 }
 
 /** A bounded, content-free reason a persisted source cannot be a Reader option. */

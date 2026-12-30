@@ -4,6 +4,7 @@ import eu.kanade.tachiyomi.provider.runtime.ProviderHostInvocationPolicy
 import eu.kanade.tachiyomi.provider.runtime.ProviderRuntimeClient
 import eu.kanade.tachiyomi.provider.runtime.mangaAllInvocationDiagnosticId
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.decodeFromString
@@ -472,7 +473,7 @@ class ScriptProviderReadingGateway internal constructor(
             return malformed()
         }
 
-        return call(
+        val result = call<ProviderReadingDelivery>(
             providerId = providerId,
             capability = tachiyomi.domain.tsuzuki.provider.ProviderCapabilities.ReadingPagesV1,
             inputJson = json.encodeToString(
@@ -495,6 +496,7 @@ class ScriptProviderReadingGateway internal constructor(
                     val stage = DiagnosticProviderPageFailureStage.valueOf(
                         decoded.pageFailureStage ?: error("Provider page failure has no stage"),
                     )
+                    require(!stage.name.startsWith("READER_404_"))
                     throw SourcePageFailure(stage)
                 }
                 PAGE_LIST_TYPE -> {
@@ -551,6 +553,16 @@ class ScriptProviderReadingGateway internal constructor(
                 else -> error("Unknown Provider reading delivery type")
             }
         }
+        if (result !is ProviderCallResult.Failure ||
+            result.error.pageFailureStage != DiagnosticProviderPageFailureStage.STALE_CHAPTER_MAPPING ||
+            providerId.value != MANGAALL_PROVIDER_ID ||
+            MangaAllReadingIdentity.sourceId(request.binding) != "mangafire" ||
+            !request.providerChapterId.startsWith("mangafire:")
+        ) {
+            return result
+        }
+        val stage = checkFireInventory(request) { chapters(providerId, it) }
+        return ProviderCallResult.Failure(result.error.copy(pageFailureStage = stage))
     }
 
     private fun supportsActiveFacet(ref: ProviderBindingRef, versionCode: Long): Boolean =
@@ -1075,4 +1087,41 @@ class ScriptProviderReadingGateway internal constructor(
         )
         const val MANAGED_FILE_TYPE = "managed_file"
     }
+}
+
+// Compare only observations from this work and facet. Never replace a chapter by display number.
+internal suspend fun checkFireInventory(
+    request: ProviderReadingPagesRequest,
+    fetch: suspend (ProviderReadingChaptersRequest) -> ProviderCallResult<ProviderPage<ProviderChapterObservation>>,
+): DiagnosticProviderPageFailureStage {
+    val incomplete = DiagnosticProviderPageFailureStage.READER_404_INVENTORY_INCOMPLETE
+    return withTimeoutOrNull(3_000L) {
+        var cursor: ProviderCursor? = null
+        val seen = mutableSetOf<String>()
+        var observed = false
+        repeat(3) {
+            val result = fetch(ProviderReadingChaptersRequest(request.binding, cursor))
+            if (result !is ProviderCallResult.Success) return@withTimeoutOrNull incomplete
+            for (item in result.value.items) {
+                if (item.language != request.binding.facetId ||
+                    !item.providerChapterId.startsWith("mangafire:")
+                ) {
+                    return@withTimeoutOrNull incomplete
+                }
+                observed = true
+                if (item.providerChapterId == request.providerChapterId) {
+                    return@withTimeoutOrNull DiagnosticProviderPageFailureStage.READER_404_ID_LISTED
+                }
+            }
+            val next = result.value.nextCursor
+                ?: return@withTimeoutOrNull if (observed) {
+                    DiagnosticProviderPageFailureStage.READER_404_ID_NOT_LISTED
+                } else {
+                    incomplete
+                }
+            if (!seen.add(next.value)) return@withTimeoutOrNull incomplete
+            cursor = next
+        }
+        incomplete
+    } ?: incomplete
 }

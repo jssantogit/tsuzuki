@@ -46,9 +46,12 @@ import tachiyomi.domain.tsuzuki.provider.ProviderRuntimeKind
 import tachiyomi.domain.tsuzuki.provider.ProviderVersion
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderBindingRef
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderCallResult
+import tachiyomi.domain.tsuzuki.provider.reading.ProviderChapterObservation
+import tachiyomi.domain.tsuzuki.provider.reading.ProviderCursor
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderErrorCode
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderLookupFailureCode
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderManagedResourceResolver
+import tachiyomi.domain.tsuzuki.provider.reading.ProviderPage
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderReadingChaptersRequest
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderReadingDelivery
 import tachiyomi.domain.tsuzuki.provider.reading.ProviderReadingDiagnosticScope
@@ -303,6 +306,48 @@ class ScriptProviderReadingGatewayTest {
             (denied is ProviderCallResult.Failure) shouldBe true
             invocations shouldBe 1
         }
+    }
+
+    @Test
+    fun `MangaFire reader checks stored identity without replacing same-number chapters`(): Unit = runBlocking {
+        val binding = ProviderBindingRef(ProviderId("app.tsuzuki.mangaall"), "en", "mangafire:fixture")
+        val request = ProviderReadingPagesRequest(binding, "mangafire:1234567")
+        val other = ProviderChapterObservation("mangafire:7654321", "Ch. 1", rawNumber = 1.0, language = "en")
+        val exact = other.copy(providerChapterId = request.providerChapterId)
+        val incomplete = DiagnosticProviderPageFailureStage.READER_404_INVENTORY_INCOMPLETE
+        var calls = 0
+        checkFireInventory(request) {
+            it.binding shouldBe binding
+            calls++
+            if (it.cursor == null) {
+                ProviderCallResult.Success(ProviderPage(listOf(other), ProviderCursor("next")))
+            } else {
+                it.cursor?.value shouldBe "next"
+                ProviderCallResult.Success(ProviderPage(listOf(exact), null))
+            }
+        } shouldBe DiagnosticProviderPageFailureStage.READER_404_ID_LISTED
+        calls shouldBe 2
+        checkFireInventory(request) {
+            ProviderCallResult.Success(ProviderPage(listOf(other), null))
+        } shouldBe DiagnosticProviderPageFailureStage.READER_404_ID_NOT_LISTED
+        checkFireInventory(request) {
+            ProviderCallResult.Success(ProviderPage(listOf(exact.copy(language = "es")), null))
+        } shouldBe incomplete
+        checkFireInventory(request) {
+            ProviderCallResult.Success(ProviderPage(emptyList<ProviderChapterObservation>(), null))
+        } shouldBe incomplete
+        calls = 0
+        checkFireInventory(request) {
+            calls++
+            ProviderCallResult.Success(ProviderPage(listOf(other), ProviderCursor("loop")))
+        } shouldBe incomplete
+        calls shouldBe 2
+        calls = 0
+        checkFireInventory(request) {
+            calls++
+            ProviderCallResult.Success(ProviderPage(listOf(other), ProviderCursor("cursor-$calls")))
+        } shouldBe incomplete
+        calls shouldBe 3
     }
 
     @Test
