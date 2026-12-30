@@ -1,0 +1,16 @@
+name: Check code21 host contracts
+on:
+  push:
+    branches: ['fix/mangaall-code21-reader-20261230']
+permissions:
+  contents: read
+jobs:
+  contracts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          git grep -nE 'enum class DiagnosticProviderPageFailureStage|STALE_CHAPTER_MAPPING|\.\.20L?|== 20L|!= 20L|in setOf\(19L' -- '*.kt' | grep -Ei 'diagnostic|provider|mangaall|chapter' | cut -c1-230
+          git grep -nE 'code20|20L' -- '*MangaAll*.kt' '*MangaFire*.kt' | head -80
