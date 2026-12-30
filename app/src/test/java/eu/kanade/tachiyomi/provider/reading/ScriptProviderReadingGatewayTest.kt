@@ -714,6 +714,22 @@ class ScriptProviderReadingGatewayTest {
         )
         requestedVersion shouldBe 2
 
+        val stale = gateway { _, _, _, _ ->
+            val envelope = if (System.getenv("CODE21_INTEGRATION") == "true") {
+                java.io.File("/tmp/fire-result.json").readText()
+            } else {
+                """{"type":"page_failure","pageFailureStage":"STALE_CHAPTER_MAPPING"}"""
+            }
+            ProviderRuntimeInvocationResponse.success(envelope)
+        }
+        stale.pages(providerId, request) shouldBe ProviderCallResult.Failure(
+            tachiyomi.domain.tsuzuki.provider.reading.ProviderError(
+                code = ProviderErrorCode.SOURCE_READ_ERROR,
+                retryable = false,
+                pageFailureStage = DiagnosticProviderPageFailureStage.STALE_CHAPTER_MAPPING,
+            ),
+        )
+
         val untrusted = gateway { _, _, _, _ ->
             ProviderRuntimeInvocationResponse.success(
                 """{"type":"page_failure","pageFailureStage":"untrusted token"}""",

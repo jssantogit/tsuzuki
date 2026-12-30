@@ -22,6 +22,20 @@ class MangaAllRouterDiagnosticTest {
         )
 
     @Test
+    fun `MangaFire stale evidence is limited to reader 404`() {
+        val body = if (System.getenv("CODE21_INTEGRATION") == "true") {
+            java.io.File("/tmp/fire-event.json").readText()
+        } else {
+            """{"stage":"pages","source":"mangafire","outcome":"failed","code":"HTTP_ERROR","httpStatus":404,"pageFailureStage":"STALE_CHAPTER_MAPPING"}"""
+        }
+        val event = checkNotNull(StructuredDiagnosticSanitizer.sanitize(checkNotNull(decode(body))))
+        event.attributes[DiagnosticAttribute.PROVIDER_PAGE_FAILURE_STAGE] shouldBe
+            DiagnosticAttributeValue.Code(DiagnosticProviderPageFailureStage.STALE_CHAPTER_MAPPING)
+        decode(body.replace("404", "403")) shouldBe null
+        decode(body.replace("mangafire", "webcomics")) shouldBe null
+    }
+
+    @Test
     fun `counts survive sanitizer and are correlated by invocation`() {
         val event =
             checkNotNull(
@@ -206,7 +220,7 @@ class MangaAllRouterDiagnosticTest {
     }
 
     @Test
-    fun `typed page failure is retained only for MangaDex reader failures`() {
+    fun `typed page failure is retained for MangaDex reader failures`() {
         val event = checkNotNull(
             decode(
                 """{"stage":"pages","source":"mangadex","outcome":"failed","pageFailureStage":"AT_HOME_REQUEST_FAILED"}""",
