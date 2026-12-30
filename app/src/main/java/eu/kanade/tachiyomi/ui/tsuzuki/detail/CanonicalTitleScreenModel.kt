@@ -643,7 +643,12 @@ class CanonicalTitleScreenModel(
         try {
             val refreshResults = coroutineScope {
                 val chapterRefresh = async(computationDispatcher) {
-                    TitleRefreshes.start(refreshChapterEvidence, canonicalTitleId, forceChapterRefresh).observe {
+                    TitleRefreshes.start(
+                        refreshChapterEvidence,
+                        canonicalTitleId,
+                        forceChapterRefresh,
+                        computationDispatcher,
+                    ).observe {
                         withContext(Dispatchers.Main.immediate) {
                             publishChapterRefreshStage(canonicalTitleId, trace)
                         }

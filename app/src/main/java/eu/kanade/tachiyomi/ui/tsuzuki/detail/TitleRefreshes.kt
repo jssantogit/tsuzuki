@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.ui.tsuzuki.detail
 
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
@@ -10,15 +11,20 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import tachiyomi.domain.tsuzuki.chapter.evidence.RefreshChapterEvidence
+import kotlin.coroutines.EmptyCoroutineContext
 
 /** Only the observer belongs to a screen. The worker owns no screen or UI callbacks. */
 internal object TitleRefreshes {
     private val jobs = TitleRefreshQueue(CoroutineScope(SupervisorJob() + Dispatchers.Default))
 
-    fun start(refresh: RefreshChapterEvidence, title: String, force: Boolean) =
-        jobs.start(title, force) { publish ->
-            refresh.executeProgressively(title, force, publish)
-        }
+    fun start(
+        refresh: RefreshChapterEvidence,
+        title: String,
+        force: Boolean,
+        dispatcher: CoroutineDispatcher = Dispatchers.Default,
+    ) = jobs.start(title, force, dispatcher) { publish ->
+        refresh.executeProgressively(title, force, publish)
+    }
 }
 
 internal class TitleRefreshQueue(private val scope: CoroutineScope) {
@@ -44,12 +50,13 @@ internal class TitleRefreshQueue(private val scope: CoroutineScope) {
     fun start(
         title: String,
         force: Boolean,
+        dispatcher: CoroutineDispatcher? = null,
         work: suspend (suspend () -> Unit) -> Result<Unit>,
     ): Flight = synchronized(running) {
         val previous = running[title]?.takeUnless { it.result.isCompleted }
         if (previous != null && (!force || previous.force)) return@synchronized previous
         val progress = MutableStateFlow(0L)
-        val result = scope.async(start = CoroutineStart.LAZY) {
+        val result = scope.async(dispatcher ?: EmptyCoroutineContext, start = CoroutineStart.LAZY) {
             // A forced repair must outlive a normal refresh that may only replay cached rows.
             previous?.result?.join()
             work { progress.value++ }
