@@ -1,0 +1,16 @@
+name: Catalog source checks
+on:
+  push:
+    branches: [fix/catalog-merge-fire-reader-20261230]
+permissions:
+  contents: read
+jobs:
+  inventory:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          git ls-files '*.kt' | grep -Ei '(catalog|discover|search|MangaAll.*Reader|ProviderChapterReading|MangaFire|ChapterObservation)' | grep -Ei 'tsuzuki|provider' | sed 's/^/FILE /'
+          git grep -nEi 'anilist' -- '*Catalog*.kt' '*Discover*.kt' '*Search*.kt' | grep 'src/main' | cut -c1-230 | sed 's/^/SRC /'
