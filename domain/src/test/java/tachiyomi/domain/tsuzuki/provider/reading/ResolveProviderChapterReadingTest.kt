@@ -1944,6 +1944,88 @@ class ResolveProviderChapterReadingTest {
         } shouldBe "mangafire:100"
     }
 
+    @Test
+    fun `Reader commits complete fire inventory before pages and ignores interrupted batches`(): Unit = runBlocking {
+        val id = ProviderId("app.tsuzuki.mangaall")
+        val fire = binding.copy(
+            id = "fire",
+            ref = ProviderBindingRef(id, "en", "mangafire:fixture"),
+            verification = ProviderBindingVerification.USER_CONFIRMED,
+        )
+        val initial = readingRegistration(provider = id)
+        val active = initial.copy(descriptor = initial.descriptor.copy(version = ProviderVersion("0.7.8", 21)))
+        val old = evidence(fire, "mangafire:100", chapter.id)
+        val rows = mutableListOf(
+            old.copy(
+                evidence = old.evidence.copy(
+                    providerMetadata = ProviderEvidenceMetadata(language = "en", scanlationGroup = "official"),
+                ),
+            ),
+        )
+        val store = object : ChapterEvidenceRepository by evidenceRepository(rows) {
+            override suspend fun upsertResolvedBatch(
+                values: List<PersistedChapterEvidence>,
+            ): List<PersistedChapterEvidence> {
+                for (value in values) {
+                    rows.removeAll { it.evidence.id == value.evidence.id }
+                    rows += value
+                }
+                return values
+            }
+        }
+        var complete = false
+        val calls = mutableListOf<String>()
+        val unused = gateway { error("unexpected") }
+        val source = object : ProviderReadingGateway by unused {
+            override suspend fun chapters(
+                providerId: ProviderId,
+                request: ProviderReadingChaptersRequest,
+            ): ProviderCallResult<ProviderPage<ProviderChapterObservation>> {
+                request.binding shouldBe fire.ref
+                if (request.cursor != null) {
+                    return ProviderCallResult.Failure(ProviderError(ProviderErrorCode.UNAVAILABLE, true))
+                }
+                val row = ProviderChapterObservation(
+                    "mangafire:200",
+                    "Ch. 1",
+                    rawNumber = 1.0,
+                    language = "en",
+                    scanlationGroup = "official",
+                )
+                val next = if (complete) null else ProviderCursor("p2")
+                return ProviderCallResult.Success(ProviderPage(listOf(row), next))
+            }
+
+            override suspend fun pages(
+                providerId: ProviderId,
+                request: ProviderReadingPagesRequest,
+            ): ProviderCallResult<ProviderReadingDelivery> {
+                calls += request.providerChapterId
+                rows.single { it.evidence.externalChapterKey == "mangafire:100" }.mappedCanonicalChapterId shouldBe null
+                rows.single { it.mappedCanonicalChapterId == chapter.id }.evidence.externalChapterKey shouldBe
+                    request.providerChapterId
+                return ProviderCallResult.Failure(ProviderError(ProviderErrorCode.SOURCE_READ_ERROR, false))
+            }
+        }
+        val reader = ResolveProviderChapterReading(
+            canonicalChapterRepository = canonicalChapterRepository(chapter),
+            evidenceRepository = store,
+            bindingRepository = bindingRepository(listOf(fire)),
+            providerRegistry = DefaultProviderRegistry(registrations = { listOf(active) }),
+            gateway = source,
+        )
+        val selected = reader.options(chapter.id).single()
+        reader.delivery(selected)
+        calls.size shouldBe 0
+        rows.single().mappedCanonicalChapterId shouldBe chapter.id
+        complete = true
+        reader.delivery(selected)
+        calls shouldBe listOf("mangafire:200")
+        reader.options(chapter.id).single().providerChapterId shouldBe "mangafire:200"
+        reader.delivery(selected)
+        calls.size shouldBe 1
+    }
+
     private fun evidence(
         binding: ProviderReadingBinding,
         providerChapterId: String,

@@ -7,13 +7,16 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import tachiyomi.domain.tsuzuki.chapter.evidence.ChapterEvidence
 import tachiyomi.domain.tsuzuki.chapter.evidence.ChapterEvidenceAuthority
 import tachiyomi.domain.tsuzuki.chapter.evidence.ChapterEvidenceRepository
 import tachiyomi.domain.tsuzuki.chapter.evidence.PersistedChapterEvidence
 import tachiyomi.domain.tsuzuki.chapter.evidence.ProducerKind
+import tachiyomi.domain.tsuzuki.chapter.evidence.ReconcileChapterEvidence
 import tachiyomi.domain.tsuzuki.chapter.evidence.canonicalParsingLabel
+import tachiyomi.domain.tsuzuki.chapter.evidence.invalidateContentOptionsAfterChapterRefresh
 import tachiyomi.domain.tsuzuki.chapter.interactor.CanonicalChapterCandidateResolution
 import tachiyomi.domain.tsuzuki.chapter.interactor.CanonicalChapterCandidateResolver
 import tachiyomi.domain.tsuzuki.chapter.interactor.ParseCanonicalChapterLabel
@@ -24,6 +27,8 @@ import tachiyomi.domain.tsuzuki.chapter.model.CanonicalChapter
 import tachiyomi.domain.tsuzuki.chapter.model.CanonicalChapterIdentity
 import tachiyomi.domain.tsuzuki.chapter.model.CanonicalChapterType
 import tachiyomi.domain.tsuzuki.chapter.repository.CanonicalChapterRepository
+import tachiyomi.domain.tsuzuki.content.cache.ContentOptionCache
+import tachiyomi.domain.tsuzuki.content.cache.InFlightContentResolution
 import tachiyomi.domain.tsuzuki.diagnostics.DiagnosticProviderPageFailureStage
 import tachiyomi.domain.tsuzuki.provider.ProviderCapabilities
 import tachiyomi.domain.tsuzuki.provider.ProviderId
@@ -233,6 +238,10 @@ class ResolveProviderChapterReading(
     private val managedResources: ProviderManagedResourceResolver = ProviderManagedResourceResolver.DenyAll,
     private val chapterLabelParser: ParseCanonicalChapterLabel = ParseCanonicalChapterLabel(),
     private val volumeParser: ParseCanonicalChapterVolume = ParseCanonicalChapterVolume(),
+    private val inventoryWriter: ReconcileChapterEvidence =
+        ReconcileChapterEvidence(chapterLabelParser, canonicalChapterRepository, evidenceRepository),
+    private val contentOptionCache: ContentOptionCache? = null,
+    private val inFlightContentResolution: InFlightContentResolution? = null,
 ) {
 
     private val missingChapters = MissingChapterObservations.shared
@@ -988,47 +997,26 @@ class ResolveProviderChapterReading(
             return ProviderCallResult.Failure(reason.toProviderError())
         }
 
-        val before = if (current.contentSourceId == "mangafire") {
-            evidenceRepository.getByProducerExternalKey(
-                ProducerKind.PROVIDER,
-                current.bindingRef().evidenceProducerId(),
-                current.providerChapterId,
-            )?.takeIf { it.mappedCanonicalChapterId == current.canonicalChapterId }?.evidence
+        val selected = if (current.contentSourceId == "mangafire") {
+            resolveCurrentFireOption(current) ?: return unavailable()
         } else {
-            null
-        }
-        val selectedId = if (before != null) {
-            val fresh = withTimeoutOrNull(5_000L) {
-                resolveFireChapter(before, current.bindingRef()) { gateway.chapters(current.providerId, it) }
-            }
-            if (fresh != null && fresh != current.providerChapterId) {
-                val canonical = canonicalChapterRepository.getById(current.canonicalChapterId) ?: return unavailable()
-                if (canonical.canonicalTitleId != before.canonicalTitleId ||
-                    identityRejectionReason(canonical, before) != null ||
-                    options(current.canonicalChapterId).none { it.readerSourceKey == current.readerSourceKey }
-                ) {
-                    return unavailable()
-                }
-            }
-            fresh ?: current.providerChapterId
-        } else {
-            current.providerChapterId
+            current
         }
         val result = gateway.pages(
-            providerId = current.providerId,
+            providerId = selected.providerId,
             request = ProviderReadingPagesRequest(
-                binding = current.bindingRef(),
-                providerChapterId = selectedId,
+                binding = selected.bindingRef(),
+                providerChapterId = selected.providerChapterId,
             ),
         )
-        if (before != null && result is ProviderCallResult.Failure &&
+        if (selected.contentSourceId == "mangafire" && result is ProviderCallResult.Failure &&
             result.error.pageFailureStage == DiagnosticProviderPageFailureStage.READER_404_ID_NOT_LISTED
         ) {
-            missingChapters.record(before.id, before.observedAt)
+            fireEvidence(selected)?.let { missingChapters.record(it.id, it.observedAt) }
         }
         if (result is ProviderCallResult.Success &&
             options(current.canonicalChapterId).none {
-                it.copy(scanlationGroup = null) == current.copy(scanlationGroup = null)
+                it.copy(scanlationGroup = null) == selected.copy(scanlationGroup = null)
             }
         ) {
             return unavailable()
@@ -1247,6 +1235,59 @@ class ResolveProviderChapterReading(
             ProviderCapabilities.ReadingChaptersV1,
             ProviderCapabilities.ReadingPagesV1,
         )
+    }
+
+    private suspend fun fireEvidence(option: ProviderChapterReadingOption): ChapterEvidence? =
+        evidenceRepository.getByProducerExternalKey(
+            ProducerKind.PROVIDER,
+            option.bindingRef().evidenceProducerId(),
+            option.providerChapterId,
+        )?.takeIf { it.mappedCanonicalChapterId == option.canonicalChapterId }?.evidence
+
+    private suspend fun resolveCurrentFireOption(option: ProviderChapterReadingOption): ProviderChapterReadingOption? {
+        val saved = fireEvidence(option) ?: return null
+        val title = saved.canonicalTitleId
+        val ref = option.bindingRef()
+        val registration = providerRegistry.providers().singleOrNull { it.descriptor.id == option.providerId }
+            ?: return null
+        val bindings = bindingRepository.getByTitle(title).filter { it.ref == ref }
+        val associations = workSourceAssociationRepository.getByTitle(title).filter { it.ref == ref }
+        val guard = ProviderCollectionIdentityGuard(title) {
+            providerRegistry.providers().singleOrNull { it.descriptor.id == option.providerId }?.let {
+                it.descriptor.version == registration.descriptor.version && it.isEligibleForReading(ref)
+            } == true &&
+                bindingRepository.getByTitle(title).filter { it.ref == ref } == bindings &&
+                workSourceAssociationRepository.getByTitle(title).filter { it.ref == ref } == associations
+        }
+        val started = System.currentTimeMillis()
+        var complete: List<ProviderChapterObservation>? = null
+        val preferred = withTimeoutOrNull(5_000L) {
+            resolveFireChapter(saved, ref, onComplete = { complete = it }) {
+                gateway.chapters(option.providerId, it)
+            }
+        }
+        if (!guard.isCurrent()) return null
+        if (preferred == option.providerChapterId) {
+            return options(option.canonicalChapterId).singleOrNull { it.readerSourceKey == option.readerSourceKey }
+        }
+        // A missing ID is actionable only after a complete, nonempty inventory for this binding.
+        val rows = complete ?: return null
+        if (fireEvidence(option) != saved) return null
+        val evidence = ProviderChapterEvidenceAdapter().toEvidence(title, ref, rows, started)
+        val committed = withContext(guard) {
+            inventoryWriter.executeProviderSnapshotAndReport(title, ref.evidenceProducerId(), started, evidence)
+        } ?: return null
+        invalidateContentOptionsAfterChapterRefresh(
+            invalidateInFlight = { inFlightContentResolution?.invalidateTitle(title) },
+            invalidateCache = { contentOptionCache?.invalidateTitle(title) },
+        )
+        val keys = committed.evidence.mapTo(hashSetOf()) { it.externalChapterKey }
+        // A new key must be independently mapped by the canonical reconciler and still be eligible.
+        return options(option.canonicalChapterId).singleOrNull {
+            it.bindingRef() == ref && it.providerChapterId in keys &&
+                (preferred == null || it.providerChapterId == preferred) &&
+                (option.scanlationGroup.isNullOrBlank() || option.scanlationGroup == it.scanlationGroup)
+        }
     }
 
     private fun unavailable() =

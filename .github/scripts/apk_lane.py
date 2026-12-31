@@ -51,6 +51,7 @@ RULES = (
             "fix/mangafire-inventory-check-20261230",
             "fix/reader-refresh-reconciliation-20261230",
             "fix/catalog-merge-fire-reader-20261230",
+            "fix/fire-persist-inventory-20261231",
             "design/default-skin-consolidation",
             "tsuzuki/bootstrap",
             "feat/issue-155-independent-chapter-inventory",

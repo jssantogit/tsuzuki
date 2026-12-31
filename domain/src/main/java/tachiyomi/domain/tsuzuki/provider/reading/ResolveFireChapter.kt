@@ -6,6 +6,7 @@ import tachiyomi.domain.tsuzuki.chapter.evidence.ChapterEvidence
 internal suspend fun resolveFireChapter(
     saved: ChapterEvidence,
     binding: ProviderBindingRef,
+    onComplete: (List<ProviderChapterObservation>) -> Unit = {},
     fetch: suspend (ProviderReadingChaptersRequest) -> ProviderCallResult<ProviderPage<ProviderChapterObservation>>,
 ): String? {
     val original = saved.externalChapterKey ?: return null
@@ -16,6 +17,7 @@ internal suspend fun resolveFireChapter(
     ) {
         return null
     }
+    val rows = linkedMapOf<String, ProviderChapterObservation>()
     val matching = mutableSetOf<String>()
     val cursors = mutableSetOf<String>()
     var cursor: ProviderCursor? = null
@@ -24,6 +26,7 @@ internal suspend fun resolveFireChapter(
         if (response !is ProviderCallResult.Success) return null
         for (row in response.value.items) {
             if (row.language != binding.facetId || !row.providerChapterId.startsWith("mangafire:")) return null
+            if (rows.put(row.providerChapterId, row) != null) return null
             if (row.providerChapterId == original) return original
             if (row.rawNumber != saved.rawNumber || row.volume != saved.volume ||
                 row.rawLabel.trim() != saved.rawLabel.trim() || row.title?.trim() != saved.title?.trim() ||
@@ -38,7 +41,11 @@ internal suspend fun resolveFireChapter(
                 matching += row.providerChapterId
             }
         }
-        val next = response.value.nextCursor ?: return matching.singleOrNull()
+        val next = response.value.nextCursor
+        if (next == null) {
+            if (rows.isNotEmpty()) onComplete(rows.values.toList())
+            return matching.singleOrNull()
+        }
         if (!cursors.add(next.value)) return null
         cursor = next
     }
