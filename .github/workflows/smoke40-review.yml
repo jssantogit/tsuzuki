@@ -1,0 +1,16 @@
+name: Smoke40 contract inventory
+on:
+  push:
+    branches: [fix/smoke40-bibliography-inventory-20261231]
+permissions:
+  contents: read
+jobs:
+  inventory:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          git ls-files '*.kt' | grep -Ei '(Bibliograph|Smoke|CollectProviderReadingEvidence|RefreshChapterEvidence|CatalogSearchResultPresentation|SearchIntegrations|CreatorAlias)' | grep -Ei 'tsuzuki' | sed 's/^/FILE /'
+          git grep -nF 'Multiple MangaALL-readable' -- '*.kt'
