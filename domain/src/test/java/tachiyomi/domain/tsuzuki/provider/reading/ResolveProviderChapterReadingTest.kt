@@ -1908,7 +1908,7 @@ class ResolveProviderChapterReadingTest {
     )
 
     @Test
-    fun `MangaFire revalidates release identity across pages and never substitutes on number alone`(): Unit = runBlocking {
+    fun `MangaFire revalidates releases across pages beyond number alone`(): Unit = runBlocking {
         val ref = ProviderBindingRef(ProviderId("app.tsuzuki.mangaall"), "en", "mangafire:fixture")
         val saved = providerEvidence(ref.evidenceProducerId(), "mangafire:100").copy(
             providerMetadata = ProviderEvidenceMetadata(
