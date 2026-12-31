@@ -10,6 +10,7 @@ on:
       - fix/reader-refresh-reconciliation-20261230
       - fix/catalog-merge-fire-reader-20261230
       - fix/fire-persist-inventory-20261231
+      - fix/smoke40-bibliography-inventory-20261231
       - 'tsuzuki/**'
       - 'feat/issue-155-independent-chapter-inventory'
 

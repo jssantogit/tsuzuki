@@ -252,11 +252,14 @@ object ProviderWorkSourcePortfolio {
     private fun creatorKeys(name: String): Set<String> = buildSet {
         val normalized = Normalizer.normalize(name, Normalizer.Form.NFC)
         // A public creator credit may explicitly publish the Latin spelling
-        // followed by its Hangul spelling in parentheses. Treat each complete
+        // followed by its Hangul or Han spelling in parentheses. Treat each complete
         // spelling as independently usable, not a concatenation of both.
         // Never split arbitrary Latin parentheticals, labels or partial names.
         val spellings = buildSet {
             add(normalized)
+            BILINGUAL_HAN_CREDIT.matchEntire(normalized.trim())?.let {
+                add(it.groupValues[2])
+            }
             BILINGUAL_KOREAN_CREDIT.matchEntire(normalized.trim())?.let {
                 val native = it.groupValues[2]
                 if (native.count { char -> char in '가'..'힣' } in 2..32) {
@@ -388,6 +391,9 @@ object ProviderWorkSourcePortfolio {
     private val WHITESPACE = Regex("\\s+")
     private val CREATOR_SEPARATORS = Regex("[^\\p{L}\\p{N}\\p{M}]+")
     private val HANGUL_CREDIT = Regex("""[가-힣]+(?:\s+[가-힣]+)*""")
+    private val BILINGUAL_HAN_CREDIT = Regex(
+        """([\p{IsLatin}][\p{IsLatin}\p{M} ,.'’_\-‐‑]{1,127}?)\s*\(([\p{IsHan}]{2,32})\)""",
+    )
     private val BILINGUAL_KOREAN_CREDIT = Regex(
         """([\p{IsLatin}][\p{IsLatin}\p{M} ,.'’_\-‐‑]{0,127}?)\s*\(([가-힣]+(?:\s+[가-힣]+)*)\)""",
     )

@@ -171,12 +171,20 @@ fun collapseCorroboratedSearchDuplicatesWithGroups(items: List<CatalogItem>): Ca
 private fun corroboratedSearchDuplicateClusters(
     candidates: List<CatalogItem>,
     allowPublishedIdentity: Boolean = false,
+    detailed: Set<Int> = emptySet(),
 ): List<List<Int>> {
+    fun serialPeers(left: Int, right: Int): Boolean = left in detailed && right in detailed &&
+        corroboratesSerialPresentation(candidates[left], candidates[right])
+
     fun corroborates(left: Int, right: Int): Boolean =
-        corroboratesSearchDuplicate(candidates[left], candidates[right], allowPublishedIdentity)
+        corroboratesSearchDuplicate(candidates[left], candidates[right], allowPublishedIdentity) ||
+            serialPeers(left, right)
 
     fun compatible(indices: List<Int>): Boolean = indices.all { left ->
-        indices.all { right -> left == right || !contradictsSearchDuplicate(candidates[left], candidates[right]) }
+        indices.all { right ->
+            left == right || !contradictsSearchDuplicate(candidates[left], candidates[right]) ||
+                serialPeers(left, right)
+        }
     }
     fun anchored(indices: List<Int>): Boolean = indices.any { anchor ->
         indices.all { peer -> anchor == peer || corroborates(anchor, peer) }
@@ -977,6 +985,24 @@ fun isPotentialCatalogAliasPeer(anchor: CatalogItem, alias: CatalogItem): Boolea
     return anchorYear == null || aliasYear == null || anchorYear == aliasYear
 }
 
+// Detail projection only. Different chapter numbering never establishes a shared work ID.
+private fun corroboratesSerialPresentation(left: CatalogItem, right: CatalogItem): Boolean {
+    if (left.hasIdentityConflict || right.hasIdentityConflict || left.identityConflict || right.identityConflict ||
+        left.provider == right.provider || left.format == CatalogItemFormat.UNKNOWN || left.format != right.format ||
+        left.volumeCount?.takeIf { it > 0 } == null || left.volumeCount != right.volumeCount ||
+        !compatiblePublicationIdentity(left, right) || hasDistinctPrimaryEdition(left, right) ||
+        searchTitleKey(left.title).isBlank() || searchTitleKey(left.title) != searchTitleKey(right.title) ||
+        !areEquivalentCatalogCreatorSets(left.authors, right.authors) ||
+        !areEquivalentCatalogCreatorSets(left.artists, right.artists)
+    ) {
+        return false
+    }
+    if (!left.endDate.isNullOrBlank() && !right.endDate.isNullOrBlank() && left.endDate != right.endDate) return false
+    val a = runCatching { LocalDate.parse(left.startDate.orEmpty()) }.getOrNull() ?: return false
+    val b = runCatching { LocalDate.parse(right.startDate.orEmpty()) }.getOrNull() ?: return false
+    return a.year == b.year && kotlin.math.abs(ChronoUnit.DAYS.between(a, b)) <= 1L
+}
+
 private fun corroboratesSearchDuplicate(
     left: CatalogItem,
     right: CatalogItem,
@@ -1061,7 +1087,11 @@ internal fun applySearchDuplicateEvidenceWithGroups(
                 item.copy(externalIds = item.externalIds + response.externalIds)
             }
             val matching = searchCandidatesWithVerifiedCreatorAliases(comparisonItems, creatorAliases)
-            corroboratedSearchDuplicateClusters(matching, allowPublishedIdentity = true).forEach { cluster ->
+            corroboratedSearchDuplicateClusters(
+                matching,
+                allowPublishedIdentity = true,
+                detailed = responses.indices.filter { responses[it] != null }.toSet(),
+            ).forEach { cluster ->
                 val suppressedIndices = cluster.drop(1).map(indices::get)
                 suppressed.addAll(suppressedIndices)
                 groups += CatalogPresentationGroup(

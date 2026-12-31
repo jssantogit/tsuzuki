@@ -103,6 +103,10 @@ class ProviderWorkSourcePortfolioTest {
         check("Kim Yong Hwan", "Kim Yonghwan", ProviderWorkVerification.AUTHOR_CONFLICT)
         check("Kim Yong-Hwan", "Yonghwan Lee", ProviderWorkVerification.AUTHOR_CONFLICT)
         check("Kim", "Kim Yong-Hwan", ProviderWorkVerification.AUTHOR_CONFLICT)
+        check("Guowang Bixia (国王陛下)", "国王陛下", ProviderWorkVerification.AUTHOR_CORROBORATED)
+        check("国王陛下", "Guowang Bixia (国王陛下)", ProviderWorkVerification.AUTHOR_CORROBORATED)
+        check("Guowang Bixia", "国王陛下", ProviderWorkVerification.AUTHOR_CONFLICT)
+        check("Guowang Bixia (国王陛下)", "国王", ProviderWorkVerification.AUTHOR_CONFLICT)
         check("A-B", "AB", ProviderWorkVerification.AUTHOR_CONFLICT)
     }
 

@@ -1582,4 +1582,34 @@ class CatalogSearchResultPresentationTest {
             ambiguous,
         ) shouldBe listOf(credited)
     }
+
+    @Test
+    fun `serial display tolerates one day and chapter drift without importing peer ids`() {
+        val anchor = naruto.copy(
+            authors = listOf("Yeon Lee"),
+            artists = listOf("Yeon Lee"),
+            volumeCount = 7,
+            chapterCount = 26,
+            startDate = "2018-05-04",
+        )
+        val peer = anchor.copy(
+            provider = "kitsu",
+            providerId = "54325",
+            authors = listOf("Lee Yeon"),
+            startDate = "2018-05-03",
+            chapterCount = 129,
+        )
+        fun project(other: CatalogItem) = applySearchDuplicateEvidence(
+            listOf(anchor, other),
+            listOf(anchor, other).associateBy { it.provider to it.providerId },
+            collapse = true,
+        )
+        project(peer).single().externalIds shouldBe anchor.externalIds
+        conflictsVerifiedPublicationDate(anchor, peer) shouldBe true
+        project(peer.copy(volumeCount = 8)).size shouldBe 2
+        project(peer.copy(artists = emptyList())).size shouldBe 2
+        project(peer.copy(startDate = "2018-05-02")).size shouldBe 2
+        project(peer.copy(externalIds = mapOf("mal" to "99"))).size shouldBe 2
+        project(peer.copy(hasIdentityConflict = true)).size shouldBe 2
+    }
 }
